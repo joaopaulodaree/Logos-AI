@@ -150,6 +150,9 @@ http://localhost:5173
 ```env
 PORT=3001
 AI_API_KEY=your_api_key_here
+AI_BASE_URL=https://api.groq.com/openai/v1
+AI_MODEL=openai/gpt-oss-120b
+JWT_SECRET=your-production-jwt-secret
 ```
 
 ### Frontend (`frontend/.env`)
