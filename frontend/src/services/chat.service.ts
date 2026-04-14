@@ -69,3 +69,85 @@ export async function saveMessage(chatId: string, role: 'user' | 'assistant', co
     body: JSON.stringify({ role, content }),
   });
 }
+
+type ChatRole = "system" | "user" | "assistant";
+
+export type ChatMessagePayload = {
+  role: ChatRole;
+  content: string;
+};
+
+type StreamHandlers = {
+  onChunk: (chunk: string) => void;
+  onDone?: () => void | Promise<void>;
+  onError?: (message: string) => void | Promise<void>;
+};
+
+export async function streamChatReply(
+  chatId: string,
+  messages: ChatMessagePayload[],
+  handlers: StreamHandlers
+) {
+  const token = localStorage.getItem('auth_token');
+
+  const response = await fetch(`${API_BASE}/chats/${chatId}/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ messages }),
+  });
+
+  if (!response.ok || !response.body) {
+    const text = await response.text();
+    throw new Error(text || "Erro ao iniciar streaming.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  while (true) {
+    const { value, done } = await reader.read();
+
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() || '';
+
+    for (const part of parts) {
+      const lines = part.split('\n');
+      const dataLine = lines.find((line) => line.startsWith('data:'));
+
+      if (!dataLine) continue;
+
+      const rawData = dataLine.replace('data:', '').trim();
+
+      let parsed: { chunk?: string; done?: boolean; error?: string };
+
+      try {
+        parsed = JSON.parse(rawData);
+      } catch {
+        // Ignorar erros de parsing, pode ser um chunk incompleto
+        continue;
+      }
+
+      if (parsed.chunk) {
+        handlers.onChunk(parsed.chunk);
+      }
+
+      if (parsed.done) {
+        await handlers.onDone?.();
+        return;
+      }
+
+      if (parsed.error) {
+        await handlers.onError?.(parsed.error);
+        return;
+      }
+    }
+  }
+}

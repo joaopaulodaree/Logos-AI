@@ -10,6 +10,7 @@ interface ChatMessageProps {
 
 export function ChatMessage({ role, content }: ChatMessageProps) {
   const isUser = role === 'user';
+  const isWaitingForAssistant = !isUser && content.length === 0;
   
   return (
     <div className={`chat-message-row ${isUser ? 'user' : 'assistant'}`}>
@@ -20,11 +21,19 @@ export function ChatMessage({ role, content }: ChatMessageProps) {
           </div>
         )}
         <div className={`message-bubble ${isUser ? 'user-bubble' : 'assistant-bubble'}`}>
-          <div className="markdown-body">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {content}
-            </ReactMarkdown>
-          </div>
+          {isWaitingForAssistant ? (
+            <div className="typing-dots">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+          ) : (
+            <div className="markdown-body">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {content}
+              </ReactMarkdown>
+            </div>
+          )}
         </div>
       </div>
     </div>

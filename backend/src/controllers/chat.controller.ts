@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { streamAIReply } from '../services/ai.service.js';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
@@ -173,4 +174,62 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
   return reply.status(201).send({
     message: { id, role: parsed.data.role, content: parsed.data.content, created_at: now },
   });
+}
+
+// POST /chats/:chatId/stream — get AI response as a stream
+export async function streamChatReply(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId } = request.params as { chatId: string };
+
+  const bodySchema = z.object({
+    messages: z
+      .array(
+        z.object({
+          role: z.enum(['system', 'user', 'assistant']),
+          content: z.string().min(1),
+        })
+      )
+      .min(1),
+  });
+
+  const parsed = bodySchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0].message });
+  }
+
+  const chat = db
+    .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
+    .get(chatId, user.id);
+
+  if (!chat) {
+    return reply.status(404).send({ error: 'Chat não encontrado.' });
+  }
+
+  const origin = request.headers.origin;
+
+  reply.raw.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': origin ?? '*',
+    'Access-Control-Allow-Credentials': 'true',
+    'Vary': 'Origin',
+  });
+
+  try {
+    await streamAIReply(parsed.data.messages, (chunk) => {
+      reply.raw.write(`data: ${JSON.stringify({ chunk })}\n\n`);
+    });
+    reply.raw.write(`data: ${JSON.stringify({ done: true, chatId })}\n\n`);
+    reply.raw.end();
+  } catch (error) {
+    reply.raw.write(
+      `data: ${JSON.stringify({
+        error: error instanceof Error ? error.message : "Erro interno",
+      })}\n\n`
+    );
+    reply.raw.end();
+  }
 }

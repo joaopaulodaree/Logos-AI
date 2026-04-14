@@ -18,6 +18,7 @@
     "better-sqlite3": "^12.8.0",
     "dotenv": "^17.3.1",
     "fastify": "^5.8.4",
+    "openai": "^6.34.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {

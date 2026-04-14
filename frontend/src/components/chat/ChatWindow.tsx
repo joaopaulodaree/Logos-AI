@@ -1,16 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
-import { Bot, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { ChatMessage } from './ChatMessage.tsx';
 import { ChatInput } from './ChatInput.tsx';
 import { useChat } from '../../contexts/ChatContext';
-import { getChatMessages, saveMessage, type Message } from '../../services/chat.service';
+import {
+  getChatMessages,
+  saveMessage,
+  streamChatReply,
+  type Message,
+} from '../../services/chat.service';
 import './ChatWindow.css';
 
 export function ChatWindow() {
   const { currentChatId, createNewChat } = useChat();
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -19,6 +26,7 @@ export function ChatWindow() {
         setMessages([]);
         return;
       }
+
       try {
         setIsLoadingMessages(true);
         const res = await getChatMessages(currentChatId);
@@ -29,6 +37,7 @@ export function ChatWindow() {
         setIsLoadingMessages(false);
       }
     }
+
     loadMessages();
   }, [currentChatId]);
 
@@ -37,40 +46,111 @@ export function ChatWindow() {
   }, [messages, isTyping]);
 
   const handleSendMessage = async (content: string) => {
-    // Optimistic UI update
+    const trimmed = content.trim();
+    if (!trimmed || isTyping) return;
+
     const tempUserId = `temp-user-${Date.now()}`;
-    const optimisticMsg: Message = { id: tempUserId, role: 'user', content, created_at: new Date().toISOString() };
-    setMessages(prev => [...prev, optimisticMsg]);
+    const tempAssistantId = `temp-assistant-${Date.now()}`;
+
+    const optimisticUser: Message = {
+      id: tempUserId,
+      role: 'user',
+      content: trimmed,
+      created_at: new Date().toISOString(),
+    };
+
+    const optimisticAssistant: Message = {
+      id: tempAssistantId,
+      role: 'assistant',
+      content: '',
+      created_at: new Date().toISOString(),
+    };
+
+    setMessages(prev => [...prev, optimisticUser, optimisticAssistant]);
     setIsTyping(true);
 
     let activeChatId = currentChatId;
 
     try {
       if (!activeChatId) {
-        // Create new chat auto-named
-        const title = content.slice(0, 30) + (content.length > 30 ? '...' : '');
+        const title =
+          trimmed.slice(0, 30) + (trimmed.length > 30 ? '...' : '');
+
         const newChat = await createNewChat(title);
         activeChatId = newChat.id;
       }
 
-      // Save user message
-      const { message: savedUserMsg } = await saveMessage(activeChatId, 'user', content);
-      
-      // Update temp msg
-      setMessages(prev => prev.map(m => m.id === tempUserId ? savedUserMsg : m));
+      const { message: savedUserMsg } = await saveMessage(
+        activeChatId,
+        'user',
+        trimmed
+      );
 
-      // Simulate AI processing delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      setMessages(prev =>
+        prev.map(m => (m.id === tempUserId ? savedUserMsg : m))
+      );
 
-      const botReply = `**Você disse:** "${content}"`;
-      const { message: savedBotMsg } = await saveMessage(activeChatId, 'assistant', botReply);
+      const payload = messages
+        .filter(m => m.id !== tempAssistantId)
+        .concat(savedUserMsg)
+        .map(m => ({
+          role: m.role,
+          content: m.content,
+        }));
 
-      setMessages(prev => [...prev, savedBotMsg]);
-      
+      let finalAssistantText = '';
+
+      await streamChatReply(activeChatId, payload, {
+        onChunk: chunk => {
+          finalAssistantText += chunk;
+
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === tempAssistantId
+                ? { ...m, content: finalAssistantText }
+                : m
+            )
+          );
+        },
+
+        onDone: async () => {
+          try {
+            const { message: savedAssistant } = await saveMessage(
+              activeChatId!,
+              'assistant',
+              finalAssistantText
+            );
+
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === tempAssistantId ? savedAssistant : m
+              )
+            );
+          } catch (err) {
+            console.error('Erro ao salvar resposta do bot', err);
+          } finally {
+            setIsTyping(false);
+          }
+        },
+
+        onError: message => {
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === tempAssistantId
+                ? { ...m, content: `Erro: ${message}` }
+                : m
+            )
+          );
+          setIsTyping(false);
+        },
+      });
     } catch (err) {
       console.error('Failed to send message', err);
-      setMessages(prev => prev.filter(m => m.id !== tempUserId));
-    } finally {
+
+      setMessages(prev =>
+        prev.filter(m => m.id !== tempUserId && m.id !== tempAssistantId)
+      );
+
       setIsTyping(false);
     }
   };
@@ -79,15 +159,22 @@ export function ChatWindow() {
     <div className="chat-window">
       <header className="chat-header">
         <div className="model-selector">
-          <span className="model-name">Modelo TCC (TS/React)</span>
+          <span className="model-name"> AI (Streaming)</span>
         </div>
       </header>
-      
+
       <div className="chat-messages-container">
         {isLoadingMessages ? (
           <div className="empty-chat">
-            <Loader2 className="animate-spin" size={32} color="var(--accent-color)" style={{ animation: 'spin 1.5s linear infinite' }} />
-            <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>Carregando mensagens...</p>
+            <Loader2
+              className="animate-spin"
+              size={32}
+              color="var(--accent-color)"
+              style={{ animation: 'spin 1.5s linear infinite' }}
+            />
+            <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>
+              Carregando mensagens...
+            </p>
           </div>
         ) : messages.length === 0 ? (
           <div className="empty-chat">
@@ -95,35 +182,25 @@ export function ChatWindow() {
           </div>
         ) : (
           <div className="messages-list">
-            {messages.map((msg) => (
-              <ChatMessage key={msg.id} role={msg.role} content={msg.content} />
+            {messages.map(msg => (
+              <ChatMessage
+                key={msg.id}
+                role={msg.role}
+                content={msg.content}
+              />
             ))}
-            
-            {isTyping && (
-              <div className="chat-message-row assistant">
-                <div className="chat-message-content">
-                  <div className="avatar assistant-avatar">
-                    <Bot />
-                  </div>
-                  <div className="message-bubble assistant-bubble typing-indicator-bubble">
-                    <div className="typing-dots">
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+
             <div ref={messagesEndRef} style={{ height: 1, padding: 10 }} />
           </div>
         )}
       </div>
-      
+
       <div className="chat-input-wrapper">
         <ChatInput onSend={handleSendMessage} />
+
         <div className="disclaimer">
-          TCC Chat pode produzir informações imprecisas sobre pessoas, lugares ou fatos.
+          TCC Chat pode produzir informações imprecisas sobre pessoas, lugares
+          ou fatos.
         </div>
       </div>
     </div>
