@@ -1,8 +1,8 @@
-# TCC Chat Conversacional com IA (Claude)
+# TCC: Chat Conversacional com IA
 
 ## 📌 Descrição
 
-Este projeto consiste no desenvolvimento de uma aplicação web de chat conversacional inspirada em interfaces modernas como o ChatGPT, utilizando **React + TypeScript** no frontend e integração com modelos de linguagem (LLMs), especificamente o **Claude (Anthropic)**.
+Este projeto consiste no desenvolvimento de uma aplicação web de chat conversacional inspirada em interfaces modernas como o ChatGPT, utilizando **React + TypeScript** no frontend e integração com modelos de linguagem (LLMs).
 
 O objetivo principal é explorar, implementar e avaliar uma **interface conversacional eficiente**, com foco em:
 
@@ -23,7 +23,7 @@ Desenvolver uma aplicação web que permita interação conversacional com model
 ### Objetivos Específicos
 
 - Implementar interface de chat moderna e responsiva
-- Integrar com API de LLM (Claude)
+- Integrar com API de LLM
 - Trabalhar com respostas em streaming
 - Aplicar boas práticas de desenvolvimento frontend
 - Estruturar o sistema de forma modular e escalável
@@ -36,9 +36,9 @@ Desenvolver uma aplicação web que permita interação conversacional com model
 O projeto está organizado em um modelo de monorepo simples:
 
 ```
-tcc-chat-claude/
+TCC/
 ├── frontend/   # Aplicação React (interface do usuário)
-├── backend/    # API intermediária (proxy para Claude)
+├── backend/    # API intermediária (proxy para LLM)
 ├── docs/       # Documentação do TCC
 └── README.md
 ```
@@ -62,7 +62,7 @@ Responsável por:
 - TypeScript
 
 Responsável por:
-- Comunicação com API Claude
+- Comunicação com API da LLM
 - Segurança (proteção de chave de API)
 - Controle de requisições
 - Streaming de respostas
@@ -107,7 +107,6 @@ Responsável por:
 
 ```bash
 git clone <url-do-repositorio>
-cd tcc-chat-claude
 ```
 
 ---
@@ -150,7 +149,7 @@ http://localhost:5173
 
 ```env
 PORT=3001
-CLAUDE_API_KEY=your_api_key_here
+AI_API_KEY=your_api_key_here
 ```
 
 ### Frontend (`frontend/.env`)
@@ -186,7 +185,7 @@ src/
 ├── config/       # Configurações
 ├── controllers/  # Controladores
 ├── routes/       # Rotas da API
-├── services/     # Integração com Claude
+├── services/     # Integração com IA
 └── utils/        # Funções auxiliares
 ```
 
