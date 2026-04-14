@@ -208,12 +208,19 @@ export async function streamChatReply(request: FastifyRequest, reply: FastifyRep
   }
 
   const origin = request.headers.origin;
+  const allowedOrigins = process.env.CORS_ORIGIN?.split(',')
+    .map(allowedOrigin => allowedOrigin.trim())
+    .filter(Boolean);
+  const corsOrigin =
+    !allowedOrigins?.length || (origin && allowedOrigins.includes(origin))
+      ? origin
+      : allowedOrigins?.[0];
 
   reply.raw.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     'Connection': 'keep-alive',
-    'Access-Control-Allow-Origin': origin ?? '*',
+    'Access-Control-Allow-Origin': corsOrigin ?? '*',
     'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
   });

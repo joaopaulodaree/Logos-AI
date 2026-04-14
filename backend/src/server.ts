@@ -9,10 +9,13 @@ import { chatRoutes } from './routes/chat.routes.js';
 dotenv.config();
 
 const app = Fastify({ logger: false });
+const allowedOrigins = process.env.CORS_ORIGIN?.split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
 
 // Register CORS
 app.register(cors, {
-  origin: true,
+  origin: allowedOrigins?.length ? allowedOrigins : true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 });

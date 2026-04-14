@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:3001';
+import { API_BASE } from '../config/api';
 
 export interface Chat {
   id: string;
@@ -131,7 +131,7 @@ export async function streamChatReply(
       try {
         parsed = JSON.parse(rawData);
       } catch {
-        // Ignorar erros de parsing, pode ser um chunk incompleto
+        // Ignore parsing errors for malformed chunks
         continue;
       }
 
