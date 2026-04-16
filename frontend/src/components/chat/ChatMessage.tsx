@@ -3,6 +3,8 @@ import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import powershell from 'highlight.js/lib/languages/powershell';
+import { common, type LanguageFn } from 'lowlight';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
@@ -26,8 +28,59 @@ const sanitizeSchema = {
   },
 };
 
+const csvLanguage: LanguageFn = () => ({
+  name: 'CSV',
+  case_insensitive: true,
+  contains: [
+    {
+      className: 'string',
+      begin: /"/,
+      end: /"/,
+      contains: [{ begin: /""/ }],
+    },
+    {
+      className: 'number',
+      begin: /(^|,)\s*-?\d+(?:\.\d+)?(?=\s*(?:,|$))/,
+    },
+    {
+      className: 'punctuation',
+      begin: /,/,
+    },
+  ],
+});
+
+const highlightLanguages = {
+  ...common,
+  csv: csvLanguage,
+  powershell,
+};
+
+function normalizeCodeFences(content: string) {
+  let normalized = content.replace(
+    /(^|\n)(`{3,}|~{3,})([A-Za-z0-9_+.-]+)[ \t]+([^\n]+)/g,
+    (_match, prefix: string, fence: string, language: string, code: string) => {
+      const trimmedCode = code.trimEnd();
+
+      if (trimmedCode.endsWith(fence)) {
+        return `${prefix}${fence}${language}\n${trimmedCode.slice(0, -fence.length).trimEnd()}\n${fence}`;
+      }
+
+      return `${prefix}${fence}${language}\n${code}`;
+    }
+  );
+
+  const fenceMatches = normalized.match(/(^|\n)(`{3,}|~{3,})/g);
+
+  if (fenceMatches && fenceMatches.length % 2 !== 0) {
+    const lastFence = fenceMatches[fenceMatches.length - 1].trim();
+    normalized = `${normalized}\n${lastFence}`;
+  }
+
+  return normalized;
+}
+
 function normalizeMarkdown(content: string) {
-  return content
+  return normalizeCodeFences(content)
     .replace(
       /(^|\n)<a\s+name=["']?([^"'>\s]+)["']?\s*><\/a>\s*((?:🔴|🟢|🟡|🔵|⚫|⚪|📌|✅|❌|⚠️)?\s*[^\n]+)/gu,
       (_match, prefix: string, _anchor: string, title: string) =>
@@ -66,14 +119,32 @@ export function ChatMessage({ role, content }: ChatMessageProps) {
               <span></span>
               <span></span>
             </div>
+          ) : isUser ? (
+            <div className="plain-message">{content}</div>
           ) : (
             <div className="markdown-body">
               <ReactMarkdown
+                components={{
+                  table: ({ children }) => (
+                    <div className="markdown-table-scroll">
+                      <table>{children}</table>
+                    </div>
+                  ),
+                }}
                 rehypePlugins={[
                   rehypeRaw,
                   [rehypeSanitize, sanitizeSchema],
                   [rehypeKatex, { strict: false, throwOnError: false }],
-                  rehypeHighlight,
+                  [
+                    rehypeHighlight,
+                    {
+                      aliases: {
+                        csv: ['tsv'],
+                        powershell: ['ps1', 'pwsh', 'posh'],
+                      },
+                      languages: highlightLanguages,
+                    },
+                  ],
                 ]}
                 remarkPlugins={[remarkGfm, remarkMath]}
               >

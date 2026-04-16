@@ -64,6 +64,10 @@
   max-width: 80%;
 }
 
+.plain-message {
+  white-space: pre-wrap;
+}
+
 .assistant-bubble {
   flex: 1;
   min-width: 0;
@@ -177,18 +181,21 @@
   color: #d2a8ff;
 }
 
-.markdown-body table {
-  display: block;
-  width: max-content;
+.markdown-table-scroll {
   max-width: 100%;
   overflow-x: auto;
-  border-collapse: collapse;
-  border-spacing: 0;
   margin: 16px 0;
 }
 
-.markdown-body table:last-child {
+.markdown-table-scroll:last-child {
   margin-bottom: 0;
+}
+
+.markdown-body table {
+  width: max-content;
+  min-width: min(520px, 100%);
+  border-collapse: collapse;
+  border-spacing: 0;
 }
 
 .markdown-body th,
@@ -197,6 +204,8 @@
   padding: 8px 12px;
   text-align: left;
   vertical-align: top;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .markdown-body th {
@@ -266,5 +275,20 @@
 
   .markdown-body code {
     font-size: 13px;
+  }
+
+  .markdown-table-scroll {
+    margin: 12px -2px;
+    padding-bottom: 4px;
+  }
+
+  .markdown-body table {
+    min-width: 560px;
+  }
+
+  .markdown-body th,
+  .markdown-body td {
+    padding: 7px 10px;
+    white-space: nowrap;
   }
 }
