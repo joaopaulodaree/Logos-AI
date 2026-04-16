@@ -107,11 +107,52 @@ export async function streamChatReply(
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let completed = false;
+
+  const processEvent = async (event: string) => {
+    const rawData = event
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n')
+      .trim();
+
+    if (!rawData) return false;
+
+    let parsed: { chunk?: unknown; done?: boolean; error?: unknown };
+
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      return false;
+    }
+
+    if (typeof parsed.chunk === 'string' && parsed.chunk.length > 0) {
+      handlers.onChunk(parsed.chunk);
+    }
+
+    if (parsed.done) {
+      completed = true;
+      await handlers.onDone?.();
+      return true;
+    }
+
+    if (typeof parsed.error === 'string' && parsed.error.length > 0) {
+      completed = true;
+      await handlers.onError?.(parsed.error);
+      return true;
+    }
+
+    return false;
+  };
 
   while (true) {
     const { value, done } = await reader.read();
 
-    if (done) break;
+    if (done) {
+      buffer += decoder.decode();
+      break;
+    }
 
     buffer += decoder.decode(value, { stream: true });
 
@@ -119,35 +160,17 @@ export async function streamChatReply(
     buffer = parts.pop() || '';
 
     for (const part of parts) {
-      const lines = part.split('\n');
-      const dataLine = lines.find((line) => line.startsWith('data:'));
-
-      if (!dataLine) continue;
-
-      const rawData = dataLine.replace('data:', '').trim();
-
-      let parsed: { chunk?: string; done?: boolean; error?: string };
-
-      try {
-        parsed = JSON.parse(rawData);
-      } catch {
-        // Ignore parsing errors for malformed chunks
-        continue;
-      }
-
-      if (parsed.chunk) {
-        handlers.onChunk(parsed.chunk);
-      }
-
-      if (parsed.done) {
-        await handlers.onDone?.();
-        return;
-      }
-
-      if (parsed.error) {
-        await handlers.onError?.(parsed.error);
+      if (await processEvent(part)) {
         return;
       }
     }
+  }
+
+  if (buffer.trim()) {
+    await processEvent(buffer);
+  }
+
+  if (!completed) {
+    await handlers.onDone?.();
   }
 }
