@@ -176,6 +176,56 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
   });
 }
 
+// PATCH /chats/:chatId/messages/:messageId — update an assistant message
+export async function updateAssistantMessage(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId, messageId } = request.params as { chatId: string; messageId: string };
+
+  const bodySchema = z.object({
+    content: z.string().min(1),
+  });
+
+  const parsed = bodySchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0].message });
+  }
+
+  const message = db
+    .prepare(
+      `SELECT messages.id, messages.created_at
+       FROM messages
+       INNER JOIN chats ON chats.id = messages.chat_id
+       WHERE messages.id = ?
+         AND messages.chat_id = ?
+         AND messages.role = 'assistant'
+         AND chats.user_id = ?`
+    )
+    .get(messageId, chatId, user.id) as { id: string; created_at: string } | undefined;
+
+  if (!message) {
+    return reply.status(404).send({ error: 'Mensagem não encontrada.' });
+  }
+
+  const now = new Date().toISOString();
+
+  db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
+    parsed.data.content,
+    messageId
+  );
+  db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
+
+  return reply.send({
+    message: {
+      id: messageId,
+      role: 'assistant',
+      content: parsed.data.content,
+      created_at: message.created_at,
+    },
+  });
+}
+
 // POST /chats/:chatId/stream — get AI response as a stream
 export async function streamChatReply(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);

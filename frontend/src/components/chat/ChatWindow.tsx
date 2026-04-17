@@ -7,6 +7,7 @@ import {
   getChatMessages,
   saveMessage,
   streamChatReply,
+  updateAssistantMessage,
   type Message,
 } from '../../services/chat.service';
 import './ChatWindow.css';
@@ -17,28 +18,48 @@ export function ChatWindow() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeSendChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    let isCurrent = true;
+
     async function loadMessages() {
       if (!currentChatId) {
         setMessages([]);
+        setIsLoadingMessages(false);
+        return;
+      }
+
+      if (activeSendChatIdRef.current === currentChatId) {
+        setIsLoadingMessages(false);
         return;
       }
 
       try {
         setIsLoadingMessages(true);
         const res = await getChatMessages(currentChatId);
-        setMessages(res.messages);
+        if (isCurrent) {
+          setMessages(res.messages);
+        }
       } catch (err) {
-        console.error('Failed to load messages', err);
+        if (isCurrent) {
+          console.error('Failed to load messages', err);
+        }
       } finally {
-        setIsLoadingMessages(false);
+        if (isCurrent) {
+          setIsLoadingMessages(false);
+        }
       }
     }
 
     loadMessages();
+
+    return () => {
+      isCurrent = false;
+    };
   }, [currentChatId]);
 
   useEffect(() => {
@@ -76,9 +97,15 @@ export function ChatWindow() {
         const title =
           trimmed.slice(0, 30) + (trimmed.length > 30 ? '...' : '');
 
-        const newChat = await createNewChat(title);
+        const newChat = await createNewChat(title, {
+          beforeSelect: chat => {
+            activeSendChatIdRef.current = chat.id;
+          },
+        });
         activeChatId = newChat.id;
       }
+
+      activeSendChatIdRef.current = activeChatId;
 
       const { message: savedUserMsg } = await saveMessage(
         activeChatId,
@@ -129,6 +156,7 @@ export function ChatWindow() {
           } catch (err) {
             console.error('Erro ao salvar resposta do bot', err);
           } finally {
+            activeSendChatIdRef.current = null;
             setIsTyping(false);
           }
         },
@@ -141,6 +169,7 @@ export function ChatWindow() {
                 : m
             )
           );
+          activeSendChatIdRef.current = null;
           setIsTyping(false);
         },
       });
@@ -151,9 +180,111 @@ export function ChatWindow() {
         prev.filter(m => m.id !== tempUserId && m.id !== tempAssistantId)
       );
 
+      activeSendChatIdRef.current = null;
       setIsTyping(false);
     }
   };
+
+  const handleRegenerateResponse = async (messageId: string) => {
+    if (!currentChatId || isTyping || regeneratingMessageId) return;
+
+    const messageIndex = messages.findIndex(message => message.id === messageId);
+    const targetMessage = messages[messageIndex];
+
+    if (!targetMessage || targetMessage.role !== 'assistant') return;
+
+    const payload = messages
+      .slice(0, messageIndex)
+      .filter(message => message.content.trim().length > 0)
+      .map(message => ({
+        role: message.role,
+        content: message.content,
+      }));
+
+    if (payload.length === 0) return;
+
+    const previousContent = targetMessage.content;
+    let finalAssistantText = '';
+
+    setRegeneratingMessageId(messageId);
+    setIsTyping(true);
+    setMessages(prev =>
+      prev.map(message =>
+        message.id === messageId ? { ...message, content: '' } : message
+      )
+    );
+
+    try {
+      await streamChatReply(currentChatId, payload, {
+        onChunk: chunk => {
+          finalAssistantText += chunk;
+
+          setMessages(prev =>
+            prev.map(message =>
+              message.id === messageId
+                ? { ...message, content: finalAssistantText }
+                : message
+            )
+          );
+        },
+
+        onDone: async () => {
+          try {
+            const content = finalAssistantText || previousContent;
+            const { message: updatedAssistant } = messageId.startsWith('temp-')
+              ? await saveMessage(currentChatId, 'assistant', content)
+              : await updateAssistantMessage(currentChatId, messageId, content);
+
+            setMessages(prev =>
+              prev.map(message =>
+                message.id === messageId ? updatedAssistant : message
+              )
+            );
+          } catch (err) {
+            console.error('Erro ao atualizar resposta do bot', err);
+            setMessages(prev =>
+              prev.map(message =>
+                message.id === messageId
+                  ? { ...message, content: finalAssistantText || previousContent }
+                  : message
+              )
+            );
+          } finally {
+            setRegeneratingMessageId(null);
+            setIsTyping(false);
+          }
+        },
+
+        onError: message => {
+          setMessages(prev =>
+            prev.map(item =>
+              item.id === messageId
+                ? { ...item, content: `Erro: ${message}` }
+                : item
+            )
+          );
+          setRegeneratingMessageId(null);
+          setIsTyping(false);
+        },
+      });
+    } catch (err) {
+      console.error('Failed to regenerate message', err);
+      setMessages(prev =>
+        prev.map(message =>
+          message.id === messageId
+            ? { ...message, content: previousContent }
+            : message
+        )
+      );
+      setRegeneratingMessageId(null);
+      setIsTyping(false);
+    }
+  };
+
+  const lastAssistantMessageId = [...messages]
+    .reverse()
+    .find(message => message.role === 'assistant' && message.content.trim().length > 0)
+    ?.id;
 
   return (
     <div className="chat-window">
@@ -187,6 +318,14 @@ export function ChatWindow() {
                 key={msg.id}
                 role={msg.role}
                 content={msg.content}
+                canRegenerate={
+                  msg.id === lastAssistantMessageId &&
+                  !isTyping &&
+                  !isLoadingMessages &&
+                  Boolean(currentChatId)
+                }
+                isRegenerating={regeneratingMessageId === msg.id}
+                onRegenerate={() => handleRegenerateResponse(msg.id)}
               />
             ))}
 

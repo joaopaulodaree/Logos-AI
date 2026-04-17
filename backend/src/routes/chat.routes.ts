@@ -7,6 +7,7 @@ import {
   deleteChat,
   getChatMessages,
   saveMessage,
+  updateAssistantMessage,
 } from '../controllers/chat.controller.js';
 
 export async function chatRoutes(app: FastifyInstance) {
@@ -16,5 +17,6 @@ export async function chatRoutes(app: FastifyInstance) {
   app.delete('/chats/:chatId', deleteChat);
   app.get('/chats/:chatId/messages', getChatMessages);
   app.post('/chats/:chatId/messages', saveMessage);
+  app.patch('/chats/:chatId/messages/:messageId', updateAssistantMessage);
   app.post('/chats/:chatId/stream', streamChatReply);
 }

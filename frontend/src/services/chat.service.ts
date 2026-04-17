@@ -70,6 +70,13 @@ export async function saveMessage(chatId: string, role: 'user' | 'assistant', co
   });
 }
 
+export async function updateAssistantMessage(chatId: string, messageId: string, content: string): Promise<{ message: Message }> {
+  return apiFetch<{ message: Message }>(`/chats/${chatId}/messages/${messageId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ content }),
+  });
+}
+
 type ChatRole = "system" | "user" | "assistant";
 
 export type ChatMessagePayload = {

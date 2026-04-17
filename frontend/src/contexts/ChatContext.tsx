@@ -8,7 +8,7 @@ interface ChatContextType {
   isLoadingChats: boolean;
   selectChat: (id: string | null) => void;
   loadChats: () => Promise<void>;
-  createNewChat: (title: string) => Promise<Chat>;
+  createNewChat: (title: string, options?: { beforeSelect?: (chat: Chat) => void }) => Promise<Chat>;
   removeChat: (id: string) => Promise<void>;
 }
 
@@ -46,9 +46,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setCurrentChatId(id);
   }, []);
 
-  const createNewChat = useCallback(async (title: string) => {
+  const createNewChat = useCallback(async (title: string, options?: { beforeSelect?: (chat: Chat) => void }) => {
     const res = await apiCreateChat(title);
     setChats(prev => [res.chat, ...prev]);
+    options?.beforeSelect?.(res.chat);
     setCurrentChatId(res.chat.id);
     return res.chat;
   }, []);

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -9,11 +10,14 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import './ChatMessage.css';
-import { Bot } from 'lucide-react';
+import { Bot, Check, Copy, RotateCcw } from 'lucide-react';
 
 interface ChatMessageProps {
   role: string;
   content: string;
+  canRegenerate?: boolean;
+  isRegenerating?: boolean;
+  onRegenerate?: () => void;
 }
 
 const sanitizeSchema = {
@@ -99,10 +103,37 @@ function normalizeMarkdown(content: string) {
     );
 }
 
-export function ChatMessage({ role, content }: ChatMessageProps) {
+export function ChatMessage({
+  role,
+  content,
+  canRegenerate = false,
+  isRegenerating = false,
+  onRegenerate,
+}: ChatMessageProps) {
+  const [copied, setCopied] = useState(false);
   const isUser = role === 'user';
   const isWaitingForAssistant = !isUser && content.length === 0;
   const markdownContent = normalizeMarkdown(content);
+
+  const handleCopy = async () => {
+    if (!content) return;
+
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = content;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
   
   return (
     <div className={`chat-message-row ${isUser ? 'user' : 'assistant'}`}>
@@ -122,35 +153,61 @@ export function ChatMessage({ role, content }: ChatMessageProps) {
           ) : isUser ? (
             <div className="plain-message">{content}</div>
           ) : (
-            <div className="markdown-body">
-              <ReactMarkdown
-                components={{
-                  table: ({ children }) => (
-                    <div className="markdown-table-scroll">
-                      <table>{children}</table>
-                    </div>
-                  ),
-                }}
-                rehypePlugins={[
-                  rehypeRaw,
-                  [rehypeSanitize, sanitizeSchema],
-                  [rehypeKatex, { strict: false, throwOnError: false }],
-                  [
-                    rehypeHighlight,
-                    {
-                      aliases: {
-                        csv: ['tsv'],
-                        powershell: ['ps1', 'pwsh', 'posh'],
+            <>
+              <div className="markdown-body">
+                <ReactMarkdown
+                  components={{
+                    table: ({ children }) => (
+                      <div className="markdown-table-scroll">
+                        <table>{children}</table>
+                      </div>
+                    ),
+                  }}
+                  rehypePlugins={[
+                    rehypeRaw,
+                    [rehypeSanitize, sanitizeSchema],
+                    [rehypeKatex, { strict: false, throwOnError: false }],
+                    [
+                      rehypeHighlight,
+                      {
+                        aliases: {
+                          csv: ['tsv'],
+                          powershell: ['ps1', 'pwsh', 'posh'],
+                        },
+                        languages: highlightLanguages,
                       },
-                      languages: highlightLanguages,
-                    },
-                  ],
-                ]}
-                remarkPlugins={[remarkGfm, remarkMath]}
-              >
-                {markdownContent}
-              </ReactMarkdown>
-            </div>
+                    ],
+                  ]}
+                  remarkPlugins={[remarkGfm, remarkMath]}
+                >
+                  {markdownContent}
+                </ReactMarkdown>
+              </div>
+
+              <div className="message-actions" aria-label="Acoes da mensagem">
+                <button
+                  type="button"
+                  className="message-action-btn"
+                  onClick={handleCopy}
+                  disabled={!content}
+                  title={copied ? 'Copiado' : 'Copiar resposta'}
+                >
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  <span>{copied ? 'Copiado' : 'Copiar'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="message-action-btn"
+                  onClick={onRegenerate}
+                  disabled={!canRegenerate || isRegenerating}
+                  title="Refazer resposta"
+                >
+                  <RotateCcw size={16} />
+                  <span>{isRegenerating ? 'Refazendo' : 'Refazer'}</span>
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>
