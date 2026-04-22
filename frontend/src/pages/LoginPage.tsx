@@ -93,7 +93,7 @@ export function LoginPage() {
           <div className="login-brand-icon">
             <Zap size={20} color="#fff" />
           </div>
-          <span className="login-brand-name">TCC Assistant</span>
+          <span className="login-brand-name">Logos</span>
         </div>
 
         <h1 className="login-heading">

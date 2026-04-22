@@ -1,5 +1,10 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { getChats, createChat as apiCreateChat, deleteChat as apiDeleteChat, type Chat } from '../services/chat.service';
+import {
+  getChats,
+  createChat as apiCreateChat,
+  deleteChat as apiDeleteChat,
+  type Chat,
+} from '../services/chat.service';
 import { useAuth } from './AuthContext';
 
 interface ChatContextType {
@@ -9,6 +14,7 @@ interface ChatContextType {
   selectChat: (id: string | null) => void;
   loadChats: () => Promise<void>;
   createNewChat: (title: string, options?: { beforeSelect?: (chat: Chat) => void }) => Promise<Chat>;
+  syncChat: (chat: Chat) => void;
   removeChat: (id: string) => Promise<void>;
 }
 
@@ -54,6 +60,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return res.chat;
   }, []);
 
+  const syncChat = useCallback((chat: Chat) => {
+    setChats(prev => {
+      const otherChats = prev.filter(existing => existing.id !== chat.id);
+      return [chat, ...otherChats];
+    });
+  }, []);
+
   const removeChat = useCallback(async (id: string) => {
     try {
       await apiDeleteChat(id);
@@ -76,6 +89,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         selectChat,
         loadChats,
         createNewChat,
+        syncChat,
         removeChat,
       }}
     >

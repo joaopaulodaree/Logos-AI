@@ -6,6 +6,7 @@ import { useChat } from '../../contexts/ChatContext';
 import {
   getChatMessages,
   saveMessage,
+  suggestChatTitle,
   streamChatReply,
   updateAssistantMessage,
   type Message,
@@ -13,7 +14,7 @@ import {
 import './ChatWindow.css';
 
 export function ChatWindow() {
-  const { currentChatId, createNewChat } = useChat();
+  const { currentChatId, createNewChat, syncChat } = useChat();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
@@ -94,10 +95,7 @@ export function ChatWindow() {
 
     try {
       if (!activeChatId) {
-        const title =
-          trimmed.slice(0, 30) + (trimmed.length > 30 ? '...' : '');
-
-        const newChat = await createNewChat(title, {
+        const newChat = await createNewChat('Novo chat', {
           beforeSelect: chat => {
             activeSendChatIdRef.current = chat.id;
           },
@@ -124,6 +122,14 @@ export function ChatWindow() {
           role: m.role,
           content: m.content,
         }));
+
+      void suggestChatTitle(activeChatId, payload)
+        .then(({ chat }) => {
+          syncChat(chat);
+        })
+        .catch(err => {
+          console.error('Failed to suggest chat title', err);
+        });
 
       let finalAssistantText = '';
 
@@ -290,7 +296,7 @@ export function ChatWindow() {
     <div className="chat-window">
       <header className="chat-header">
         <div className="model-selector">
-          <span className="model-name"> AI (Streaming)</span>
+          <span className="model-name">Logos</span>
         </div>
       </header>
 
@@ -338,7 +344,7 @@ export function ChatWindow() {
         <ChatInput onSend={handleSendMessage} />
 
         <div className="disclaimer">
-          TCC Chat pode produzir informações imprecisas sobre pessoas, lugares
+          Logos pode produzir informações imprecisas sobre pessoas, lugares
           ou fatos.
         </div>
       </div>

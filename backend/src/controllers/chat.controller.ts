@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { streamAIReply } from '../services/ai.service.js';
+import { generateChatTitle, streamAIReply } from '../services/ai.service.js';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
@@ -87,6 +87,63 @@ export async function updateChatTitle(request: FastifyRequest, reply: FastifyRep
   );
 
   return reply.send({ success: true });
+}
+
+// POST /chats/:chatId/title/suggest — generate and save AI title
+export async function suggestChatTitle(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId } = request.params as { chatId: string };
+
+  const bodySchema = z.object({
+    messages: z
+      .array(
+        z.object({
+          role: z.enum(['system', 'user', 'assistant']),
+          content: z.string().min(1),
+        })
+      )
+      .min(1),
+  });
+
+  const parsed = bodySchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0].message });
+  }
+
+  const chat = db
+    .prepare('SELECT id, title, created_at, updated_at FROM chats WHERE id = ? AND user_id = ?')
+    .get(chatId, user.id) as
+    | { id: string; title: string; created_at: string; updated_at: string }
+    | undefined;
+
+  if (!chat) {
+    return reply.status(404).send({ error: 'Chat não encontrado.' });
+  }
+
+  try {
+    const title = await generateChatTitle(parsed.data.messages);
+    const now = new Date().toISOString();
+
+    db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
+      title,
+      now,
+      chatId
+    );
+
+    return reply.send({
+      chat: {
+        ...chat,
+        title,
+        updated_at: now,
+      },
+    });
+  } catch (error) {
+    return reply.status(500).send({
+      error: error instanceof Error ? error.message : 'Erro ao gerar título.',
+    });
+  }
 }
 
 // DELETE /chats/:chatId — delete a chat and its messages

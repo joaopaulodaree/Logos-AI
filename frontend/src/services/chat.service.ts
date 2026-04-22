@@ -53,6 +53,23 @@ export async function createChat(title: string): Promise<{ chat: Chat }> {
   });
 }
 
+export async function updateChatTitle(chatId: string, title: string): Promise<{ success: boolean }> {
+  return apiFetch<{ success: boolean }>(`/chats/${chatId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function suggestChatTitle(
+  chatId: string,
+  messages: ChatMessagePayload[],
+): Promise<{ chat: Chat }> {
+  return apiFetch<{ chat: Chat }>(`/chats/${chatId}/title/suggest`, {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  });
+}
+
 export async function deleteChat(chatId: string): Promise<{ success: boolean }> {
   return apiFetch<{ success: boolean }>(`/chats/${chatId}`, {
     method: 'DELETE',

@@ -2,17 +2,18 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import dotenv from 'dotenv';
+import path from 'path';
 import { initializeDatabase } from './database/db.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { chatRoutes } from './routes/chat.routes.js';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const app = Fastify({ logger: false });
 
 // Register CORS
 app.register(cors, {
-  origin: true,
+  origin: process.env.CORS_ORIGIN?.trim() || true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 });

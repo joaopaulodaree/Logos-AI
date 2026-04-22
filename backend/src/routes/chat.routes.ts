@@ -4,6 +4,7 @@ import {
   listChats,
   createChat,
   updateChatTitle,
+  suggestChatTitle,
   deleteChat,
   getChatMessages,
   saveMessage,
@@ -14,6 +15,7 @@ export async function chatRoutes(app: FastifyInstance) {
   app.get('/chats', listChats);
   app.post('/chats', createChat);
   app.patch('/chats/:chatId', updateChatTitle);
+  app.post('/chats/:chatId/title/suggest', suggestChatTitle);
   app.delete('/chats/:chatId', deleteChat);
   app.get('/chats/:chatId/messages', getChatMessages);
   app.post('/chats/:chatId/messages', saveMessage);
