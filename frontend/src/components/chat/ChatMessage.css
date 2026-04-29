@@ -116,7 +116,9 @@
   overflow-wrap: anywhere;
 }
 
-.weather-card + .markdown-body {
+.weather-card + .markdown-body,
+.dashboard-card + .markdown-body,
+.metabase-query-card + .markdown-body {
   margin-top: 14px;
 }
 

@@ -16,6 +16,8 @@ type ToolCallHandlers = {
 
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+const TOOL_USE_GUIDANCE =
+  'Use Metabase tools only to read and show data. First search/list when you do not know an id. For existing content, use search_metabase, list_dashboards, list_cards, or list_databases. For dashboards, call get_dashboard with a real id from Metabase. For cards/questions, call get_card. For data tables from SQL, use list_databases then preview_metabase_query. Do not invent ids. Do not create, edit, or add anything in Metabase. When you show a dashboard or query result, keep commentary minimal. If Metabase API key or site URL is missing, say setup is needed.';
 
 let groqClient: OpenAI | null = null;
 
@@ -40,7 +42,13 @@ export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
   handlers: ToolCallHandlers
 ) {
-  const modelMessages: any[] = [...messages];
+  const modelMessages: any[] = [
+    {
+      role: 'system',
+      content: TOOL_USE_GUIDANCE,
+    },
+    ...messages,
+  ];
 
   while (true) {
     const stream = await getGroqClient().chat.completions.create({

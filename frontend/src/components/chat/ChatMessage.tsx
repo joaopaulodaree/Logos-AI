@@ -12,12 +12,20 @@ import 'katex/dist/katex.min.css';
 import './ChatMessage.css';
 import { Bot, Check, Copy, RotateCcw } from 'lucide-react';
 import { WeatherCard } from './WeatherCard';
-import type { WeatherToolResult } from '../../services/chat.service';
+import { DashboardCard } from './DashboardCard';
+import { MetabaseQueryCard } from './MetabaseQueryCard';
+import type {
+  DashboardToolResult,
+  MetabaseQueryToolResult,
+  WeatherToolResult,
+} from '../../services/chat.service';
 
 interface ChatMessageProps {
   role: string;
   content: string;
   weather?: WeatherToolResult;
+  dashboard?: DashboardToolResult;
+  query?: MetabaseQueryToolResult;
   canRegenerate?: boolean;
   isRegenerating?: boolean;
   onRegenerate?: () => void;
@@ -110,13 +118,16 @@ export function ChatMessage({
   role,
   content,
   weather,
+  dashboard,
+  query,
   canRegenerate = false,
   isRegenerating = false,
   onRegenerate,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   const isUser = role === 'user';
-  const isWaitingForAssistant = !isUser && content.length === 0 && !weather;
+  const isWaitingForAssistant =
+    !isUser && content.length === 0 && !weather && !dashboard && !query;
   const markdownContent = normalizeMarkdown(content);
 
   const handleCopy = async () => {
@@ -159,6 +170,8 @@ export function ChatMessage({
           ) : (
             <>
               {weather && <WeatherCard weather={weather} />}
+              {dashboard && <DashboardCard dashboard={dashboard} />}
+              {query && <MetabaseQueryCard query={query} />}
 
               <div className="markdown-body">
                 <ReactMarkdown

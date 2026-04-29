@@ -24,6 +24,25 @@ export type WeatherToolResult = {
   location: string;
 };
 
+export type DashboardToolResult = {
+  kind: 'metabase_dashboard';
+  status: 'ready' | 'setup_required';
+  dashboardId: number;
+  title: string;
+  description?: string;
+  url?: string;
+  height: number;
+  message: string;
+};
+
+export type MetabaseQueryToolResult = {
+  kind: 'metabase_query_preview';
+  status: 'ready' | 'setup_required';
+  rows?: Array<Record<string, unknown>>;
+  result?: Record<string, unknown>;
+  message: string;
+};
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('auth_token');
   

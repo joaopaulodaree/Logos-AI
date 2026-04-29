@@ -2,8 +2,27 @@ import { z } from 'zod';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
+import {
+  getCardTool,
+  getDashboardTool,
+  listCardsTool,
+  listDatabasesTool,
+  listDashboardsTool,
+  metabaseQueryPreviewTool,
+  searchMetabaseTool,
+} from './dashboard.tools.js';
 
-export const availableTools = [weatherTool, browserTool];
+export const availableTools = [
+  weatherTool,
+  browserTool,
+  searchMetabaseTool,
+  listDatabasesTool,
+  listDashboardsTool,
+  listCardsTool,
+  getDashboardTool,
+  getCardTool,
+  metabaseQueryPreviewTool,
+];
 
 export const modelTools: ChatCompletionTool[] = availableTools.map((tool) => {
   const schema = z.toJSONSchema(tool.inputSchema as z.ZodTypeAny);

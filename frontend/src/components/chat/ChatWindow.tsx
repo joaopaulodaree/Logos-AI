@@ -9,12 +9,16 @@ import {
   suggestChatTitle,
   streamAgUiChatReply,
   updateAssistantMessage,
+  type DashboardToolResult,
+  type MetabaseQueryToolResult,
   type Message,
   type WeatherToolResult,
 } from '../../services/chat.service';
 import './ChatWindow.css';
 
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
+type DashboardCardsByMessageId = Record<string, DashboardToolResult | undefined>;
+type QueryCardsByMessageId = Record<string, MetabaseQueryToolResult | undefined>;
 
 function parseWeatherToolResult(content: string): WeatherToolResult | null {
   try {
@@ -46,11 +50,159 @@ function parseWeatherToolResult(content: string): WeatherToolResult | null {
   return null;
 }
 
+function parseDashboardToolResult(content: string): DashboardToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<DashboardToolResult>;
+
+    if (
+      value.kind === 'metabase_dashboard' &&
+      (value.status === 'ready' || value.status === 'setup_required') &&
+      typeof value.dashboardId === 'number' &&
+      typeof value.title === 'string' &&
+      typeof value.height === 'number' &&
+      typeof value.message === 'string'
+    ) {
+      return {
+        kind: value.kind,
+        status: value.status,
+        dashboardId: value.dashboardId,
+        title: value.title,
+        description: typeof value.description === 'string' ? value.description : undefined,
+        url: typeof value.url === 'string' ? value.url : undefined,
+        height: value.height,
+        message: value.message,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function parseMetabaseQueryToolResult(content: string): MetabaseQueryToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<MetabaseQueryToolResult>;
+
+    if (
+      value.kind === 'metabase_query_preview' &&
+      (value.status === 'ready' || value.status === 'setup_required') &&
+      typeof value.message === 'string'
+    ) {
+      return {
+        kind: value.kind,
+        status: value.status,
+        rows: Array.isArray(value.rows) ? value.rows : undefined,
+        result:
+          value.result && typeof value.result === 'object' && !Array.isArray(value.result)
+            ? value.result
+            : undefined,
+        message: value.message,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+const TOOL_RESULT_MARKER_PREFIX = '<!--LOGOS_TOOL_RESULT:';
+const TOOL_RESULT_MARKER_SUFFIX = '-->';
+
+function encodeBase64Url(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function decodeBase64Url(token: string) {
+  const normalized = token.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function encodePersistedToolResult(content: string) {
+  return `${TOOL_RESULT_MARKER_PREFIX}${encodeBase64Url(content)}${TOOL_RESULT_MARKER_SUFFIX}`;
+}
+
+function extractPersistedToolResults(rawContent: string) {
+  const toolResults: Array<{
+    name: string;
+    content: string;
+  }> = [];
+
+  const markerRegex = /<!--LOGOS_TOOL_RESULT:([A-Za-z0-9_-]+)-->/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = markerRegex.exec(rawContent))) {
+    try {
+      const decoded = decodeBase64Url(match[1]);
+      const parsed = JSON.parse(decoded) as { name?: unknown; content?: unknown };
+
+      if (typeof parsed.name === 'string' && typeof parsed.content === 'string') {
+        toolResults.push({ name: parsed.name, content: parsed.content });
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  const content = rawContent
+    .replace(markerRegex, '')
+    .replace(/\s+$/, '');
+
+  return { content, toolResults };
+}
+
+function attachPersistedToolResults(
+  content: string,
+  toolResults: Array<{ name: string; content: string }>
+) {
+  if (toolResults.length === 0) return content;
+  const markers = toolResults.map((tool) =>
+    encodePersistedToolResult(JSON.stringify(tool))
+  );
+  return `${content}${content ? '\n\n' : ''}${markers.join('\n')}`;
+}
+
+function collectRenderableToolResults(
+  toolResults: Array<{ name: string; content: string }>
+) {
+  const weather = toolResults.find((tool) => tool.name === 'get_weather');
+  const dashboard = toolResults.find((tool) => tool.name === 'get_dashboard');
+  const query = toolResults.find((tool) => tool.name === 'preview_metabase_query');
+
+  return {
+    weather: weather ? parseWeatherToolResult(weather.content) ?? undefined : undefined,
+    dashboard: dashboard ? parseDashboardToolResult(dashboard.content) ?? undefined : undefined,
+    query: query ? parseMetabaseQueryToolResult(query.content) ?? undefined : undefined,
+  };
+}
+
+function sanitizeMessages(messages: Message[]) {
+  return messages.map((message) => {
+    if (message.role !== 'assistant') return message;
+
+    const { content } = extractPersistedToolResults(message.content);
+    return { ...message, content };
+  });
+}
+
 export function ChatWindow() {
   const { currentChatId, createNewChat, syncChat } = useChat();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [weatherCards, setWeatherCards] = useState<WeatherCardsByMessageId>({});
+  const [dashboardCards, setDashboardCards] = useState<DashboardCardsByMessageId>({});
+  const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
@@ -77,7 +229,25 @@ export function ChatWindow() {
         setIsLoadingMessages(true);
         const res = await getChatMessages(currentChatId);
         if (isCurrent) {
-          setMessages(res.messages);
+          const nextWeatherCards: WeatherCardsByMessageId = {};
+          const nextDashboardCards: DashboardCardsByMessageId = {};
+          const nextQueryCards: QueryCardsByMessageId = {};
+
+          for (const message of res.messages) {
+            if (message.role !== 'assistant') continue;
+
+            const { toolResults } = extractPersistedToolResults(message.content);
+            const { weather, dashboard, query } = collectRenderableToolResults(toolResults);
+
+            if (weather) nextWeatherCards[message.id] = weather;
+            if (dashboard) nextDashboardCards[message.id] = dashboard;
+            if (query) nextQueryCards[message.id] = query;
+          }
+
+          setMessages(sanitizeMessages(res.messages));
+          setWeatherCards(nextWeatherCards);
+          setDashboardCards(nextDashboardCards);
+          setQueryCards(nextQueryCards);
         }
       } catch (err) {
         if (isCurrent) {
@@ -167,6 +337,9 @@ export function ChatWindow() {
 
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
+      let dashboardForAssistant: DashboardToolResult | undefined;
+      let queryForAssistant: MetabaseQueryToolResult | undefined;
+      const persistedToolResults: Array<{ name: string; content: string }> = [];
 
       await streamAgUiChatReply(activeChatId, payload, {
         onChunk: chunk => {
@@ -182,29 +355,67 @@ export function ChatWindow() {
         },
 
         onToolResult: tool => {
-          if (tool.name !== 'get_weather') return;
+          if (tool.name === 'get_weather') {
+            const weather = parseWeatherToolResult(tool.content);
+            if (!weather) return;
 
-          const weather = parseWeatherToolResult(tool.content);
-          if (!weather) return;
+            weatherForAssistant = weather;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWeatherCards(prev => ({
+              ...prev,
+              [tempAssistantId]: weather,
+            }));
+            return;
+          }
 
-          weatherForAssistant = weather;
-          setWeatherCards(prev => ({
-            ...prev,
-            [tempAssistantId]: weather,
-          }));
+          if (tool.name === 'get_dashboard') {
+            const dashboard = parseDashboardToolResult(tool.content);
+            if (!dashboard) return;
+
+            dashboardForAssistant = dashboard;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setDashboardCards(prev => ({
+              ...prev,
+              [tempAssistantId]: dashboard,
+            }));
+            return;
+          }
+
+          if (tool.name === 'preview_metabase_query') {
+            const query = parseMetabaseQueryToolResult(tool.content);
+            if (!query) return;
+
+            queryForAssistant = query;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setQueryCards(prev => ({
+              ...prev,
+              [tempAssistantId]: query,
+            }));
+          }
         },
 
         onDone: async () => {
           try {
+            const persistedAssistantText = attachPersistedToolResults(
+              finalAssistantText,
+              persistedToolResults
+            );
+
             const { message: savedAssistant } = await saveMessage(
               activeChatId!,
               'assistant',
-              finalAssistantText
+              persistedAssistantText || finalAssistantText
+            );
+
+            const { content: cleanedAssistantText } = extractPersistedToolResults(
+              savedAssistant.content
             );
 
             setMessages(prev =>
               prev.map(m =>
-                m.id === tempAssistantId ? savedAssistant : m
+                m.id === tempAssistantId
+                  ? { ...savedAssistant, content: cleanedAssistantText }
+                  : m
               )
             );
 
@@ -213,6 +424,24 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[tempAssistantId];
                 next[savedAssistant.id] = weatherForAssistant;
+                return next;
+              });
+            }
+
+            if (dashboardForAssistant) {
+              setDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (queryForAssistant) {
+              setQueryCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = queryForAssistant;
                 return next;
               });
             }
@@ -266,10 +495,15 @@ export function ChatWindow() {
 
     if (payload.length === 0) return;
 
-    const previousContent = targetMessage.content;
-    const previousWeather = weatherCards[messageId];
-    let finalAssistantText = '';
-    let weatherForAssistant: WeatherToolResult | undefined;
+      const previousContent = targetMessage.content;
+      const previousWeather = weatherCards[messageId];
+      const previousDashboard = dashboardCards[messageId];
+      const previousQuery = queryCards[messageId];
+      let finalAssistantText = '';
+      let weatherForAssistant: WeatherToolResult | undefined;
+      let dashboardForAssistant: DashboardToolResult | undefined;
+      let queryForAssistant: MetabaseQueryToolResult | undefined;
+      const persistedToolResults: Array<{ name: string; content: string }> = [];
 
     setRegeneratingMessageId(messageId);
     setIsTyping(true);
@@ -279,6 +513,16 @@ export function ChatWindow() {
       )
     );
     setWeatherCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+    setDashboardCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+    setQueryCards(prev => {
       const next = { ...prev };
       delete next[messageId];
       return next;
@@ -299,28 +543,64 @@ export function ChatWindow() {
         },
 
         onToolResult: tool => {
-          if (tool.name !== 'get_weather') return;
+          if (tool.name === 'get_weather') {
+            const weather = parseWeatherToolResult(tool.content);
+            if (!weather) return;
 
-          const weather = parseWeatherToolResult(tool.content);
-          if (!weather) return;
+            weatherForAssistant = weather;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWeatherCards(prev => ({
+              ...prev,
+              [messageId]: weather,
+            }));
+            return;
+          }
 
-          weatherForAssistant = weather;
-          setWeatherCards(prev => ({
-            ...prev,
-            [messageId]: weather,
-          }));
+          if (tool.name === 'get_dashboard') {
+            const dashboard = parseDashboardToolResult(tool.content);
+            if (!dashboard) return;
+
+            dashboardForAssistant = dashboard;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setDashboardCards(prev => ({
+              ...prev,
+              [messageId]: dashboard,
+            }));
+            return;
+          }
+
+          if (tool.name === 'preview_metabase_query') {
+            const query = parseMetabaseQueryToolResult(tool.content);
+            if (!query) return;
+
+            queryForAssistant = query;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setQueryCards(prev => ({
+              ...prev,
+              [messageId]: query,
+            }));
+          }
         },
 
         onDone: async () => {
           try {
-            const content = finalAssistantText || previousContent;
+            const content = attachPersistedToolResults(
+              finalAssistantText || previousContent,
+              persistedToolResults
+            );
             const { message: updatedAssistant } = messageId.startsWith('temp-')
               ? await saveMessage(currentChatId, 'assistant', content)
               : await updateAssistantMessage(currentChatId, messageId, content);
 
+            const { content: cleanedAssistantText } = extractPersistedToolResults(
+              updatedAssistant.content
+            );
+
             setMessages(prev =>
               prev.map(message =>
-                message.id === messageId ? updatedAssistant : message
+                message.id === messageId
+                  ? { ...updatedAssistant, content: cleanedAssistantText }
+                  : message
               )
             );
 
@@ -329,6 +609,24 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[messageId];
                 next[updatedAssistant.id] = weatherForAssistant;
+                return next;
+              });
+            }
+
+            if (updatedAssistant.id !== messageId && dashboardForAssistant) {
+              setDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (updatedAssistant.id !== messageId && queryForAssistant) {
+              setQueryCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = queryForAssistant;
                 return next;
               });
             }
@@ -371,6 +669,14 @@ export function ChatWindow() {
       setWeatherCards(prev => ({
         ...prev,
         [messageId]: previousWeather,
+      }));
+      setDashboardCards(prev => ({
+        ...prev,
+        [messageId]: previousDashboard,
+      }));
+      setQueryCards(prev => ({
+        ...prev,
+        [messageId]: previousQuery,
       }));
       setRegeneratingMessageId(null);
       setIsTyping(false);
@@ -415,6 +721,8 @@ export function ChatWindow() {
                 role={msg.role}
                 content={msg.content}
                 weather={weatherCards[msg.id]}
+                dashboard={dashboardCards[msg.id]}
+                query={queryCards[msg.id]}
                 canRegenerate={
                   msg.id === lastAssistantMessageId &&
                   !isTyping &&

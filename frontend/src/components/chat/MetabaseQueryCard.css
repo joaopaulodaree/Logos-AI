@@ -1,0 +1,90 @@
+.metabase-query-card {
+  width: min(760px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.metabase-query-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.metabase-query-card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.metabase-query-card-title svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent-color);
+}
+
+.metabase-query-card-title h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.metabase-query-card-title p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.metabase-query-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.metabase-query-table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+}
+
+.metabase-query-table th,
+.metabase-query-table td {
+  border-top: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.metabase-query-table th:last-child,
+.metabase-query-table td:last-child {
+  border-right: 0;
+}
+
+.metabase-query-table th {
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.metabase-query-table td {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.metabase-query-table tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.metabase-query-empty {
+  padding: 20px 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
