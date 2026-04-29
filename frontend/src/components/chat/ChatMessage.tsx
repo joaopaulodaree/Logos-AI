@@ -11,10 +11,13 @@ import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import './ChatMessage.css';
 import { Bot, Check, Copy, RotateCcw } from 'lucide-react';
+import { WeatherCard } from './WeatherCard';
+import type { WeatherToolResult } from '../../services/chat.service';
 
 interface ChatMessageProps {
   role: string;
   content: string;
+  weather?: WeatherToolResult;
   canRegenerate?: boolean;
   isRegenerating?: boolean;
   onRegenerate?: () => void;
@@ -106,13 +109,14 @@ function normalizeMarkdown(content: string) {
 export function ChatMessage({
   role,
   content,
+  weather,
   canRegenerate = false,
   isRegenerating = false,
   onRegenerate,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   const isUser = role === 'user';
-  const isWaitingForAssistant = !isUser && content.length === 0;
+  const isWaitingForAssistant = !isUser && content.length === 0 && !weather;
   const markdownContent = normalizeMarkdown(content);
 
   const handleCopy = async () => {
@@ -154,6 +158,8 @@ export function ChatMessage({
             <div className="plain-message">{content}</div>
           ) : (
             <>
+              {weather && <WeatherCard weather={weather} />}
+
               <div className="markdown-body">
                 <ReactMarkdown
                   components={{

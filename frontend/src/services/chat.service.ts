@@ -14,6 +14,16 @@ export interface Message {
   created_at: string;
 }
 
+export type WeatherToolResult = {
+  temperature: number;
+  feelsLike: number;
+  humidity: number;
+  windSpeed: number;
+  windGust: number;
+  conditions: string;
+  location: string;
+};
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('auth_token');
   
@@ -103,6 +113,7 @@ export type ChatMessagePayload = {
 
 type StreamHandlers = {
   onChunk: (chunk: string) => void;
+  onToolResult?: (tool: { name: string; content: string }) => void;
   onDone?: () => void | Promise<void>;
   onError?: (message: string) => void | Promise<void>;
 };
@@ -134,6 +145,7 @@ export async function streamAgUiChatReply(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
+  const toolCallNames = new Map<string, string>();
   let buffer = '';
   let completed = false;
 
@@ -147,7 +159,14 @@ export async function streamAgUiChatReply(
 
     if (!rawData) return false;
 
-    let parsed: { type?: unknown; delta?: unknown; message?: unknown };
+    let parsed: {
+      type?: unknown;
+      delta?: unknown;
+      message?: unknown;
+      toolCallId?: unknown;
+      toolCallName?: unknown;
+      content?: unknown;
+    };
 
     try {
       parsed = JSON.parse(rawData);
@@ -157,6 +176,25 @@ export async function streamAgUiChatReply(
 
     if (parsed.type === 'TEXT_MESSAGE_CONTENT' && typeof parsed.delta === 'string') {
       handlers.onChunk(parsed.delta);
+    }
+
+    if (
+      parsed.type === 'TOOL_CALL_START' &&
+      typeof parsed.toolCallId === 'string' &&
+      typeof parsed.toolCallName === 'string'
+    ) {
+      toolCallNames.set(parsed.toolCallId, parsed.toolCallName);
+    }
+
+    if (
+      parsed.type === 'TOOL_CALL_RESULT' &&
+      typeof parsed.toolCallId === 'string' &&
+      typeof parsed.content === 'string'
+    ) {
+      handlers.onToolResult?.({
+        name: toolCallNames.get(parsed.toolCallId) ?? '',
+        content: parsed.content,
+      });
     }
 
     if (parsed.type === 'RUN_FINISHED') {

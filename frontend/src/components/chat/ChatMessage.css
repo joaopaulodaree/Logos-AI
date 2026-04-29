@@ -116,6 +116,10 @@
   overflow-wrap: anywhere;
 }
 
+.weather-card + .markdown-body {
+  margin-top: 14px;
+}
+
 .markdown-body p {
   margin-bottom: 16px;
 }

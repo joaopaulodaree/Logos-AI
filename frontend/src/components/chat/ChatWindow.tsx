@@ -10,13 +10,47 @@ import {
   streamAgUiChatReply,
   updateAssistantMessage,
   type Message,
+  type WeatherToolResult,
 } from '../../services/chat.service';
 import './ChatWindow.css';
+
+type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
+
+function parseWeatherToolResult(content: string): WeatherToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<WeatherToolResult>;
+
+    if (
+      typeof value.location === 'string' &&
+      typeof value.conditions === 'string' &&
+      typeof value.temperature === 'number' &&
+      typeof value.feelsLike === 'number' &&
+      typeof value.humidity === 'number' &&
+      typeof value.windSpeed === 'number' &&
+      typeof value.windGust === 'number'
+    ) {
+      return {
+        location: value.location,
+        conditions: value.conditions,
+        temperature: value.temperature,
+        feelsLike: value.feelsLike,
+        humidity: value.humidity,
+        windSpeed: value.windSpeed,
+        windGust: value.windGust,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 export function ChatWindow() {
   const { currentChatId, createNewChat, syncChat } = useChat();
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const [weatherCards, setWeatherCards] = useState<WeatherCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
@@ -132,6 +166,7 @@ export function ChatWindow() {
         });
 
       let finalAssistantText = '';
+      let weatherForAssistant: WeatherToolResult | undefined;
 
       await streamAgUiChatReply(activeChatId, payload, {
         onChunk: chunk => {
@@ -144,6 +179,19 @@ export function ChatWindow() {
                 : m
             )
           );
+        },
+
+        onToolResult: tool => {
+          if (tool.name !== 'get_weather') return;
+
+          const weather = parseWeatherToolResult(tool.content);
+          if (!weather) return;
+
+          weatherForAssistant = weather;
+          setWeatherCards(prev => ({
+            ...prev,
+            [tempAssistantId]: weather,
+          }));
         },
 
         onDone: async () => {
@@ -159,6 +207,15 @@ export function ChatWindow() {
                 m.id === tempAssistantId ? savedAssistant : m
               )
             );
+
+            if (weatherForAssistant) {
+              setWeatherCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = weatherForAssistant;
+                return next;
+              });
+            }
           } catch (err) {
             console.error('Erro ao salvar resposta do bot', err);
           } finally {
@@ -210,7 +267,9 @@ export function ChatWindow() {
     if (payload.length === 0) return;
 
     const previousContent = targetMessage.content;
+    const previousWeather = weatherCards[messageId];
     let finalAssistantText = '';
+    let weatherForAssistant: WeatherToolResult | undefined;
 
     setRegeneratingMessageId(messageId);
     setIsTyping(true);
@@ -219,6 +278,11 @@ export function ChatWindow() {
         message.id === messageId ? { ...message, content: '' } : message
       )
     );
+    setWeatherCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
 
     try {
       await streamAgUiChatReply(currentChatId, payload, {
@@ -234,6 +298,19 @@ export function ChatWindow() {
           );
         },
 
+        onToolResult: tool => {
+          if (tool.name !== 'get_weather') return;
+
+          const weather = parseWeatherToolResult(tool.content);
+          if (!weather) return;
+
+          weatherForAssistant = weather;
+          setWeatherCards(prev => ({
+            ...prev,
+            [messageId]: weather,
+          }));
+        },
+
         onDone: async () => {
           try {
             const content = finalAssistantText || previousContent;
@@ -246,6 +323,15 @@ export function ChatWindow() {
                 message.id === messageId ? updatedAssistant : message
               )
             );
+
+            if (updatedAssistant.id !== messageId && weatherForAssistant) {
+              setWeatherCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = weatherForAssistant;
+                return next;
+              });
+            }
           } catch (err) {
             console.error('Erro ao atualizar resposta do bot', err);
             setMessages(prev =>
@@ -282,6 +368,10 @@ export function ChatWindow() {
             : message
         )
       );
+      setWeatherCards(prev => ({
+        ...prev,
+        [messageId]: previousWeather,
+      }));
       setRegeneratingMessageId(null);
       setIsTyping(false);
     }
@@ -324,6 +414,7 @@ export function ChatWindow() {
                 key={msg.id}
                 role={msg.role}
                 content={msg.content}
+                weather={weatherCards[msg.id]}
                 canRegenerate={
                   msg.id === lastAssistantMessageId &&
                   !isTyping &&
