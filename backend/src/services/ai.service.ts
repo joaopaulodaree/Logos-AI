@@ -1,8 +1,17 @@
 import OpenAI from 'openai';
+import { executeTool, modelTools } from '../tools/index.js';
 
 type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
   content: string;
+};
+
+type ToolCallHandlers = {
+  onTextChunk: (text: string) => void;
+  onToolCallStart: (toolCallId: string, toolCallName: string) => void;
+  onToolCallArgs: (toolCallId: string, delta: string) => void;
+  onToolCallEnd: (toolCallId: string) => void;
+  onToolCallResult: (toolCallId: string, content: string) => void;
 };
 
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
@@ -27,20 +36,122 @@ function getGroqClient() {
   return groqClient;
 }
 
-export async function streamAIReply(
+export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
-  onChunk: (text: string) => void,
+  handlers: ToolCallHandlers
 ) {
-  const stream = await getGroqClient().chat.completions.create({
-    model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
-    messages,
-    stream: true,
-    temperature: 0.7,
-  });
+  const modelMessages: any[] = [...messages];
 
-  for await (const part of stream) {
-    const delta = part.choices?.[0]?.delta?.content;
-    if (delta) onChunk(delta);
+  while (true) {
+    const stream = await getGroqClient().chat.completions.create({
+      model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
+      messages: modelMessages,
+      tools: modelTools,
+      tool_choice: 'auto',
+      stream: true,
+      temperature: 0.7,
+    });
+
+    const contentParts: string[] = [];
+    const toolCalls = new Map<
+      number,
+      {
+        id: string;
+        name: string;
+        arguments: string;
+        emittedStart: boolean;
+        pendingArgs: string;
+      }
+    >();
+
+    const emitToolStartIfReady = (toolCall: {
+      id: string;
+      name: string;
+      emittedStart: boolean;
+      pendingArgs: string;
+    }) => {
+      if (!toolCall.id || !toolCall.name || toolCall.emittedStart) return;
+
+      handlers.onToolCallStart(toolCall.id, toolCall.name);
+      toolCall.emittedStart = true;
+
+      if (toolCall.pendingArgs) {
+        handlers.onToolCallArgs(toolCall.id, toolCall.pendingArgs);
+        toolCall.pendingArgs = '';
+      }
+    };
+
+    for await (const part of stream) {
+      const choice = part.choices?.[0];
+      const delta = choice?.delta;
+
+      if (!delta) continue;
+
+      if (delta.content) {
+        contentParts.push(delta.content);
+        handlers.onTextChunk(delta.content);
+      }
+
+      for (const deltaToolCall of delta.tool_calls ?? []) {
+        const index = deltaToolCall.index ?? 0;
+        const current = toolCalls.get(index) ?? {
+          id: '',
+          name: '',
+          arguments: '',
+          emittedStart: false,
+          pendingArgs: '',
+        };
+
+        current.id = deltaToolCall.id ?? current.id;
+        current.name = deltaToolCall.function?.name ?? current.name;
+
+        const argsDelta = deltaToolCall.function?.arguments ?? '';
+        if (argsDelta) {
+          current.arguments += argsDelta;
+          if (current.emittedStart) {
+            handlers.onToolCallArgs(current.id, argsDelta);
+          } else {
+            current.pendingArgs += argsDelta;
+          }
+        }
+
+        emitToolStartIfReady(current);
+        toolCalls.set(index, current);
+      }
+    }
+
+    if (toolCalls.size === 0) return;
+
+    const completedToolCalls = [...toolCalls.values()].map((toolCall) => {
+      emitToolStartIfReady(toolCall);
+      handlers.onToolCallEnd(toolCall.id);
+      return toolCall;
+    });
+
+    modelMessages.push({
+      role: 'assistant',
+      content: contentParts.join('') || null,
+      tool_calls: completedToolCalls.map((toolCall) => ({
+        id: toolCall.id,
+        type: 'function',
+        function: {
+          name: toolCall.name,
+          arguments: toolCall.arguments,
+        },
+      })),
+    });
+
+    for (const toolCall of completedToolCalls) {
+      const result = await executeTool(toolCall.name, toolCall.arguments);
+      const content = JSON.stringify(result);
+
+      handlers.onToolCallResult(toolCall.id, content);
+      modelMessages.push({
+        role: 'tool',
+        tool_call_id: toolCall.id,
+        content,
+      });
+    }
   }
 }
 

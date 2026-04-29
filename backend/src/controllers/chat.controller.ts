@@ -1,10 +1,22 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { generateChatTitle, streamAIReply } from '../services/ai.service.js';
+import { EventEncoder } from '@ag-ui/encoder';
+import { EventType, type BaseEvent } from '@ag-ui/core';
+import { generateChatTitle, streamAgentReplyWithTools } from '../services/ai.service.js';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
 
 type JWTUser = { id: string; name: string; email: string };
+
+const agUiMessageSchema = z.object({
+  id: z.string().optional(),
+  role: z.enum(['developer', 'system', 'user', 'assistant']),
+  content: z.string().min(1),
+});
+
+function writeAgUiEvent(reply: FastifyReply, encoder: EventEncoder, event: BaseEvent) {
+  reply.raw.write(encoder.encode(event));
+}
 
 async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise<JWTUser | null> {
   try {
@@ -283,22 +295,18 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
   });
 }
 
-// POST /chats/:chatId/stream — get AI response as a stream
-export async function streamChatReply(request: FastifyRequest, reply: FastifyReply) {
+// POST /chats/:chatId/ag-ui — AG-UI compatible stream backed by Groq
+export async function streamAgUiChatReply(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);
   if (!user) return;
 
   const { chatId } = request.params as { chatId: string };
 
   const bodySchema = z.object({
-    messages: z
-      .array(
-        z.object({
-          role: z.enum(['system', 'user', 'assistant']),
-          content: z.string().min(1),
-        })
-      )
-      .min(1),
+    threadId: z.string().optional(),
+    runId: z.string().optional(),
+    parentRunId: z.string().optional(),
+    messages: z.array(agUiMessageSchema).min(1),
   });
 
   const parsed = bodySchema.safeParse(request.body);
@@ -315,9 +323,12 @@ export async function streamChatReply(request: FastifyRequest, reply: FastifyRep
   }
 
   const origin = request.headers.origin;
+  const encoder = new EventEncoder({
+    accept: request.headers.accept,
+  });
 
   reply.raw.writeHead(200, {
-    'Content-Type': 'text/event-stream',
+    'Content-Type': encoder.getContentType(),
     'Cache-Control': 'no-cache',
     'Connection': 'keep-alive',
     'Access-Control-Allow-Origin': origin ?? '*',
@@ -325,18 +336,87 @@ export async function streamChatReply(request: FastifyRequest, reply: FastifyRep
     'Vary': 'Origin',
   });
 
+  const threadId = parsed.data.threadId ?? chatId;
+  const runId = parsed.data.runId ?? randomUUID();
+  const assistantMessageId = randomUUID();
+
   try {
-    await streamAIReply(parsed.data.messages, (chunk) => {
-      reply.raw.write(`data: ${JSON.stringify({ chunk })}\n\n`);
+    writeAgUiEvent(reply, encoder, {
+      type: EventType.RUN_STARTED,
+      threadId,
+      runId,
+      parentRunId: parsed.data.parentRunId,
     });
-    reply.raw.write(`data: ${JSON.stringify({ done: true, chatId })}\n\n`);
+
+    writeAgUiEvent(reply, encoder, {
+      type: EventType.TEXT_MESSAGE_START,
+      messageId: assistantMessageId,
+      role: 'assistant',
+    });
+
+    await streamAgentReplyWithTools(
+      parsed.data.messages.map((message) => ({
+        role: message.role === 'developer' ? 'system' : message.role,
+        content: message.content,
+      })),
+      {
+        onTextChunk: (chunk) => {
+          writeAgUiEvent(reply, encoder, {
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: assistantMessageId,
+            delta: chunk,
+          });
+        },
+        onToolCallStart: (toolCallId, toolCallName) => {
+          writeAgUiEvent(reply, encoder, {
+            type: EventType.TOOL_CALL_START,
+            toolCallId,
+            toolCallName,
+            parentMessageId: assistantMessageId,
+          });
+        },
+        onToolCallArgs: (toolCallId, delta) => {
+          writeAgUiEvent(reply, encoder, {
+            type: EventType.TOOL_CALL_ARGS,
+            toolCallId,
+            delta,
+          });
+        },
+        onToolCallEnd: (toolCallId) => {
+          writeAgUiEvent(reply, encoder, {
+            type: EventType.TOOL_CALL_END,
+            toolCallId,
+          });
+        },
+        onToolCallResult: (toolCallId, content) => {
+          writeAgUiEvent(reply, encoder, {
+            type: EventType.TOOL_CALL_RESULT,
+            messageId: randomUUID(),
+            toolCallId,
+            role: 'tool',
+            content,
+          });
+        },
+      }
+    );
+
+    writeAgUiEvent(reply, encoder, {
+      type: EventType.TEXT_MESSAGE_END,
+      messageId: assistantMessageId,
+    });
+
+    writeAgUiEvent(reply, encoder, {
+      type: EventType.RUN_FINISHED,
+      threadId,
+      runId,
+    });
+
     reply.raw.end();
   } catch (error) {
-    reply.raw.write(
-      `data: ${JSON.stringify({
-        error: error instanceof Error ? error.message : "Erro interno",
-      })}\n\n`
-    );
+    writeAgUiEvent(reply, encoder, {
+      type: EventType.RUN_ERROR,
+      message: error instanceof Error ? error.message : 'Erro interno',
+    });
     reply.raw.end();
   }
 }

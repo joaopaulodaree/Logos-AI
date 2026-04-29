@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { streamChatReply } from '../controllers/chat.controller.js';
+import { streamAgUiChatReply } from '../controllers/chat.controller.js';
 import {
   listChats,
   createChat,
@@ -20,5 +20,5 @@ export async function chatRoutes(app: FastifyInstance) {
   app.get('/chats/:chatId/messages', getChatMessages);
   app.post('/chats/:chatId/messages', saveMessage);
   app.patch('/chats/:chatId/messages/:messageId', updateAssistantMessage);
-  app.post('/chats/:chatId/stream', streamChatReply);
+  app.post('/chats/:chatId/ag-ui', streamAgUiChatReply);
 }

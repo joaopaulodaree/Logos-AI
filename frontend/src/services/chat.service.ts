@@ -107,25 +107,29 @@ type StreamHandlers = {
   onError?: (message: string) => void | Promise<void>;
 };
 
-export async function streamChatReply(
+export async function streamAgUiChatReply(
   chatId: string,
   messages: ChatMessagePayload[],
   handlers: StreamHandlers
 ) {
   const token = localStorage.getItem('auth_token');
 
-  const response = await fetch(`${API_BASE}/chats/${chatId}/stream`, {
+  const response = await fetch(`${API_BASE}/chats/${chatId}/ag-ui`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({
+      threadId: chatId,
+      messages,
+    }),
   });
 
   if (!response.ok || !response.body) {
     const text = await response.text();
-    throw new Error(text || "Erro ao iniciar streaming.");
+    throw new Error(text || "Erro ao iniciar streaming AG-UI.");
   }
 
   const reader = response.body.getReader();
@@ -143,7 +147,7 @@ export async function streamChatReply(
 
     if (!rawData) return false;
 
-    let parsed: { chunk?: unknown; done?: boolean; error?: unknown };
+    let parsed: { type?: unknown; delta?: unknown; message?: unknown };
 
     try {
       parsed = JSON.parse(rawData);
@@ -151,19 +155,21 @@ export async function streamChatReply(
       return false;
     }
 
-    if (typeof parsed.chunk === 'string' && parsed.chunk.length > 0) {
-      handlers.onChunk(parsed.chunk);
+    if (parsed.type === 'TEXT_MESSAGE_CONTENT' && typeof parsed.delta === 'string') {
+      handlers.onChunk(parsed.delta);
     }
 
-    if (parsed.done) {
+    if (parsed.type === 'RUN_FINISHED') {
       completed = true;
       await handlers.onDone?.();
       return true;
     }
 
-    if (typeof parsed.error === 'string' && parsed.error.length > 0) {
+    if (parsed.type === 'RUN_ERROR') {
       completed = true;
-      await handlers.onError?.(parsed.error);
+      await handlers.onError?.(
+        typeof parsed.message === 'string' ? parsed.message : 'Erro interno'
+      );
       return true;
     }
 

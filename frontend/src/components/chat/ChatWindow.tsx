@@ -7,7 +7,7 @@ import {
   getChatMessages,
   saveMessage,
   suggestChatTitle,
-  streamChatReply,
+  streamAgUiChatReply,
   updateAssistantMessage,
   type Message,
 } from '../../services/chat.service';
@@ -133,7 +133,7 @@ export function ChatWindow() {
 
       let finalAssistantText = '';
 
-      await streamChatReply(activeChatId, payload, {
+      await streamAgUiChatReply(activeChatId, payload, {
         onChunk: chunk => {
           finalAssistantText += chunk;
 
@@ -221,7 +221,7 @@ export function ChatWindow() {
     );
 
     try {
-      await streamChatReply(currentChatId, payload, {
+      await streamAgUiChatReply(currentChatId, payload, {
         onChunk: chunk => {
           finalAssistantText += chunk;
 
