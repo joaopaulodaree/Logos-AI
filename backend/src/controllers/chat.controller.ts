@@ -33,7 +33,7 @@ export async function listChats(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);
   if (!user) return;
 
-  const chats = db
+  const chats = await db
     .prepare(
       `SELECT id, title, created_at, updated_at
        FROM chats
@@ -63,7 +63,7 @@ export async function createChat(request: FastifyRequest, reply: FastifyReply) {
   const now = new Date().toISOString();
   const title = parsed.data.title ?? 'Novo chat';
 
-  db.prepare(
+  await db.prepare(
     'INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
   ).run(id, user.id, title, now, now);
 
@@ -83,7 +83,7 @@ export async function updateChatTitle(request: FastifyRequest, reply: FastifyRep
     return reply.status(400).send({ error: parsed.error.issues[0].message });
   }
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id);
 
@@ -92,7 +92,7 @@ export async function updateChatTitle(request: FastifyRequest, reply: FastifyRep
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
+  await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
     parsed.data.title,
     now,
     chatId
@@ -124,7 +124,7 @@ export async function suggestChatTitle(request: FastifyRequest, reply: FastifyRe
     return reply.status(400).send({ error: parsed.error.issues[0].message });
   }
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id, title, created_at, updated_at FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id) as
     | { id: string; title: string; created_at: string; updated_at: string }
@@ -138,7 +138,7 @@ export async function suggestChatTitle(request: FastifyRequest, reply: FastifyRe
     const title = await generateChatTitle(parsed.data.messages);
     const now = new Date().toISOString();
 
-    db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
+    await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
       title,
       now,
       chatId
@@ -165,7 +165,7 @@ export async function deleteChat(request: FastifyRequest, reply: FastifyReply) {
 
   const { chatId } = request.params as { chatId: string };
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id);
 
@@ -173,7 +173,7 @@ export async function deleteChat(request: FastifyRequest, reply: FastifyReply) {
     return reply.status(404).send({ error: 'Chat não encontrado.' });
   }
 
-  db.prepare('DELETE FROM chats WHERE id = ?').run(chatId);
+  await db.prepare('DELETE FROM chats WHERE id = ?').run(chatId);
 
   return reply.send({ success: true });
 }
@@ -185,7 +185,7 @@ export async function getChatMessages(request: FastifyRequest, reply: FastifyRep
 
   const { chatId } = request.params as { chatId: string };
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id);
 
@@ -193,7 +193,7 @@ export async function getChatMessages(request: FastifyRequest, reply: FastifyRep
     return reply.status(404).send({ error: 'Chat não encontrado.' });
   }
 
-  const messages = db
+  const messages = await db
     .prepare(
       `SELECT id, role, content, created_at
        FROM messages
@@ -222,7 +222,7 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
     return reply.status(400).send({ error: parsed.error.issues[0].message });
   }
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id);
 
@@ -233,12 +233,12 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
   const id = randomUUID();
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.prepare(
     'INSERT INTO messages (id, chat_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(id, chatId, parsed.data.role, parsed.data.content, now);
 
   // Update chat's updated_at timestamp
-  db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
+  await db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
 
   return reply.status(201).send({
     message: { id, role: parsed.data.role, content: parsed.data.content, created_at: now },
@@ -261,7 +261,7 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
     return reply.status(400).send({ error: parsed.error.issues[0].message });
   }
 
-  const message = db
+  const message = await db
     .prepare(
       `SELECT messages.id, messages.created_at
        FROM messages
@@ -279,11 +279,11 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
 
   const now = new Date().toISOString();
 
-  db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
+  await db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
     parsed.data.content,
     messageId
   );
-  db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
+  await db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
 
   return reply.send({
     message: {
@@ -314,7 +314,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
     return reply.status(400).send({ error: parsed.error.issues[0].message });
   }
 
-  const chat = db
+  const chat = await db
     .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id);
 

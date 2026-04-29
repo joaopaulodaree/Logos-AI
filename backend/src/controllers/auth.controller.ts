@@ -26,7 +26,7 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
   const { name, email, password } = parsed.data;
 
   // Check if email already exists
-  const existingEmail = db
+  const existingEmail = await db
     .prepare('SELECT id FROM users WHERE email = ?')
     .get(email);
   if (existingEmail) {
@@ -34,7 +34,7 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
   }
 
   // Check if name already exists
-  const existingName = db
+  const existingName = await db
     .prepare('SELECT id FROM users WHERE name = ?')
     .get(name);
   if (existingName) {
@@ -45,12 +45,12 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
   const password_hash = await bcrypt.hash(password, 12);
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.prepare(
     'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(id, name, email, password_hash, now);
 
   // Create default settings for user
-  db.prepare(
+  await db.prepare(
     'INSERT INTO user_settings (user_id, theme, language, updated_at) VALUES (?, ?, ?, ?)'
   ).run(id, 'dark', 'pt-BR', now);
 
@@ -75,7 +75,7 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
 
   const { email, password } = parsed.data;
 
-  const user = db
+  const user = await db
     .prepare('SELECT * FROM users WHERE email = ?')
     .get(email) as
     | { id: string; name: string; email: string; password_hash: string; created_at: string }
@@ -115,7 +115,7 @@ export async function getMe(request: FastifyRequest, reply: FastifyReply) {
 
   const payload = request.user as { id: string; name: string; email: string };
 
-  const user = db
+  const user = await db
     .prepare('SELECT id, name, email, created_at FROM users WHERE id = ?')
     .get(payload.id) as
     | { id: string; name: string; email: string; created_at: string }
@@ -125,7 +125,7 @@ export async function getMe(request: FastifyRequest, reply: FastifyReply) {
     return reply.status(404).send({ error: 'Usuário não encontrado.' });
   }
 
-  const settings = db
+  const settings = await db
     .prepare('SELECT theme, language FROM user_settings WHERE user_id = ?')
     .get(user.id) as { theme: string; language: string } | undefined;
 

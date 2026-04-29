@@ -35,7 +35,7 @@ app.get('/health', async () => {
 const start = async () => {
   try {
     // Initialize database before starting server
-    initializeDatabase();
+    await initializeDatabase();
 
     await app.listen({ port: Number(process.env.PORT) || 3001, host: '0.0.0.0' });
     console.log(`🚀 Backend running on http://localhost:${process.env.PORT || 3001}`);
