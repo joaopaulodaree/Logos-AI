@@ -397,7 +397,8 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
             content,
           });
         },
-      }
+      },
+      { userId: user.id }
     );
 
     writeAgUiEvent(reply, encoder, {

@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage';
 import { ChatPage } from './pages/ChatPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { PrivateRoute } from './components/auth/PrivateRoute';
 import { ChatProvider } from './contexts/ChatContext';
 import './styles/App.css';
@@ -15,6 +16,16 @@ function App() {
           <PrivateRoute>
             <ChatProvider>
               <ChatPage />
+            </ChatProvider>
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <PrivateRoute>
+            <ChatProvider>
+              <SettingsPage />
             </ChatProvider>
           </PrivateRoute>
         }

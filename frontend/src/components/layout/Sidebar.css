@@ -176,6 +176,11 @@
   background-color: var(--bg-element-hover);
 }
 
+.footer-item.active {
+  background-color: rgba(0, 179, 104, 0.15);
+  color: var(--text-primary);
+}
+
 .user-profile {
   display: flex;
   align-items: center;

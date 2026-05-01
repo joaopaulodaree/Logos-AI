@@ -9,6 +9,7 @@ import {
   searchMetabaseItems,
   runMetabaseDatasetQuery,
 } from '../services/metabase.service.js';
+import { resolveMetabaseConnectorConfig } from '../services/connectors.service.js';
 import { createHmac } from 'crypto';
 
 const filterValueSchema = z.union([
@@ -36,12 +37,14 @@ function signJwt(payload: Record<string, unknown>, secret: string) {
   return `${header}.${body}.${base64Url(signature)}`;
 }
 
-function getMetabaseEmbedUrl(
+async function getMetabaseEmbedUrl(
   dashboardId: number,
-  filters?: Record<string, z.infer<typeof filterValueSchema>>
+  filters?: Record<string, z.infer<typeof filterValueSchema>>,
+  userId?: string
 ) {
-  const siteUrl = process.env.METABASE_SITE_URL?.replace(/\/+$/, '');
-  const secretKey = process.env.METABASE_SECRET_KEY;
+  const config = await resolveMetabaseConnectorConfig(userId);
+  const siteUrl = config.siteUrl?.replace(/\/+$/, '') || process.env.METABASE_SITE_URL?.replace(/\/+$/, '');
+  const secretKey = process.env.METABASE_SECRET_KEY?.trim();
 
   if (!siteUrl || !secretKey) {
     return null;
@@ -132,9 +135,10 @@ export const searchMetabaseTool = createTool({
     results: z.array(z.record(z.string(), z.unknown())),
     message: z.string(),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, context) => {
     try {
-      const results = await searchMetabaseItems(inputData.query);
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const results = await searchMetabaseItems(inputData.query, userId);
       return {
         kind: 'metabase_search' as const,
         status: 'ready' as const,
@@ -158,9 +162,10 @@ export const listDatabasesTool = createTool({
     'List databases visible to the current Metabase API key. Use this to discover database ids for SQL queries.',
   inputSchema: z.object({}),
   outputSchema: metabaseDatabaseListSchema,
-  execute: async () => {
+  execute: async (_inputData, context) => {
     try {
-      const databases = await listMetabaseDatabases();
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const databases = await listMetabaseDatabases(userId);
       return {
         kind: 'metabase_database_list' as const,
         status: 'ready' as const,
@@ -176,7 +181,7 @@ export const listDatabasesTool = createTool({
         message:
           error instanceof Error
             ? `${error.message} If dashboard/card access works but database listing fails, the API key group likely lacks database view or query permission.`
-            : 'Configure METABASE_SITE_URL and METABASE_API_KEY in backend/.env.',
+            : 'Open Configurações > Conectores and add your Metabase API key there.',
       };
     }
   },
@@ -188,9 +193,10 @@ export const listDashboardsTool = createTool({
     'List dashboards visible to the current Metabase API key. Use this first when you do not know the exact dashboard id.',
   inputSchema: z.object({}),
   outputSchema: metabaseDashboardListSchema,
-  execute: async () => {
+  execute: async (_inputData, context) => {
     try {
-      const dashboards = await listMetabaseDashboards();
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const dashboards = await listMetabaseDashboards(userId);
       return {
         kind: 'metabase_dashboard_list' as const,
         status: 'ready' as const,
@@ -206,7 +212,7 @@ export const listDashboardsTool = createTool({
         message:
           error instanceof Error
             ? error.message
-            : 'Configure METABASE_SITE_URL and METABASE_API_KEY in backend/.env.',
+            : 'Open Configurações > Conectores and add your Metabase API key there.',
       };
     }
   },
@@ -218,9 +224,10 @@ export const listCardsTool = createTool({
     'List Metabase cards/questions visible to the current API key. Use this to inspect existing queries.',
   inputSchema: z.object({}),
   outputSchema: metabaseCardListSchema,
-  execute: async () => {
+  execute: async (_inputData, context) => {
     try {
-      const cards = await listMetabaseCards();
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const cards = await listMetabaseCards(userId);
       return {
         kind: 'metabase_card_list' as const,
         status: 'ready' as const,
@@ -236,7 +243,7 @@ export const listCardsTool = createTool({
         message:
           error instanceof Error
             ? error.message
-            : 'Configure METABASE_SITE_URL and METABASE_API_KEY in backend/.env.',
+            : 'Open Configurações > Conectores and add your Metabase API key there.',
       };
     }
   },
@@ -261,9 +268,10 @@ export const getDashboardTool = createTool({
     height: z.number(),
     message: z.string(),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, context) => {
     try {
-      const dashboard = await getMetabaseDashboard(inputData.dashboardId);
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const dashboard = await getMetabaseDashboard(inputData.dashboardId, userId);
       const title =
         typeof dashboard.name === 'string'
           ? dashboard.name
@@ -280,12 +288,12 @@ export const getDashboardTool = createTool({
           title,
           description,
           height: 560,
-          message:
-            'Embedding is disabled for this dashboard. In Metabase, open Share > Embed and publish guest embedding.',
+        message:
+          'Embedding is disabled for this dashboard. In Metabase, open Share > Embed and publish guest embedding.',
         };
       }
 
-      const url = getMetabaseEmbedUrl(inputData.dashboardId, inputData.filters);
+      const url = await getMetabaseEmbedUrl(inputData.dashboardId, inputData.filters, userId);
 
       if (!url) {
         return {
@@ -296,7 +304,7 @@ export const getDashboardTool = createTool({
           description,
           height: 560,
           message:
-            'Configure METABASE_SITE_URL and METABASE_SECRET_KEY in backend/.env to generate signed embeds.',
+            'Open Configurações > Conectores to set the Metabase URL and API key needed for dashboard embeds.',
         };
       }
 
@@ -336,9 +344,10 @@ export const getCardTool = createTool({
     card: z.record(z.string(), z.unknown()).optional(),
     message: z.string(),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, context) => {
     try {
-      const card = await getMetabaseCard(inputData.cardId);
+      const userId = (context as { userId?: string } | undefined)?.userId;
+      const card = await getMetabaseCard(inputData.cardId, userId);
       return {
         kind: 'metabase_card' as const,
         status: 'ready' as const,
@@ -372,10 +381,11 @@ export const metabaseQueryPreviewTool = createTool({
     result: z.record(z.string(), z.unknown()).optional(),
     message: z.string(),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, context) => {
     try {
       const result = await runMetabaseDatasetQuery(
-        questionDatasetQuery(inputData.databaseId, inputData.sql)
+        questionDatasetQuery(inputData.databaseId, inputData.sql),
+        (context as { userId?: string } | undefined)?.userId
       );
       const rows = extractDatasetRows(result);
 

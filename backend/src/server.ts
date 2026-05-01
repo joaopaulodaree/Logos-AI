@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { initializeDatabase } from './database/db.js';
 import { authRoutes } from './routes/auth.routes.js';
+import { connectorRoutes } from './routes/connectors.routes.js';
 import { chatRoutes } from './routes/chat.routes.js';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -25,6 +26,7 @@ app.register(jwt, {
 
 // Register routes
 app.register(authRoutes);
+app.register(connectorRoutes);
 app.register(chatRoutes);
 
 // Health check

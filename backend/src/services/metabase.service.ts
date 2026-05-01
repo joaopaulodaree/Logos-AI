@@ -1,3 +1,5 @@
+import { resolveMetabaseConnectorConfig } from './connectors.service.js';
+
 type MetabaseRequestOptions = {
   method?: 'GET' | 'POST';
   query?: Record<string, string | number | boolean | null | undefined>;
@@ -14,8 +16,9 @@ function extractArrayResponse(response: unknown): any[] {
   return [];
 }
 
-function getMetabaseBaseUrl() {
-  const baseUrl = process.env.METABASE_SITE_URL?.trim().replace(/\/+$/, '');
+async function getMetabaseBaseUrl(userId?: string) {
+  const config = await resolveMetabaseConnectorConfig(userId);
+  const baseUrl = config.siteUrl?.replace(/\/+$/, '');
 
   if (!baseUrl) {
     throw new Error('METABASE_SITE_URL não configurada no backend.');
@@ -24,8 +27,9 @@ function getMetabaseBaseUrl() {
   return baseUrl;
 }
 
-function getMetabaseApiKey() {
-  const apiKey = process.env.METABASE_API_KEY?.trim();
+async function getMetabaseApiKey(userId?: string) {
+  const config = await resolveMetabaseConnectorConfig(userId);
+  const apiKey = config.apiKey?.trim();
 
   if (!apiKey) {
     throw new Error('METABASE_API_KEY não configurada no backend.');
@@ -34,8 +38,8 @@ function getMetabaseApiKey() {
   return apiKey;
 }
 
-function buildPath(path: string, query?: MetabaseRequestOptions['query']) {
-  const url = new URL(`${getMetabaseBaseUrl()}${path}`);
+async function buildPath(path: string, query?: MetabaseRequestOptions['query'], userId?: string) {
+  const url = new URL(`${await getMetabaseBaseUrl(userId)}${path}`);
 
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value === undefined || value === null) continue;
@@ -47,21 +51,11 @@ function buildPath(path: string, query?: MetabaseRequestOptions['query']) {
 
 export async function metabaseRequest<T>(
   path: string,
-  options: MetabaseRequestOptions = {}
+  options: MetabaseRequestOptions = {},
+  userId?: string
 ): Promise<T> {
-  const url = buildPath(path, options.query);
-  const apiKey = getMetabaseApiKey();
-
-  console.log('[metabase] request', {
-    method: options.method ?? 'GET',
-    url: url.toString(),
-    hasSiteUrl: Boolean(process.env.METABASE_SITE_URL?.trim()),
-    hasApiKey: Boolean(apiKey),
-    bodyKeys:
-      options.body && typeof options.body === 'object' && !Array.isArray(options.body)
-        ? Object.keys(options.body as Record<string, unknown>)
-        : undefined,
-  });
+  const url = await buildPath(path, options.query, userId);
+  const apiKey = await getMetabaseApiKey(userId);
 
   const response = await fetch(url, {
     method: options.method ?? 'GET',
@@ -75,13 +69,6 @@ export async function metabaseRequest<T>(
 
   const responseText = await response.text().catch(() => '');
 
-  console.log('[metabase] response', {
-    url: url.toString(),
-    status: response.status,
-    ok: response.ok,
-    bodyPreview: responseText.slice(0, 1000),
-  });
-
   if (!response.ok) {
     throw new Error(`Metabase API ${response.status}: ${responseText || response.statusText}`);
   }
@@ -89,10 +76,10 @@ export async function metabaseRequest<T>(
   return (responseText ? JSON.parse(responseText) : null) as T;
 }
 
-export async function listMetabaseDashboards() {
+export async function listMetabaseDashboards(userId?: string) {
   const response = await metabaseRequest<unknown>('/api/dashboard', {
     query: { f: 'all' },
-  });
+  }, userId);
   const dashboards = extractArrayResponse(response);
 
   return dashboards
@@ -109,14 +96,14 @@ export async function listMetabaseDashboards() {
     }));
 }
 
-export async function getMetabaseDashboard(dashboardId: number) {
-  return metabaseRequest<Record<string, unknown>>(`/api/dashboard/${dashboardId}`);
+export async function getMetabaseDashboard(dashboardId: number, userId?: string) {
+  return metabaseRequest<Record<string, unknown>>(`/api/dashboard/${dashboardId}`, {}, userId);
 }
 
-export async function listMetabaseCards() {
+export async function listMetabaseCards(userId?: string) {
   const response = await metabaseRequest<unknown>('/api/card', {
     query: { f: 'all' },
-  });
+  }, userId);
   const cards = extractArrayResponse(response);
 
   return cards
@@ -137,14 +124,14 @@ export async function listMetabaseCards() {
     }));
 }
 
-export async function getMetabaseCard(cardId: number) {
+export async function getMetabaseCard(cardId: number, userId?: string) {
   return metabaseRequest<Record<string, unknown>>(`/api/card/${cardId}`, {
     query: { 'legacy-mbql': true },
-  });
+  }, userId);
 }
 
-export async function listMetabaseDatabases() {
-  const response = await metabaseRequest<unknown>('/api/database');
+export async function listMetabaseDatabases(userId?: string) {
+  const response = await metabaseRequest<unknown>('/api/database', {}, userId);
   const databases = extractArrayResponse(response);
 
   return databases
@@ -157,7 +144,7 @@ export async function listMetabaseDatabases() {
     }));
 }
 
-export async function searchMetabaseItems(query: string) {
+export async function searchMetabaseItems(query: string, userId?: string) {
   return metabaseRequest<Record<string, unknown>[]>('/api/search', {
     query: {
       q: query,
@@ -166,12 +153,12 @@ export async function searchMetabaseItems(query: string) {
       include_dashboard_questions: false,
       include_metadata: true,
     },
-  });
+  }, userId);
 }
 
-export async function runMetabaseDatasetQuery(body: Record<string, unknown>) {
+export async function runMetabaseDatasetQuery(body: Record<string, unknown>, userId?: string) {
   return metabaseRequest<Record<string, unknown>>('/api/dataset', {
     method: 'POST',
     body,
-  });
+  }, userId);
 }

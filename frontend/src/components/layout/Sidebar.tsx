@@ -1,4 +1,5 @@
 import { MessageSquare, Plus, PanelLeftClose, PanelLeftOpen, LogOut, Settings, User, Trash2 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
 import './Sidebar.css';
@@ -11,6 +12,9 @@ interface SidebarProps {
 export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   const { user, logout } = useAuth();
   const { chats, currentChatId, selectChat, removeChat } = useChat();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isSettingsPage = location.pathname.startsWith('/settings');
   
   return (
     <div className={`sidebar ${isOpen ? 'open' : 'closed'}`}>
@@ -76,7 +80,11 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
           <LogOut size={18} />
           <span className="footer-text">Logout</span>
         </button>
-        <button className="footer-item">
+        <button
+          type="button"
+          className={`footer-item ${isSettingsPage ? 'active' : ''}`}
+          onClick={() => navigate('/settings?tab=connectors')}
+        >
           <Settings size={18} />
           <span className="footer-text">Configurações</span>
         </button>

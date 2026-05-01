@@ -17,7 +17,7 @@ type ToolCallHandlers = {
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
 const TOOL_USE_GUIDANCE =
-  'Use Metabase tools only to read and show data. First search/list when you do not know an id. For existing content, use search_metabase, list_dashboards, list_cards, or list_databases. For dashboards, call get_dashboard with a real id from Metabase. For cards/questions, call get_card. For data tables from SQL, use list_databases then preview_metabase_query. Do not invent ids. Do not create, edit, or add anything in Metabase. When you show a dashboard or query result, keep commentary minimal. If Metabase API key or site URL is missing, say setup is needed.';
+  'Use Metabase tools only to read and show data. First search/list when you do not know an id. For existing content, use search_metabase, list_dashboards, list_cards, or list_databases. For dashboards, call get_dashboard with a real id from Metabase. For cards/questions, call get_card. For data tables from SQL, use list_databases then preview_metabase_query. Do not invent ids. Do not create, edit, or add anything in Metabase. When you show a dashboard or query result, keep commentary minimal. If Metabase API key or site URL is missing, tell the user to open Configurações > Conectores and add their Metabase API key there.';
 
 let groqClient: OpenAI | null = null;
 
@@ -25,7 +25,7 @@ function getGroqClient() {
   const apiKey = process.env.AI_API_KEY;
 
   if (!apiKey) {
-    throw new Error('AI_API_KEY não configurada no backend.');
+    throw new Error('AI_API_KEY não configurada.');
   }
 
   if (!groqClient) {
@@ -40,7 +40,8 @@ function getGroqClient() {
 
 export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
-  handlers: ToolCallHandlers
+  handlers: ToolCallHandlers,
+  context?: { userId?: string }
 ) {
   const modelMessages: any[] = [
     {
@@ -150,7 +151,7 @@ export async function streamAgentReplyWithTools(
     });
 
     for (const toolCall of completedToolCalls) {
-      const result = await executeTool(toolCall.name, toolCall.arguments);
+      const result = await executeTool(toolCall.name, toolCall.arguments, context);
       const content = JSON.stringify(result);
 
       handlers.onToolCallResult(toolCall.id, content);
