@@ -318,6 +318,10 @@ function sanitizeMessages(messages: Message[]) {
   });
 }
 
+function isAbortError(error: unknown) {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
 export function ChatWindow() {
   const { currentChatId, createNewChat, syncChat } = useChat();
 
@@ -332,18 +336,25 @@ export function ChatWindow() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeSendChatIdRef = useRef<string | null>(null);
+  const activeStreamControllerRef = useRef<AbortController | null>(null);
+  const hasActiveLocalDraftRef = useRef(false);
 
   useEffect(() => {
     let isCurrent = true;
 
     async function loadMessages() {
       if (!currentChatId) {
+        activeStreamControllerRef.current?.abort();
         setMessages([]);
         setIsLoadingMessages(false);
         return;
       }
 
-      if (activeSendChatIdRef.current === currentChatId) {
+      if (activeSendChatIdRef.current && activeSendChatIdRef.current !== currentChatId) {
+        activeStreamControllerRef.current?.abort();
+      }
+
+      if (activeSendChatIdRef.current === currentChatId && hasActiveLocalDraftRef.current) {
         setIsLoadingMessages(false);
         return;
       }
@@ -420,8 +431,11 @@ export function ChatWindow() {
 
     setMessages(prev => [...prev, optimisticUser, optimisticAssistant]);
     setIsTyping(true);
+    hasActiveLocalDraftRef.current = true;
 
     let activeChatId = currentChatId;
+    const streamController = new AbortController();
+    activeStreamControllerRef.current = streamController;
 
     try {
       if (!activeChatId) {
@@ -469,6 +483,7 @@ export function ChatWindow() {
       const persistedToolResults: Array<{ name: string; content: string }> = [];
 
       await streamAgUiChatReply(activeChatId, payload, {
+        signal: streamController.signal,
         onChunk: chunk => {
           finalAssistantText += chunk;
 
@@ -617,6 +632,10 @@ export function ChatWindow() {
             console.error('Erro ao salvar resposta do bot', err);
           } finally {
             activeSendChatIdRef.current = null;
+            hasActiveLocalDraftRef.current = false;
+            if (activeStreamControllerRef.current === streamController) {
+              activeStreamControllerRef.current = null;
+            }
             setIsTyping(false);
           }
         },
@@ -630,17 +649,35 @@ export function ChatWindow() {
             )
           );
           activeSendChatIdRef.current = null;
+          hasActiveLocalDraftRef.current = false;
+          if (activeStreamControllerRef.current === streamController) {
+            activeStreamControllerRef.current = null;
+          }
           setIsTyping(false);
         },
       });
     } catch (err) {
-      console.error('Failed to send message', err);
+      if (isAbortError(err)) {
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === tempAssistantId && m.content.trim().length === 0
+              ? { ...m, content: 'Resposta interrompida.' }
+              : m
+          )
+        );
+      } else {
+        console.error('Failed to send message', err);
 
-      setMessages(prev =>
-        prev.filter(m => m.id !== tempUserId && m.id !== tempAssistantId)
-      );
+        setMessages(prev =>
+          prev.filter(m => m.id !== tempUserId && m.id !== tempAssistantId)
+        );
+      }
 
       activeSendChatIdRef.current = null;
+      hasActiveLocalDraftRef.current = false;
+      if (activeStreamControllerRef.current === streamController) {
+        activeStreamControllerRef.current = null;
+      }
       setIsTyping(false);
     }
   };
@@ -677,6 +714,9 @@ export function ChatWindow() {
 
     setRegeneratingMessageId(messageId);
     setIsTyping(true);
+    hasActiveLocalDraftRef.current = true;
+    const streamController = new AbortController();
+    activeStreamControllerRef.current = streamController;
     setMessages(prev =>
       prev.map(message =>
         message.id === messageId ? { ...message, content: '' } : message
@@ -705,6 +745,7 @@ export function ChatWindow() {
 
     try {
       await streamAgUiChatReply(currentChatId, payload, {
+        signal: streamController.signal,
         onChunk: chunk => {
           finalAssistantText += chunk;
 
@@ -857,6 +898,10 @@ export function ChatWindow() {
             );
           } finally {
             setRegeneratingMessageId(null);
+            hasActiveLocalDraftRef.current = false;
+            if (activeStreamControllerRef.current === streamController) {
+              activeStreamControllerRef.current = null;
+            }
             setIsTyping(false);
           }
         },
@@ -870,10 +915,31 @@ export function ChatWindow() {
             )
           );
           setRegeneratingMessageId(null);
+          hasActiveLocalDraftRef.current = false;
+          if (activeStreamControllerRef.current === streamController) {
+            activeStreamControllerRef.current = null;
+          }
           setIsTyping(false);
         },
       });
     } catch (err) {
+      if (isAbortError(err)) {
+        setMessages(prev =>
+          prev.map(message =>
+            message.id === messageId
+              ? { ...message, content: finalAssistantText || 'Resposta interrompida.' }
+              : message
+          )
+        );
+        setRegeneratingMessageId(null);
+        hasActiveLocalDraftRef.current = false;
+        if (activeStreamControllerRef.current === streamController) {
+          activeStreamControllerRef.current = null;
+        }
+        setIsTyping(false);
+        return;
+      }
+
       console.error('Failed to regenerate message', err);
       setMessages(prev =>
         prev.map(message =>
@@ -899,8 +965,16 @@ export function ChatWindow() {
         [messageId]: previousWebSources,
       }));
       setRegeneratingMessageId(null);
+      hasActiveLocalDraftRef.current = false;
+      if (activeStreamControllerRef.current === streamController) {
+        activeStreamControllerRef.current = null;
+      }
       setIsTyping(false);
     }
+  };
+
+  const handleStopGeneration = () => {
+    activeStreamControllerRef.current?.abort();
   };
 
   const lastAssistantMessageId = [...messages]
@@ -961,7 +1035,11 @@ export function ChatWindow() {
       </div>
 
       <div className="chat-input-wrapper">
-        <ChatInput onSend={handleSendMessage} />
+        <ChatInput
+          onSend={handleSendMessage}
+          onStop={handleStopGeneration}
+          isStreaming={isTyping || Boolean(regeneratingMessageId)}
+        />
 
         <div className="disclaimer">
           Logos pode produzir informações imprecisas sobre pessoas, lugares

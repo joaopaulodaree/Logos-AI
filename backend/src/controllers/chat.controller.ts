@@ -15,6 +15,7 @@ const agUiMessageSchema = z.object({
 });
 
 function writeAgUiEvent(reply: FastifyReply, encoder: EventEncoder, event: BaseEvent) {
+  if (reply.raw.destroyed || reply.raw.writableEnded) return;
   reply.raw.write(encoder.encode(event));
 }
 
@@ -339,6 +340,11 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
   const threadId = parsed.data.threadId ?? chatId;
   const runId = parsed.data.runId ?? randomUUID();
   const assistantMessageId = randomUUID();
+  const abortController = new AbortController();
+
+  reply.raw.on('close', () => {
+    abortController.abort();
+  });
 
   try {
     writeAgUiEvent(reply, encoder, {
@@ -398,8 +404,10 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
           });
         },
       },
-      { userId: user.id }
+      { userId: user.id, signal: abortController.signal }
     );
+
+    abortController.signal.throwIfAborted();
 
     writeAgUiEvent(reply, encoder, {
       type: EventType.TEXT_MESSAGE_END,
@@ -412,12 +420,20 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
       runId,
     });
 
-    reply.raw.end();
+    if (!reply.raw.destroyed && !reply.raw.writableEnded) {
+      reply.raw.end();
+    }
   } catch (error) {
+    if (abortController.signal.aborted) {
+      return;
+    }
+
     writeAgUiEvent(reply, encoder, {
       type: EventType.RUN_ERROR,
       message: error instanceof Error ? error.message : 'Erro interno',
     });
-    reply.raw.end();
+    if (!reply.raw.destroyed && !reply.raw.writableEnded) {
+      reply.raw.end();
+    }
   }
 }

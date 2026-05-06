@@ -84,6 +84,12 @@ function readWebSearchProvider(value: string | undefined): WebSearchProvider {
   return parsed.success ? parsed.data : DEFAULT_WEB_SEARCH_PROVIDER;
 }
 
+function getAbortSignal(context: unknown) {
+  if (!context || typeof context !== 'object') return undefined;
+  const signal = (context as { signal?: unknown }).signal;
+  return signal instanceof AbortSignal ? signal : undefined;
+}
+
 export function getWebToolConfig(env: NodeJS.ProcessEnv = process.env): WebToolConfig {
   return {
     searchProvider: readWebSearchProvider(env.WEB_SEARCH_PROVIDER),
@@ -159,11 +165,14 @@ function getHostname(url: string) {
 async function fetchJson<T>(
   url: string,
   init: RequestInit,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<T> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const response = await fetch(url, {
     ...init,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: fetchSignal,
   });
 
   if (!response.ok) {
@@ -212,15 +221,21 @@ async function readResponseText(response: Response, maxBytes: number) {
   return new TextDecoder('utf-8', { fatal: false }).decode(merged);
 }
 
-async function fetchExtractableContent(rawUrl: string, config: WebToolConfig) {
+async function fetchExtractableContent(
+  rawUrl: string,
+  config: WebToolConfig,
+  signal?: AbortSignal
+) {
   let currentUrl = rawUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_WEB_EXTRACT_REDIRECTS; redirectCount += 1) {
     const validation = await validatePublicHttpUrl(currentUrl);
+    const timeoutSignal = AbortSignal.timeout(config.fetchTimeoutMs);
+    const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     const response = await fetch(validation.url, {
       method: 'GET',
       redirect: 'manual',
-      signal: AbortSignal.timeout(config.fetchTimeoutMs),
+      signal: fetchSignal,
       headers: {
         'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
         'User-Agent': config.userAgent,
@@ -351,7 +366,11 @@ function normalizeResults(results: TavilySearchResult[]): WebSource[] {
     .filter((result): result is WebSource => Boolean(result));
 }
 
-async function searchTavily(input: WebSearchInput, config: WebToolConfig): Promise<WebSearchOutput> {
+async function searchTavily(
+  input: WebSearchInput,
+  config: WebToolConfig,
+  signal?: AbortSignal
+): Promise<WebSearchOutput> {
   if (!config.tavilyApiKey) {
     return {
       success: false,
@@ -386,7 +405,8 @@ async function searchTavily(input: WebSearchInput, config: WebToolConfig): Promi
         ...(country ? { country } : {}),
       }),
     },
-    config.fetchTimeoutMs
+    config.fetchTimeoutMs,
+    signal
   );
 
   const results = normalizeResults(response.results ?? []);
@@ -400,7 +420,11 @@ async function searchTavily(input: WebSearchInput, config: WebToolConfig): Promi
   };
 }
 
-async function searchBrave(input: WebSearchInput, config: WebToolConfig): Promise<WebSearchOutput> {
+async function searchBrave(
+  input: WebSearchInput,
+  config: WebToolConfig,
+  signal?: AbortSignal
+): Promise<WebSearchOutput> {
   if (!config.braveSearchApiKey) {
     return {
       success: false,
@@ -428,7 +452,8 @@ async function searchBrave(input: WebSearchInput, config: WebToolConfig): Promis
         'User-Agent': config.userAgent,
       },
     },
-    config.fetchTimeoutMs
+    config.fetchTimeoutMs,
+    signal
   );
 
   const results = (response.web?.results ?? [])
@@ -470,14 +495,15 @@ export const webSearchTool = createTool({
     'Search the public web for current or external information. Returns source URLs and snippets for citation.',
   inputSchema: webSearchInputSchema,
   outputSchema: webSearchOutputSchema,
-  execute: async (inputData) => {
+  execute: async (inputData, context: unknown) => {
     const input = webSearchInputSchema.parse(inputData);
     const config = getWebToolConfig();
+    const signal = getAbortSignal(context);
 
     try {
       return config.searchProvider === 'tavily'
-        ? await searchTavily(input, config)
-        : await searchBrave(input, config);
+        ? await searchTavily(input, config, signal)
+        : await searchBrave(input, config, signal);
     } catch (error) {
       return {
         success: false,
@@ -496,13 +522,14 @@ export const webExtractTool = createTool({
     'Extract readable text from one public HTTP(S) URL. Use after web_search or when the user provides a URL.',
   inputSchema: webExtractInputSchema,
   outputSchema: webExtractOutputSchema,
-  execute: async (inputData) => {
+  execute: async (inputData, context: unknown) => {
     const input = webExtractInputSchema.parse(inputData);
     const config = getWebToolConfig();
+    const signal = getAbortSignal(context);
     const maxChars = input.maxChars ?? config.extractMaxChars;
 
     try {
-      const fetched = await fetchExtractableContent(input.url, config);
+      const fetched = await fetchExtractableContent(input.url, config, signal);
       const normalizedContentType = fetched.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
       const parsed = normalizedContentType === 'text/plain'
         ? {

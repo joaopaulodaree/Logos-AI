@@ -63,7 +63,7 @@ function getGroqClient() {
 export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
   handlers: ToolCallHandlers,
-  context?: { userId?: string }
+  context?: { userId?: string; signal?: AbortSignal }
 ) {
   const modelMessages: any[] = [
     {
@@ -74,6 +74,8 @@ export async function streamAgentReplyWithTools(
   ];
 
   while (true) {
+    context?.signal?.throwIfAborted();
+
     const stream = await getGroqClient().chat.completions.create({
       model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
       messages: modelMessages,
@@ -81,6 +83,8 @@ export async function streamAgentReplyWithTools(
       tool_choice: 'auto',
       stream: true,
       temperature: 0.7,
+    }, {
+      signal: context?.signal,
     });
 
     const contentParts: string[] = [];
@@ -173,7 +177,9 @@ export async function streamAgentReplyWithTools(
     });
 
     for (const toolCall of completedToolCalls) {
+      context?.signal?.throwIfAborted();
       const result = await executeTool(toolCall.name, toolCall.arguments, context);
+      context?.signal?.throwIfAborted();
       const content = JSON.stringify(result);
 
       handlers.onToolCallResult(toolCall.id, content);

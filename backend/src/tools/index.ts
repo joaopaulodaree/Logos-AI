@@ -58,7 +58,7 @@ export function resetAllToolCaches() {
 export async function executeTool(
   toolName: string,
   rawArgs: string,
-  context?: { userId?: string }
+  context?: { userId?: string; signal?: AbortSignal }
 ) {
   const tool = availableTools.find((candidate) => candidate.id === toolName);
 

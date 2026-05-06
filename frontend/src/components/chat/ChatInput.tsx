@@ -1,16 +1,23 @@
 import { useState, useRef, type KeyboardEvent, type ChangeEvent } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Square } from 'lucide-react';
 import './ChatInput.css';
 
 interface ChatInputProps {
   onSend: (message: string) => void;
+  onStop?: () => void;
+  isStreaming?: boolean;
 }
 
-export function ChatInput({ onSend }: ChatInputProps) {
+export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProps) {
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleSend = () => {
+    if (isStreaming) {
+      onStop?.();
+      return;
+    }
+
     if (input.trim()) {
       onSend(input);
       setInput('');
@@ -23,6 +30,7 @@ export function ChatInput({ onSend }: ChatInputProps) {
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (isStreaming) return;
       handleSend();
     }
   };
@@ -45,15 +53,18 @@ export function ChatInput({ onSend }: ChatInputProps) {
           value={input}
           onChange={handleInput}
           onKeyDown={handleKeyDown}
-          placeholder="Digite sua mensagem..."
+          placeholder={isStreaming ? 'Aguardando resposta...' : 'Digite sua mensagem...'}
+          disabled={isStreaming}
           rows={1}
         />
         <button 
-          className="send-button"
+          className={`send-button ${isStreaming ? 'stop-button' : ''}`}
           onClick={handleSend}
-          disabled={!input.trim()}
+          disabled={!isStreaming && !input.trim()}
+          aria-label={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
+          title={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
         >
-          <ArrowUp size={20} />
+          {isStreaming ? <Square size={15} fill="currentColor" /> : <ArrowUp size={20} />}
         </button>
       </div>
     </div>

@@ -169,6 +169,7 @@ type StreamHandlers = {
   onToolResult?: (tool: { name: string; content: string }) => void;
   onDone?: () => void | Promise<void>;
   onError?: (message: string) => void | Promise<void>;
+  signal?: AbortSignal;
 };
 
 export async function streamAgUiChatReply(
@@ -189,6 +190,7 @@ export async function streamAgUiChatReply(
       threadId: chatId,
       messages,
     }),
+    signal: handlers.signal,
   });
 
   if (!response.ok || !response.body) {
