@@ -331,6 +331,7 @@ export function ChatWindow() {
   const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
   const [webSourcesCards, setWebSourcesCards] = useState<WebSourcesCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
+  const [activityStatus, setActivityStatus] = useState<string | null>(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
 
@@ -346,6 +347,7 @@ export function ChatWindow() {
       if (!currentChatId) {
         activeStreamControllerRef.current?.abort();
         setMessages([]);
+        setActivityStatus(null);
         setIsLoadingMessages(false);
         return;
       }
@@ -431,6 +433,7 @@ export function ChatWindow() {
 
     setMessages(prev => [...prev, optimisticUser, optimisticAssistant]);
     setIsTyping(true);
+    setActivityStatus('Preparando conversa');
     hasActiveLocalDraftRef.current = true;
 
     let activeChatId = currentChatId;
@@ -484,6 +487,9 @@ export function ChatWindow() {
 
       await streamAgUiChatReply(activeChatId, payload, {
         signal: streamController.signal,
+        onStatus: status => {
+          setActivityStatus(status.label);
+        },
         onChunk: chunk => {
           finalAssistantText += chunk;
 
@@ -637,6 +643,7 @@ export function ChatWindow() {
               activeStreamControllerRef.current = null;
             }
             setIsTyping(false);
+            setActivityStatus(null);
           }
         },
 
@@ -654,6 +661,7 @@ export function ChatWindow() {
             activeStreamControllerRef.current = null;
           }
           setIsTyping(false);
+          setActivityStatus(null);
         },
       });
     } catch (err) {
@@ -679,6 +687,7 @@ export function ChatWindow() {
         activeStreamControllerRef.current = null;
       }
       setIsTyping(false);
+      setActivityStatus(null);
     }
   };
 
@@ -714,6 +723,7 @@ export function ChatWindow() {
 
     setRegeneratingMessageId(messageId);
     setIsTyping(true);
+    setActivityStatus('Preparando regeneracao');
     hasActiveLocalDraftRef.current = true;
     const streamController = new AbortController();
     activeStreamControllerRef.current = streamController;
@@ -746,6 +756,9 @@ export function ChatWindow() {
     try {
       await streamAgUiChatReply(currentChatId, payload, {
         signal: streamController.signal,
+        onStatus: status => {
+          setActivityStatus(status.label);
+        },
         onChunk: chunk => {
           finalAssistantText += chunk;
 
@@ -903,6 +916,7 @@ export function ChatWindow() {
               activeStreamControllerRef.current = null;
             }
             setIsTyping(false);
+            setActivityStatus(null);
           }
         },
 
@@ -920,6 +934,7 @@ export function ChatWindow() {
             activeStreamControllerRef.current = null;
           }
           setIsTyping(false);
+          setActivityStatus(null);
         },
       });
     } catch (err) {
@@ -937,6 +952,7 @@ export function ChatWindow() {
           activeStreamControllerRef.current = null;
         }
         setIsTyping(false);
+        setActivityStatus(null);
         return;
       }
 
@@ -970,6 +986,7 @@ export function ChatWindow() {
         activeStreamControllerRef.current = null;
       }
       setIsTyping(false);
+      setActivityStatus(null);
     }
   };
 
@@ -1035,6 +1052,17 @@ export function ChatWindow() {
       </div>
 
       <div className="chat-input-wrapper">
+        {(isTyping || regeneratingMessageId) && activityStatus ? (
+          <div className="model-activity-bar" role="status" aria-live="polite">
+            <Loader2
+              className="model-activity-icon"
+              size={16}
+              aria-hidden="true"
+            />
+            <span>{activityStatus}</span>
+          </div>
+        ) : null}
+
         <ChatInput
           onSend={handleSendMessage}
           onStop={handleStopGeneration}

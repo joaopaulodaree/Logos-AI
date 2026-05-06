@@ -166,6 +166,7 @@ export type ChatMessagePayload = {
 
 type StreamHandlers = {
   onChunk: (chunk: string) => void;
+  onStatus?: (status: { type: string; label: string; toolName?: string }) => void;
   onToolResult?: (tool: { name: string; content: string }) => void;
   onDone?: () => void | Promise<void>;
   onError?: (message: string) => void | Promise<void>;
@@ -227,6 +228,23 @@ export async function streamAgUiChatReply(
       parsed = JSON.parse(rawData);
     } catch {
       return false;
+    }
+
+    const type = typeof parsed.type === 'string' ? parsed.type : '';
+
+    if (type) {
+      const toolName =
+        typeof parsed.toolCallName === 'string'
+          ? parsed.toolCallName
+          : typeof parsed.toolCallId === 'string'
+            ? toolCallNames.get(parsed.toolCallId)
+            : undefined;
+
+      handlers.onStatus?.({
+        type,
+        label: getStreamStatusLabel(type, toolName),
+        toolName,
+      });
     }
 
     if (parsed.type === 'TEXT_MESSAGE_CONTENT' && typeof parsed.delta === 'string') {
@@ -296,4 +314,43 @@ export async function streamAgUiChatReply(
   if (!completed) {
     await handlers.onDone?.();
   }
+}
+
+function getStreamStatusLabel(type: string, toolName?: string) {
+  switch (type) {
+    case 'RUN_STARTED':
+      return 'Iniciando resposta';
+    case 'TEXT_MESSAGE_START':
+      return 'Organizando contexto';
+    case 'TEXT_MESSAGE_CONTENT':
+      return 'Escrevendo resposta';
+    case 'TEXT_MESSAGE_END':
+      return 'Concluindo texto';
+    case 'TOOL_CALL_START':
+      return `Usando ${formatToolName(toolName)}`;
+    case 'TOOL_CALL_ARGS':
+      return `Preparando ${formatToolName(toolName)}`;
+    case 'TOOL_CALL_END':
+      return `Executando ${formatToolName(toolName)}`;
+    case 'TOOL_CALL_RESULT':
+      return `Resultado recebido de ${formatToolName(toolName)}`;
+    case 'RUN_FINISHED':
+      return 'Finalizando';
+    case 'RUN_ERROR':
+      return 'Erro no fluxo';
+    default:
+      return 'Processando';
+  }
+}
+
+function formatToolName(toolName?: string) {
+  const labels: Record<string, string> = {
+    get_weather: 'clima',
+    get_dashboard: 'dashboard',
+    preview_metabase_query: 'consulta Metabase',
+    web_search: 'busca web',
+    web_extract: 'leitura de pagina',
+  };
+
+  return toolName ? labels[toolName] ?? toolName.replace(/_/g, ' ') : 'ferramenta';
 }
