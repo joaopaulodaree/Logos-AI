@@ -68,6 +68,60 @@
   white-space: pre-wrap;
 }
 
+.user-message-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 80%;
+  padding-bottom: 30px;
+}
+
+.user-message-stack .user-bubble,
+.user-message-stack .user-edit-bubble {
+  max-width: 100%;
+}
+
+.user-edit-bubble {
+  width: min(620px, 100%);
+  background: transparent;
+  padding: 0;
+}
+
+.user-edit-form {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  min-width: min(520px, 72vw);
+  min-height: 52px;
+  padding: 8px 92px 8px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 26px;
+  background-color: var(--bg-element);
+  box-shadow: 0 0 transparent, 0 0 transparent, 0 2px 6px rgba(0, 0, 0, 0.05);
+  transition: border-color 0.2s;
+}
+
+.user-edit-form:focus-within {
+  border-color: #555;
+}
+
+.user-edit-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 24px;
+  max-height: 200px;
+  padding: 6px 0;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.5;
+  outline: none;
+}
+
 .assistant-bubble {
   flex: 1;
   min-width: 0;
@@ -79,6 +133,65 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+.user-message-actions {
+  position: absolute;
+  top: calc(100% - 24px);
+  right: 0;
+  justify-content: flex-end;
+  margin-top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.user-message-stack:hover .user-message-actions,
+.user-message-stack:focus-within .user-message-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.user-edit-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.user-edit-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background-color: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 0.2s, background-color 0.2s, color 0.2s;
+}
+
+.user-edit-icon-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.user-edit-icon-btn.primary {
+  border-color: transparent;
+  background-color: var(--accent-color2);
+  color: var(--bg-main);
+}
+
+.user-edit-icon-btn:disabled {
+  background-color: var(--bg-main);
+  color: var(--text-placeholder);
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .message-action-btn {
@@ -298,10 +411,18 @@
   }
 
   .user-bubble {
-    max-width: 88%;
     padding: 10px 14px;
     border-radius: 18px;
     border-bottom-right-radius: 4px;
+  }
+
+  .user-message-stack {
+    max-width: 88%;
+  }
+
+  .user-edit-form {
+    min-width: min(320px, 76vw);
+    padding: 8px 86px 8px 14px;
   }
 
   .markdown-body p {

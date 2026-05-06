@@ -10,7 +10,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import './ChatMessage.css';
-import { Bot, Check, Copy, RotateCcw } from 'lucide-react';
+import { Bot, Check, Copy, Pencil, RotateCcw, X } from 'lucide-react';
 import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
@@ -32,6 +32,8 @@ interface ChatMessageProps {
   canRegenerate?: boolean;
   isRegenerating?: boolean;
   onRegenerate?: () => void;
+  canEdit?: boolean;
+  onEdit?: (content: string) => void | Promise<void>;
 }
 
 const sanitizeSchema = {
@@ -127,8 +129,12 @@ export function ChatMessage({
   canRegenerate = false,
   isRegenerating = false,
   onRegenerate,
+  canEdit = false,
+  onEdit,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftContent, setDraftContent] = useState(content);
   const isUser = role === 'user';
   const isWaitingForAssistant =
     !isUser && content.length === 0 && !weather && !dashboard && !query && !webSources;
@@ -153,6 +159,27 @@ export function ChatMessage({
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };
+
+  const startEditing = () => {
+    setDraftContent(content);
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setDraftContent(content);
+    setIsEditing(false);
+  };
+
+  const saveEdit = async () => {
+    const trimmed = draftContent.trim();
+    if (!trimmed || trimmed === content.trim()) {
+      setIsEditing(false);
+      return;
+    }
+
+    await onEdit?.(trimmed);
+    setIsEditing(false);
+  };
   
   return (
     <div className={`chat-message-row ${isUser ? 'user' : 'assistant'}`}>
@@ -162,15 +189,64 @@ export function ChatMessage({
             <Bot />
           </div>
         )}
-        <div className={`message-bubble ${isUser ? 'user-bubble' : 'assistant-bubble'}`}>
-          {isWaitingForAssistant ? (
+        {isUser ? (
+          <div className="user-message-stack">
+            <div className={`message-bubble ${isEditing ? 'user-edit-bubble' : 'user-bubble'}`}>
+              {isEditing ? (
+                <div className="user-edit-form">
+                  <textarea
+                    className="user-edit-textarea"
+                    value={draftContent}
+                    onChange={event => setDraftContent(event.target.value)}
+                    rows={Math.min(8, Math.max(2, draftContent.split('\n').length))}
+                    autoFocus
+                  />
+                  <div className="user-edit-actions" aria-label="Acoes da edicao">
+                    <button
+                      type="button"
+                      className="user-edit-icon-btn"
+                      onClick={cancelEditing}
+                      title="Cancelar edicao"
+                    >
+                      <X size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="user-edit-icon-btn primary"
+                      onClick={saveEdit}
+                      disabled={!draftContent.trim()}
+                      title="Salvar e reenviar"
+                    >
+                      <Check size={16} />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="plain-message">{content}</div>
+              )}
+            </div>
+            {!isEditing && canEdit && (
+              <div className="message-actions user-message-actions" aria-label="Acoes da mensagem">
+                <button
+                  type="button"
+                  className="message-action-btn user-hover-action"
+                  onClick={startEditing}
+                  title="Editar mensagem"
+                >
+                  <Pencil size={16} />
+                  <span>Editar</span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="message-bubble assistant-bubble">
+            {isWaitingForAssistant ? (
             <div className="typing-dots">
               <span></span>
               <span></span>
               <span></span>
             </div>
-          ) : isUser ? (
-            <div className="plain-message">{content}</div>
           ) : (
             <>
               {weather && <WeatherCard weather={weather} />}
@@ -233,7 +309,8 @@ export function ChatMessage({
               </div>
             </>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

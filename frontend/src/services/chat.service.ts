@@ -157,6 +157,20 @@ export async function updateAssistantMessage(chatId: string, messageId: string, 
   });
 }
 
+export async function updateUserMessage(
+  chatId: string,
+  messageId: string,
+  content: string
+): Promise<{ message: Message; deletedMessageIds: string[] }> {
+  return apiFetch<{ message: Message; deletedMessageIds: string[] }>(
+    `/chats/${chatId}/messages/${messageId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ content, deleteAfter: true }),
+    }
+  );
+}
+
 type ChatRole = "system" | "user" | "assistant";
 
 export type ChatMessagePayload = {

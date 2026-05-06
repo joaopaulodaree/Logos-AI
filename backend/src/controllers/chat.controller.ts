@@ -255,6 +255,7 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
 
   const bodySchema = z.object({
     content: z.string().min(1),
+    deleteAfter: z.boolean().optional(),
   });
 
   const parsed = bodySchema.safeParse(request.body);
@@ -264,21 +265,63 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
 
   const message = await db
     .prepare(
-      `SELECT messages.id, messages.created_at
+      `SELECT messages.id, messages.role, messages.created_at
        FROM messages
        INNER JOIN chats ON chats.id = messages.chat_id
        WHERE messages.id = ?
          AND messages.chat_id = ?
-         AND messages.role = 'assistant'
          AND chats.user_id = ?`
     )
-    .get(messageId, chatId, user.id) as { id: string; created_at: string } | undefined;
+    .get(messageId, chatId, user.id) as
+    | { id: string; role: 'user' | 'assistant'; created_at: string }
+    | undefined;
 
   if (!message) {
     return reply.status(404).send({ error: 'Mensagem não encontrada.' });
   }
 
   const now = new Date().toISOString();
+  let deletedMessageIds: string[] = [];
+
+  if (message.role === 'user') {
+    const latestUserMessage = await db
+      .prepare(
+        `SELECT messages.id
+         FROM messages
+         INNER JOIN chats ON chats.id = messages.chat_id
+         WHERE messages.chat_id = ?
+           AND messages.role = 'user'
+           AND chats.user_id = ?
+         ORDER BY messages.created_at DESC
+         LIMIT 1`
+      )
+      .get(chatId, user.id) as { id: string } | undefined;
+
+    if (latestUserMessage?.id !== messageId) {
+      return reply.status(400).send({ error: 'Apenas a ultima mensagem do usuario pode ser editada.' });
+    }
+
+    if (parsed.data.deleteAfter) {
+      const messagesToDelete = await db
+        .prepare(
+          `SELECT id
+           FROM messages
+           WHERE chat_id = ?
+             AND created_at > ?
+           ORDER BY created_at ASC`
+        )
+        .all<{ id: string }>(chatId, message.created_at);
+
+      deletedMessageIds = messagesToDelete.map(item => item.id);
+
+      if (deletedMessageIds.length > 0) {
+        await db.query(
+          'DELETE FROM messages WHERE chat_id = $1 AND id = ANY($2::text[])',
+          [chatId, deletedMessageIds]
+        );
+      }
+    }
+  }
 
   await db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
     parsed.data.content,
@@ -289,10 +332,11 @@ export async function updateAssistantMessage(request: FastifyRequest, reply: Fas
   return reply.send({
     message: {
       id: messageId,
-      role: 'assistant',
+      role: message.role,
       content: parsed.data.content,
       created_at: message.created_at,
     },
+    deletedMessageIds,
   });
 }
 
