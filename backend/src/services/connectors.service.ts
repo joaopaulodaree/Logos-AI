@@ -6,6 +6,7 @@ export type ConnectorStatus = 'connected' | 'disconnected' | 'error';
 export type MetabaseConnectorConfig = {
   siteUrl?: string;
   apiKey?: string;
+  secretKey?: string;
 };
 
 export type ConnectorRecord = {
@@ -23,6 +24,7 @@ export type MetabaseResolvedConfig = {
   source: 'db' | 'env' | 'missing';
   siteUrl?: string;
   apiKey?: string;
+  secretKey?: string;
 };
 
 function parseConfig(raw: string | MetabaseConnectorConfig | null | undefined): MetabaseConnectorConfig {
@@ -137,13 +139,14 @@ export async function getUserConnector(
 
 export async function saveMetabaseConnectorBasics(
   userId: string,
-  config: Pick<MetabaseConnectorConfig, 'siteUrl' | 'apiKey'>
+  config: Pick<MetabaseConnectorConfig, 'siteUrl' | 'apiKey' | 'secretKey'>
 ): Promise<ConnectorRecord> {
   const existing = (await getUserConnector(userId, 'metabase', 'Metabase'))?.config ?? {};
   const merged: MetabaseConnectorConfig = {
     ...existing,
     siteUrl: config.siteUrl?.trim() || existing.siteUrl,
     apiKey: config.apiKey?.trim() || existing.apiKey,
+    secretKey: config.secretKey?.trim() || existing.secretKey,
   };
 
   return upsertConnectorConfig(
@@ -172,18 +175,21 @@ export async function resolveMetabaseConnectorConfig(
         source: 'db',
         siteUrl: connector.config.siteUrl?.trim() || undefined,
         apiKey: connector.config.apiKey?.trim() || undefined,
+        secretKey: connector.config.secretKey?.trim() || undefined,
       };
     }
   }
 
   const envSiteUrl = process.env.METABASE_SITE_URL?.trim();
   const envApiKey = process.env.METABASE_API_KEY?.trim();
+  const envSecretKey = process.env.METABASE_SECRET_KEY?.trim();
 
-  if (envSiteUrl || envApiKey) {
+  if (envSiteUrl || envApiKey || envSecretKey) {
     return {
       source: 'env',
       siteUrl: envSiteUrl || undefined,
       apiKey: envApiKey || undefined,
+      secretKey: envSecretKey || undefined,
     };
   }
 

@@ -40,6 +40,7 @@ export type MetabaseConnector = {
   config: {
     siteUrl?: string;
     apiKey?: string;
+    secretKey?: string;
   };
   status: ConnectorStatus;
   created_at: string;
@@ -57,6 +58,7 @@ export async function getMetabaseConnector(): Promise<{ connector: MetabaseConne
 export async function saveMetabaseConnector(input: {
   siteUrl?: string;
   apiKey?: string;
+  secretKey?: string;
 }): Promise<{ connector: MetabaseConnector }> {
   return apiFetch<{ connector: MetabaseConnector }>('/connectors/metabase', {
     method: 'PUT',

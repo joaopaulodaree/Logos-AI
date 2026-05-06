@@ -44,7 +44,7 @@ async function getMetabaseEmbedUrl(
 ) {
   const config = await resolveMetabaseConnectorConfig(userId);
   const siteUrl = config.siteUrl?.replace(/\/+$/, '') || process.env.METABASE_SITE_URL?.replace(/\/+$/, '');
-  const secretKey = process.env.METABASE_SECRET_KEY?.trim();
+  const secretKey = config.secretKey?.trim() || process.env.METABASE_SECRET_KEY?.trim();
 
   if (!siteUrl || !secretKey) {
     return null;
@@ -304,7 +304,7 @@ export const getDashboardTool = createTool({
           description,
           height: 560,
           message:
-            'Open Configurações > Conectores to set the Metabase URL and API key needed for dashboard embeds.',
+            'Open Configurações > Conectores to set the Metabase URL, API key, and embed secret key needed for dashboard embeds.',
         };
       }
 

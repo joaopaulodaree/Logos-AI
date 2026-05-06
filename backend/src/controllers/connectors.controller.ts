@@ -46,6 +46,7 @@ export async function saveMetabaseConnector(request: FastifyRequest, reply: Fast
   const bodySchema = z.object({
     siteUrl: z.string().url().optional(),
     apiKey: z.string().min(1).optional(),
+    secretKey: z.string().min(1).optional(),
   });
 
   const parsed = bodySchema.safeParse(request.body);

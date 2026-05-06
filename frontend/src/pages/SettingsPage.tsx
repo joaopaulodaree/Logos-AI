@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Link2, ShieldCheck, PlugZap, RefreshCcw, Save } from 'lucide-react';
+import { ArrowLeft, KeyRound, Link2, ShieldCheck, PlugZap, RefreshCcw, Save } from 'lucide-react';
 import { MainLayout } from '../components/layout/MainLayout';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -14,7 +14,7 @@ import './SettingsPage.css';
 type TabKey = 'general' | 'connectors';
 
 function isConnected(connector?: MetabaseConnector | null) {
-  return Boolean(connector?.config?.apiKey);
+  return Boolean(connector?.config?.siteUrl && connector?.config?.apiKey && connector?.config?.secretKey);
 }
 
 export function SettingsPage() {
@@ -27,6 +27,7 @@ export function SettingsPage() {
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [secretKey, setSecretKey] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -50,6 +51,7 @@ export function SettingsPage() {
         setMetabase(res.connector);
         setSiteUrl(res.connector?.config.siteUrl ?? '');
         setApiKey(res.connector?.config.apiKey ?? '');
+        setSecretKey(res.connector?.config.secretKey ?? '');
       } catch (err) {
         if (active) {
           setErrorMsg(err instanceof Error ? err.message : 'Falha ao carregar conector.');
@@ -79,9 +81,11 @@ export function SettingsPage() {
       const res = await saveMetabaseConnector({
         siteUrl: resolvedSiteUrl,
         apiKey: apiKey.trim() || undefined,
+        secretKey: secretKey.trim() || undefined,
       });
 
       setSiteUrl(resolvedSiteUrl);
+      setSecretKey(res.connector.config.secretKey ?? secretKey.trim());
       setMetabase(res.connector);
       setStatusMsg('Conector Metabase salvo.');
     } catch (err) {
@@ -100,6 +104,7 @@ export function SettingsPage() {
       setMetabase(null);
       setSiteUrl('');
       setApiKey('');
+      setSecretKey('');
       setStatusMsg('Conector Metabase removido.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao remover conector.');
@@ -180,10 +185,10 @@ export function SettingsPage() {
                   <div className="settings-card-header">
                     <div>
                       <h2>Metabase</h2>
-                      <p>Configure o site e uma API key para acessar dashboards.</p>
+                      <p>Configure o site, a API key e a chave secreta de embed para acessar dashboards.</p>
                     </div>
                     <div className={`settings-status ${metabaseReady ? 'ready' : 'idle'}`}>
-                      {metabase?.config?.apiKey ? 'Conectado' : 'Não conectado'}
+                      {metabaseReady ? 'Conectado' : 'Não conectado'}
                     </div>
                   </div>
 
@@ -204,11 +209,25 @@ export function SettingsPage() {
                     <label className="connector-field">
                       <span>API Key</span>
                       <div className="connector-input-wrap">
+                        <KeyRound size={15} />
                         <input
                           type="password"
                           placeholder="Chave API do Metabase"
                           value={apiKey}
                           onChange={(e) => setApiKey(e.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <label className="connector-field">
+                      <span>Embed Secret Key</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          placeholder="Chave secreta de embedding do Metabase"
+                          value={secretKey}
+                          onChange={(e) => setSecretKey(e.target.value)}
                         />
                       </div>
                     </label>
