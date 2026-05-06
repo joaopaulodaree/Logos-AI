@@ -16,8 +16,30 @@ type ToolCallHandlers = {
 
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
-const TOOL_USE_GUIDANCE =
-  'Use Metabase tools only to read and show data. First search/list when you do not know an id. For existing content, use search_metabase, list_dashboards, list_cards, or list_databases. For dashboards, call get_dashboard with a real id from Metabase. For cards/questions, call get_card. For data tables from SQL, use list_databases then preview_metabase_query. Do not invent ids. Do not create, edit, or add anything in Metabase. When you show a dashboard or query result, keep commentary minimal. If Metabase API key or site URL is missing, tell the user to open Configurações > Conectores and add their Metabase API key there.';
+const TOOL_USE_GUIDANCE = [
+  'Use tools only when they materially improve the answer.',
+  '',
+  'Web tools:',
+  '- Use web_search when the user asks about current, recent, external, or source-dependent information.',
+  '- Use web_extract when the user provides a public URL or when a search result needs page-level details.',
+  '- Prefer 3 to 5 relevant web_search results before answering source-dependent questions.',
+  '- Cite only URLs returned by web_search or web_extract. Never invent sources, titles, ids, dates, or URLs.',
+  '- If web_search or web_extract returns success=false, explain the failure briefly and do not pretend web evidence exists.',
+  '- If extracted text is truncated, say the answer is based on the available extracted portion when that matters.',
+  '- Keep web answers grounded in tool results. Separate source-backed facts from your own reasoning when needed.',
+  '',
+  'Metabase tools:',
+  '- Use Metabase tools only to read and show data.',
+  '- First search/list when you do not know an id.',
+  '- For existing content, use search_metabase, list_dashboards, list_cards, or list_databases.',
+  '- For dashboards, call get_dashboard with a real id from Metabase.',
+  '- For cards/questions, call get_card.',
+  '- For data tables from SQL, use list_databases then preview_metabase_query.',
+  '- Do not invent ids.',
+  '- Do not create, edit, or add anything in Metabase.',
+  '- When you show a dashboard or query result, keep commentary minimal.',
+  '- If Metabase API key or site URL is missing, tell the user to open Configuracoes > Conectores and add their Metabase API key there.',
+].join('\n');
 
 let groqClient: OpenAI | null = null;
 

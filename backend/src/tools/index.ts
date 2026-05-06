@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
+import { webExtractTool, webSearchTool } from './web.tools.js';
 import {
   getCardTool,
   getDashboardTool,
@@ -21,6 +22,8 @@ type ToolDefinition = {
 const staticTools: ToolDefinition[] = [
   weatherTool,
   browserTool,
+  webSearchTool,
+  webExtractTool,
   searchMetabaseTool,
   listDatabasesTool,
   listDashboardsTool,

@@ -43,6 +43,40 @@ export type MetabaseQueryToolResult = {
   message: string;
 };
 
+export type WebSource = {
+  title: string;
+  url: string;
+  snippet?: string;
+  source?: string;
+  publishedAt?: string;
+};
+
+export type WebSearchToolResult = {
+  success: boolean;
+  message: string;
+  query: string;
+  provider: 'brave' | 'tavily';
+  results: WebSource[];
+};
+
+export type WebExtractToolResult = {
+  success: boolean;
+  message: string;
+  url: string;
+  finalUrl?: string;
+  title?: string;
+  text?: string;
+  excerpt?: string;
+  contentType?: string;
+  truncated: boolean;
+  source?: WebSource;
+};
+
+export type WebSourcesToolResult = {
+  message: string;
+  sources: WebSource[];
+};
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('auth_token');
   

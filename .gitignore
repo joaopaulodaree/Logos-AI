@@ -138,6 +138,9 @@ test-results/
 **/.env.development.local
 **/.env.test.local
 **/.env.production.local
+**/.claude
+**/.codex
 
 # Arquivos de documentação (provisório)
 **/docs
+**/.specs

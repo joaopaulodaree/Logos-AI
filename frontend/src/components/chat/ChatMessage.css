@@ -118,7 +118,8 @@
 
 .weather-card + .markdown-body,
 .dashboard-card + .markdown-body,
-.metabase-query-card + .markdown-body {
+.metabase-query-card + .markdown-body,
+.web-sources-card + .markdown-body {
   margin-top: 14px;
 }
 

@@ -14,9 +14,11 @@ import { Bot, Check, Copy, RotateCcw } from 'lucide-react';
 import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
+import { WebSourcesCard } from './WebSourcesCard';
 import type {
   DashboardToolResult,
   MetabaseQueryToolResult,
+  WebSourcesToolResult,
   WeatherToolResult,
 } from '../../services/chat.service';
 
@@ -26,6 +28,7 @@ interface ChatMessageProps {
   weather?: WeatherToolResult;
   dashboard?: DashboardToolResult;
   query?: MetabaseQueryToolResult;
+  webSources?: WebSourcesToolResult;
   canRegenerate?: boolean;
   isRegenerating?: boolean;
   onRegenerate?: () => void;
@@ -120,6 +123,7 @@ export function ChatMessage({
   weather,
   dashboard,
   query,
+  webSources,
   canRegenerate = false,
   isRegenerating = false,
   onRegenerate,
@@ -127,7 +131,7 @@ export function ChatMessage({
   const [copied, setCopied] = useState(false);
   const isUser = role === 'user';
   const isWaitingForAssistant =
-    !isUser && content.length === 0 && !weather && !dashboard && !query;
+    !isUser && content.length === 0 && !weather && !dashboard && !query && !webSources;
   const markdownContent = normalizeMarkdown(content);
 
   const handleCopy = async () => {
@@ -172,6 +176,7 @@ export function ChatMessage({
               {weather && <WeatherCard weather={weather} />}
               {dashboard && <DashboardCard dashboard={dashboard} />}
               {query && <MetabaseQueryCard query={query} />}
+              {webSources && <WebSourcesCard webSources={webSources} />}
 
               <div className="markdown-body">
                 <ReactMarkdown

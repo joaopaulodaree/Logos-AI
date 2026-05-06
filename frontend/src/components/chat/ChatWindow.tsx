@@ -12,6 +12,10 @@ import {
   type DashboardToolResult,
   type MetabaseQueryToolResult,
   type Message,
+  type WebExtractToolResult,
+  type WebSearchToolResult,
+  type WebSource,
+  type WebSourcesToolResult,
   type WeatherToolResult,
 } from '../../services/chat.service';
 import './ChatWindow.css';
@@ -19,6 +23,7 @@ import './ChatWindow.css';
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
 type DashboardCardsByMessageId = Record<string, DashboardToolResult | undefined>;
 type QueryCardsByMessageId = Record<string, MetabaseQueryToolResult | undefined>;
+type WebSourcesCardsByMessageId = Record<string, WebSourcesToolResult | undefined>;
 
 function parseWeatherToolResult(content: string): WeatherToolResult | null {
   try {
@@ -107,6 +112,99 @@ function parseMetabaseQueryToolResult(content: string): MetabaseQueryToolResult 
   return null;
 }
 
+function parseWebSource(value: unknown): WebSource | null {
+  if (!value || typeof value !== 'object') return null;
+
+  const source = value as Partial<WebSource>;
+
+  if (typeof source.title !== 'string' || typeof source.url !== 'string') {
+    return null;
+  }
+
+  return {
+    title: source.title,
+    url: source.url,
+    snippet: typeof source.snippet === 'string' ? source.snippet : undefined,
+    source: typeof source.source === 'string' ? source.source : undefined,
+    publishedAt: typeof source.publishedAt === 'string' ? source.publishedAt : undefined,
+  };
+}
+
+function parseWebSearchToolResult(content: string): WebSearchToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<WebSearchToolResult>;
+
+    if (
+      typeof value.success === 'boolean' &&
+      typeof value.message === 'string' &&
+      typeof value.query === 'string' &&
+      (value.provider === 'brave' || value.provider === 'tavily') &&
+      Array.isArray(value.results)
+    ) {
+      return {
+        success: value.success,
+        message: value.message,
+        query: value.query,
+        provider: value.provider,
+        results: value.results
+          .map(parseWebSource)
+          .filter((source): source is WebSource => Boolean(source)),
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function parseWebExtractToolResult(content: string): WebExtractToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<WebExtractToolResult>;
+
+    if (
+      typeof value.success === 'boolean' &&
+      typeof value.message === 'string' &&
+      typeof value.url === 'string' &&
+      typeof value.truncated === 'boolean'
+    ) {
+      return {
+        success: value.success,
+        message: value.message,
+        url: value.url,
+        finalUrl: typeof value.finalUrl === 'string' ? value.finalUrl : undefined,
+        title: typeof value.title === 'string' ? value.title : undefined,
+        text: typeof value.text === 'string' ? value.text : undefined,
+        excerpt: typeof value.excerpt === 'string' ? value.excerpt : undefined,
+        contentType: typeof value.contentType === 'string' ? value.contentType : undefined,
+        truncated: value.truncated,
+        source: parseWebSource(value.source) ?? undefined,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function mergeWebSources(
+  current: WebSourcesToolResult | undefined,
+  next: WebSourcesToolResult
+): WebSourcesToolResult {
+  const seen = new Set<string>();
+  const sources = [...(current?.sources ?? []), ...next.sources].filter((source) => {
+    if (seen.has(source.url)) return false;
+    seen.add(source.url);
+    return true;
+  });
+
+  return {
+    message: next.message || current?.message || 'Fontes consultadas.',
+    sources,
+  };
+}
+
 const TOOL_RESULT_MARKER_PREFIX = '<!--LOGOS_TOOL_RESULT:';
 const TOOL_RESULT_MARKER_SUFFIX = '-->';
 
@@ -179,11 +277,35 @@ function collectRenderableToolResults(
   const weather = toolResults.find((tool) => tool.name === 'get_weather');
   const dashboard = toolResults.find((tool) => tool.name === 'get_dashboard');
   const query = toolResults.find((tool) => tool.name === 'preview_metabase_query');
+  const webSources = toolResults.reduce<WebSourcesToolResult | undefined>((current, tool) => {
+    if (tool.name === 'web_search') {
+      const search = parseWebSearchToolResult(tool.content);
+      if (!search || !search.success || search.results.length === 0) return current;
+
+      return mergeWebSources(current, {
+        message: search.message,
+        sources: search.results,
+      });
+    }
+
+    if (tool.name === 'web_extract') {
+      const extract = parseWebExtractToolResult(tool.content);
+      if (!extract || !extract.success || !extract.source) return current;
+
+      return mergeWebSources(current, {
+        message: extract.message,
+        sources: [extract.source],
+      });
+    }
+
+    return current;
+  }, undefined);
 
   return {
     weather: weather ? parseWeatherToolResult(weather.content) ?? undefined : undefined,
     dashboard: dashboard ? parseDashboardToolResult(dashboard.content) ?? undefined : undefined,
     query: query ? parseMetabaseQueryToolResult(query.content) ?? undefined : undefined,
+    webSources,
   };
 }
 
@@ -203,6 +325,7 @@ export function ChatWindow() {
   const [weatherCards, setWeatherCards] = useState<WeatherCardsByMessageId>({});
   const [dashboardCards, setDashboardCards] = useState<DashboardCardsByMessageId>({});
   const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
+  const [webSourcesCards, setWebSourcesCards] = useState<WebSourcesCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
@@ -232,22 +355,25 @@ export function ChatWindow() {
           const nextWeatherCards: WeatherCardsByMessageId = {};
           const nextDashboardCards: DashboardCardsByMessageId = {};
           const nextQueryCards: QueryCardsByMessageId = {};
+          const nextWebSourcesCards: WebSourcesCardsByMessageId = {};
 
           for (const message of res.messages) {
             if (message.role !== 'assistant') continue;
 
             const { toolResults } = extractPersistedToolResults(message.content);
-            const { weather, dashboard, query } = collectRenderableToolResults(toolResults);
+            const { weather, dashboard, query, webSources } = collectRenderableToolResults(toolResults);
 
             if (weather) nextWeatherCards[message.id] = weather;
             if (dashboard) nextDashboardCards[message.id] = dashboard;
             if (query) nextQueryCards[message.id] = query;
+            if (webSources) nextWebSourcesCards[message.id] = webSources;
           }
 
           setMessages(sanitizeMessages(res.messages));
           setWeatherCards(nextWeatherCards);
           setDashboardCards(nextDashboardCards);
           setQueryCards(nextQueryCards);
+          setWebSourcesCards(nextWebSourcesCards);
         }
       } catch (err) {
         if (isCurrent) {
@@ -339,6 +465,7 @@ export function ChatWindow() {
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
+      let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
 
       await streamAgUiChatReply(activeChatId, payload, {
@@ -391,6 +518,38 @@ export function ChatWindow() {
               ...prev,
               [tempAssistantId]: query,
             }));
+            return;
+          }
+
+          if (tool.name === 'web_search') {
+            const search = parseWebSearchToolResult(tool.content);
+            if (!search || !search.success || search.results.length === 0) return;
+
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: search.message,
+              sources: search.results,
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [tempAssistantId]: webSourcesForAssistant,
+            }));
+            return;
+          }
+
+          if (tool.name === 'web_extract') {
+            const extract = parseWebExtractToolResult(tool.content);
+            if (!extract || !extract.success || !extract.source) return;
+
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: extract.message,
+              sources: [extract.source],
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [tempAssistantId]: webSourcesForAssistant,
+            }));
           }
         },
 
@@ -442,6 +601,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[tempAssistantId];
                 next[savedAssistant.id] = queryForAssistant;
+                return next;
+              });
+            }
+
+            if (webSourcesForAssistant) {
+              setWebSourcesCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = webSourcesForAssistant;
                 return next;
               });
             }
@@ -499,10 +667,12 @@ export function ChatWindow() {
       const previousWeather = weatherCards[messageId];
       const previousDashboard = dashboardCards[messageId];
       const previousQuery = queryCards[messageId];
+      const previousWebSources = webSourcesCards[messageId];
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
+      let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
 
     setRegeneratingMessageId(messageId);
@@ -523,6 +693,11 @@ export function ChatWindow() {
       return next;
     });
     setQueryCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+    setWebSourcesCards(prev => {
       const next = { ...prev };
       delete next[messageId];
       return next;
@@ -579,6 +754,38 @@ export function ChatWindow() {
               ...prev,
               [messageId]: query,
             }));
+            return;
+          }
+
+          if (tool.name === 'web_search') {
+            const search = parseWebSearchToolResult(tool.content);
+            if (!search || !search.success || search.results.length === 0) return;
+
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: search.message,
+              sources: search.results,
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [messageId]: webSourcesForAssistant,
+            }));
+            return;
+          }
+
+          if (tool.name === 'web_extract') {
+            const extract = parseWebExtractToolResult(tool.content);
+            if (!extract || !extract.success || !extract.source) return;
+
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: extract.message,
+              sources: [extract.source],
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [messageId]: webSourcesForAssistant,
+            }));
           }
         },
 
@@ -630,6 +837,15 @@ export function ChatWindow() {
                 return next;
               });
             }
+
+            if (updatedAssistant.id !== messageId && webSourcesForAssistant) {
+              setWebSourcesCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = webSourcesForAssistant;
+                return next;
+              });
+            }
           } catch (err) {
             console.error('Erro ao atualizar resposta do bot', err);
             setMessages(prev =>
@@ -678,6 +894,10 @@ export function ChatWindow() {
         ...prev,
         [messageId]: previousQuery,
       }));
+      setWebSourcesCards(prev => ({
+        ...prev,
+        [messageId]: previousWebSources,
+      }));
       setRegeneratingMessageId(null);
       setIsTyping(false);
     }
@@ -723,6 +943,7 @@ export function ChatWindow() {
                 weather={weatherCards[msg.id]}
                 dashboard={dashboardCards[msg.id]}
                 query={queryCards[msg.id]}
+                webSources={webSourcesCards[msg.id]}
                 canRegenerate={
                   msg.id === lastAssistantMessageId &&
                   !isTyping &&
