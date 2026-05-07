@@ -7,11 +7,30 @@ export interface Chat {
   updated_at: string;
 }
 
+export type AttachmentStatus = 'ready' | 'error' | 'unsupported';
+
+export interface ChatAttachment {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  extension: string;
+  sizeBytes: number;
+  status: AttachmentStatus;
+  processingError?: string;
+  createdAt: string;
+}
+
+export type FailedAttachmentUpload = {
+  originalName: string;
+  reason: string;
+};
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   created_at: string;
+  attachments?: ChatAttachment[];
 }
 
 export type WeatherToolResult = {
@@ -84,7 +103,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  if (options?.body) {
+  if (options?.body && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -143,10 +162,53 @@ export async function getChatMessages(chatId: string): Promise<{ messages: Messa
   return apiFetch<{ messages: Message[] }>(`/chats/${chatId}/messages`);
 }
 
-export async function saveMessage(chatId: string, role: 'user' | 'assistant', content: string): Promise<{ message: Message }> {
+export async function uploadAttachments(
+  chatId: string,
+  files: File[]
+): Promise<{ attachments: ChatAttachment[]; failed: FailedAttachmentUpload[] }> {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append('files', file);
+  }
+
+  return apiFetch<{ attachments: ChatAttachment[]; failed: FailedAttachmentUpload[] }>(
+    `/chats/${chatId}/attachments`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+}
+
+export function getAttachmentDownloadUrl(chatId: string, attachmentId: string) {
+  return `${API_BASE}/chats/${chatId}/attachments/${attachmentId}`;
+}
+
+export async function downloadAttachment(chatId: string, attachmentId: string): Promise<Blob> {
+  const token = localStorage.getItem('auth_token');
+  const response = await fetch(getAttachmentDownloadUrl(chatId, attachmentId), {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || 'Erro ao baixar anexo.');
+  }
+
+  return response.blob();
+}
+
+export async function saveMessage(
+  chatId: string,
+  role: 'user' | 'assistant',
+  content: string,
+  attachmentIds?: string[]
+): Promise<{ message: Message }> {
   return apiFetch<{ message: Message }>(`/chats/${chatId}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ role, content }),
+    body: JSON.stringify({ role, content, attachmentIds }),
   });
 }
 
@@ -174,6 +236,7 @@ export async function updateUserMessage(
 type ChatRole = "system" | "user" | "assistant";
 
 export type ChatMessagePayload = {
+  id?: string;
   role: ChatRole;
   content: string;
 };

@@ -1,0 +1,80 @@
+.message-attachment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.message-attachment-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 360px);
+  min-height: 44px;
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--bg-main) 22%, transparent);
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--bg-main) 10%, transparent);
+}
+
+.message-attachment-item.error {
+  border-color: rgba(239, 68, 68, 0.42);
+}
+
+.message-attachment-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: currentColor;
+}
+
+.message-attachment-meta {
+  min-width: 0;
+}
+
+.message-attachment-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.message-attachment-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.message-attachment-item.error .message-attachment-detail {
+  color: #fecaca;
+}
+
+.message-attachment-download {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+}
+
+.message-attachment-download:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.message-attachment-download:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

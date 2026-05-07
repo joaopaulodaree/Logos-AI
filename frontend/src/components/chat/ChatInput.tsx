@@ -1,16 +1,71 @@
-import { useState, useRef, type KeyboardEvent, type ChangeEvent } from 'react';
-import { ArrowUp, Square } from 'lucide-react';
+import {
+  useState,
+  useRef,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type ChangeEvent,
+} from 'react';
+import { AlertCircle, ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react';
 import './ChatInput.css';
 
+export type PendingAttachment = {
+  localId: string;
+  file: File;
+  status: 'selected' | 'error';
+  error?: string;
+};
+
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  onSend: (message: string, files: PendingAttachment[]) => void;
   onStop?: () => void;
   isStreaming?: boolean;
 }
 
+const MAX_FILES = 5;
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_EXTENSIONS = ['.txt', '.md', '.pdf', '.png', '.jpg', '.jpeg', '.csv', '.xlsx'];
+const DANGEROUS_EXTENSIONS = new Set(['.exe', '.bat', '.sh', '.js', '.msi', '.dll', '.zip']);
+const ACCEPT_ATTRIBUTE = ACCEPTED_EXTENSIONS.join(',');
+
+function getFileExtension(filename: string) {
+  const dotIndex = filename.lastIndexOf('.');
+  return dotIndex >= 0 ? filename.slice(dotIndex).toLowerCase() : '';
+}
+
+function formatFileSize(bytes: number) {
+  const megabytes = bytes / (1024 * 1024);
+  return `${megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB`;
+}
+
+function validateFile(file: File) {
+  const extension = getFileExtension(file.name);
+
+  if (DANGEROUS_EXTENSIONS.has(extension)) {
+    return 'Tipo de arquivo bloqueado por seguranca.';
+  }
+
+  if (!ACCEPTED_EXTENSIONS.includes(extension)) {
+    return `Tipo de arquivo nao permitido: ${extension || 'sem extensao'}.`;
+  }
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return `Arquivo excede 10 MB (${formatFileSize(file.size)}).`;
+  }
+
+  if (file.size === 0) {
+    return 'Arquivo vazio nao e permitido.';
+  }
+
+  return undefined;
+}
+
 export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProps) {
   const [input, setInput] = useState('');
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSend = () => {
     if (isStreaming) {
@@ -18,13 +73,46 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
       return;
     }
 
-    if (input.trim()) {
-      onSend(input);
+    const validAttachments = attachments.filter((attachment) => attachment.status !== 'error');
+
+    if (input.trim() || validAttachments.length > 0) {
+      onSend(input, attachments);
       setInput('');
+      setAttachments([]);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
     }
+  };
+
+  const addFiles = (files: File[]) => {
+    if (files.length === 0 || isStreaming) return;
+
+    setAttachments((current) => {
+      const next = [...current];
+
+      for (const file of files) {
+        if (next.length >= MAX_FILES) {
+          next.push({
+            localId: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
+            file,
+            status: 'error',
+            error: `Limite de ${MAX_FILES} arquivos por mensagem excedido.`,
+          });
+          continue;
+        }
+
+        const error = validateFile(file);
+        next.push({
+          localId: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
+          file,
+          status: error ? 'error' : 'selected',
+          error,
+        });
+      }
+
+      return next.slice(0, MAX_FILES + files.length);
+    });
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -44,15 +132,111 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
     }
   };
 
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    addFiles(Array.from(e.target.files ?? []));
+    e.target.value = '';
+    textareaRef.current?.focus();
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData.files ?? []);
+    if (files.length > 0) {
+      addFiles(files);
+      textareaRef.current?.focus();
+    }
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (isStreaming) return;
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    addFiles(Array.from(e.dataTransfer.files ?? []));
+    textareaRef.current?.focus();
+  };
+
+  const removeAttachment = (localId: string) => {
+    setAttachments((current) => current.filter((attachment) => attachment.localId !== localId));
+  };
+
+  const hasValidAttachment = attachments.some((attachment) => attachment.status !== 'error');
+
   return (
-    <div className="chat-input-container">
+    <div
+      className={`chat-input-container ${isDragging ? 'dragging' : ''}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {attachments.length > 0 && (
+        <div className="attachment-staging-box" aria-label="Arquivos anexados">
+          <div className="attachment-chip-list">
+            {attachments.map((attachment) => (
+              <div
+                key={attachment.localId}
+                className={`attachment-chip ${attachment.status === 'error' ? 'error' : ''}`}
+                title={attachment.error ?? attachment.file.name}
+              >
+                {attachment.status === 'error' ? (
+                  <AlertCircle size={15} />
+                ) : (
+                  <FileText size={15} />
+                )}
+                <span className="attachment-chip-name">{attachment.file.name}</span>
+                <span className="attachment-chip-size">{formatFileSize(attachment.file.size)}</span>
+                <button
+                  type="button"
+                  className="attachment-remove-button"
+                  onClick={() => removeAttachment(attachment.localId)}
+                  disabled={isStreaming}
+                  title="Remover arquivo"
+                  aria-label={`Remover ${attachment.file.name}`}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="input-wrapper">
+        <input
+          ref={fileInputRef}
+          className="file-input"
+          type="file"
+          multiple
+          accept={ACCEPT_ATTRIBUTE}
+          onChange={handleFileInputChange}
+          disabled={isStreaming}
+        />
+        <button
+          type="button"
+          className="attach-button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isStreaming}
+          aria-label="Adicionar arquivos"
+          title="Adicionar arquivos"
+        >
+          <Paperclip size={19} />
+        </button>
         <textarea
           ref={textareaRef}
           className="chat-textarea"
           value={input}
           onChange={handleInput}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder={isStreaming ? 'Aguardando resposta...' : 'Digite sua mensagem...'}
           disabled={isStreaming}
           rows={1}
@@ -60,7 +244,7 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
         <button 
           className={`send-button ${isStreaming ? 'stop-button' : ''}`}
           onClick={handleSend}
-          disabled={!isStreaming && !input.trim()}
+          disabled={!isStreaming && !input.trim() && !hasValidAttachment}
           aria-label={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
           title={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
         >

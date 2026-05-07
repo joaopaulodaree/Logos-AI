@@ -5,8 +5,24 @@ import { generateChatTitle, streamAgentReplyWithTools } from '../services/ai.ser
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
+import {
+  createAttachment,
+  getMessageAttachments,
+  getAttachmentForDownload,
+  linkAttachmentsToMessage,
+} from '../services/attachments.repository.js';
+import { processUploadBuffer } from '../services/file-processing.service.js';
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  validateUploadFile,
+} from '../utils/file-validation.js';
 
 type JWTUser = { id: string; name: string; email: string };
+
+type FailedAttachmentUpload = {
+  originalName: string;
+  reason: string;
+};
 
 const agUiMessageSchema = z.object({
   id: z.string().optional(),
@@ -27,6 +43,10 @@ async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise
     reply.status(401).send({ error: 'Não autorizado. Faça login novamente.' });
     return null;
   }
+}
+
+function sanitizeDownloadFilename(filename: string) {
+  return filename.replace(/[\r\n"]/g, '_');
 }
 
 // GET /chats — list all chats for the authenticated user
@@ -179,6 +199,134 @@ export async function deleteChat(request: FastifyRequest, reply: FastifyReply) {
   return reply.send({ success: true });
 }
 
+// POST /chats/:chatId/attachments — upload attachments for a chat
+export async function uploadChatAttachments(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId } = request.params as { chatId: string };
+
+  const chat = await db
+    .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
+    .get(chatId, user.id);
+
+  if (!chat) {
+    return reply.status(404).send({ error: 'Chat nao encontrado.' });
+  }
+
+  if (!request.isMultipart()) {
+    return reply.status(400).send({ error: 'Envie os arquivos como multipart/form-data.' });
+  }
+
+  const attachments = [];
+  const failed: FailedAttachmentUpload[] = [];
+  let fileCount = 0;
+
+  try {
+    for await (const file of request.files()) {
+      fileCount += 1;
+
+      if (fileCount > MAX_ATTACHMENTS_PER_MESSAGE) {
+        failed.push({
+          originalName: file.filename || `arquivo-${fileCount}`,
+          reason: `Limite de ${MAX_ATTACHMENTS_PER_MESSAGE} arquivos por mensagem excedido.`,
+        });
+        file.file.resume();
+        continue;
+      }
+
+      let content: Buffer;
+      try {
+        content = await file.toBuffer();
+      } catch (error) {
+        failed.push({
+          originalName: file.filename || `arquivo-${fileCount}`,
+          reason:
+            error instanceof Error
+              ? `Falha ao ler arquivo: ${error.message.slice(0, 200)}`
+              : 'Falha ao ler arquivo.',
+        });
+        continue;
+      }
+
+      const validation = validateUploadFile({
+        filename: file.filename,
+        mimeType: file.mimetype,
+        sizeBytes: content.byteLength,
+      });
+
+      if (!validation.ok) {
+        failed.push({
+          originalName: file.filename || `arquivo-${fileCount}`,
+          reason: validation.reason,
+        });
+        continue;
+      }
+
+      const processed = await processUploadBuffer({
+        originalName: file.filename,
+        extension: validation.extension,
+        mimeType: validation.mimeType,
+        content,
+      });
+
+      const attachment = await createAttachment({
+        chatId,
+        userId: user.id,
+        originalName: file.filename,
+        mimeType: validation.mimeType,
+        extension: validation.extension,
+        sizeBytes: content.byteLength,
+        content,
+        extractedText: processed.extractedText,
+        processingStatus: processed.processingStatus,
+        processingError: processed.processingError,
+      });
+
+      attachments.push({
+        id: attachment.id,
+        originalName: attachment.originalName,
+        mimeType: attachment.mimeType,
+        extension: attachment.extension,
+        sizeBytes: attachment.sizeBytes,
+        status: attachment.processingStatus,
+        processingError: attachment.processingError,
+        createdAt: attachment.createdAt,
+      });
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Upload falhou.';
+    return reply.status(400).send({ error: message });
+  }
+
+  return reply.status(201).send({ attachments, failed });
+}
+
+// GET /chats/:chatId/attachments/:attachmentId — download original attachment
+export async function downloadChatAttachment(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId, attachmentId } = request.params as {
+    chatId: string;
+    attachmentId: string;
+  };
+
+  const attachment = await getAttachmentForDownload(chatId, user.id, attachmentId);
+
+  if (!attachment) {
+    return reply.status(404).send({ error: 'Anexo nao encontrado.' });
+  }
+
+  return reply
+    .header('Content-Type', attachment.mimeType)
+    .header(
+      'Content-Disposition',
+      `attachment; filename="${sanitizeDownloadFilename(attachment.originalName)}"`
+    )
+    .send(attachment.content);
+}
+
 // GET /chats/:chatId/messages — get messages from a chat
 export async function getChatMessages(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);
@@ -203,7 +351,13 @@ export async function getChatMessages(request: FastifyRequest, reply: FastifyRep
     )
     .all(chatId);
 
-  return reply.send({ messages });
+  const attachmentsByMessageId = await getMessageAttachments(chatId, user.id);
+  const messagesWithAttachments = messages.map((message) => ({
+    ...message,
+    attachments: attachmentsByMessageId[String(message.id)] ?? [],
+  }));
+
+  return reply.send({ messages: messagesWithAttachments });
 }
 
 // POST /chats/:chatId/messages — save a message
@@ -216,6 +370,7 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
   const bodySchema = z.object({
     role: z.enum(['user', 'assistant']),
     content: z.string().min(1),
+    attachmentIds: z.array(z.string().min(1)).max(MAX_ATTACHMENTS_PER_MESSAGE).optional(),
   });
 
   const parsed = bodySchema.safeParse(request.body);
@@ -233,16 +388,38 @@ export async function saveMessage(request: FastifyRequest, reply: FastifyReply) 
 
   const id = randomUUID();
   const now = new Date().toISOString();
+  const attachmentIds = [...new Set(parsed.data.attachmentIds ?? [])];
+
+  if (attachmentIds.length > 0 && parsed.data.role !== 'user') {
+    return reply.status(400).send({ error: 'Anexos so podem ser vinculados a mensagens do usuario.' });
+  }
 
   await db.prepare(
     'INSERT INTO messages (id, chat_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(id, chatId, parsed.data.role, parsed.data.content, now);
 
+  if (attachmentIds.length > 0) {
+    try {
+      await linkAttachmentsToMessage(chatId, user.id, id, attachmentIds);
+    } catch (error) {
+      await db.prepare('DELETE FROM messages WHERE id = ? AND chat_id = ?').run(id, chatId);
+      return reply.status(400).send({
+        error: error instanceof Error ? error.message : 'Nao foi possivel vincular anexos.',
+      });
+    }
+  }
+
   // Update chat's updated_at timestamp
   await db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
 
   return reply.status(201).send({
-    message: { id, role: parsed.data.role, content: parsed.data.content, created_at: now },
+    message: {
+      id,
+      role: parsed.data.role,
+      content: parsed.data.content,
+      created_at: now,
+      attachments: attachmentIds.length > 0 ? (await getMessageAttachments(chatId, user.id))[id] ?? [] : [],
+    },
   });
 }
 
@@ -406,6 +583,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
 
     await streamAgentReplyWithTools(
       parsed.data.messages.map((message) => ({
+        id: message.id,
         role: message.role === 'developer' ? 'system' : message.role,
         content: message.content,
       })),
@@ -448,7 +626,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
           });
         },
       },
-      { userId: user.id, signal: abortController.signal }
+      { chatId, userId: user.id, signal: abortController.signal }
     );
 
     abortController.signal.throwIfAborted();

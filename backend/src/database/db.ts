@@ -78,6 +78,29 @@ export async function initializeDatabase() {
         created_at TIMESTAMPTZ NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS attachments (
+        id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        original_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        extension TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage_kind TEXT NOT NULL DEFAULT 'db',
+        content BYTEA NOT NULL,
+        extracted_text TEXT,
+        processing_status TEXT NOT NULL CHECK(processing_status IN ('ready', 'error', 'unsupported')),
+        processing_error TEXT,
+        created_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS message_attachments (
+        message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (message_id, attachment_id)
+      );
+
       CREATE TABLE IF NOT EXISTS user_settings (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         theme TEXT NOT NULL DEFAULT 'dark',
@@ -103,6 +126,9 @@ export async function initializeDatabase() {
       CREATE INDEX IF NOT EXISTS idx_chats_updated_at ON chats(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id);
       CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
+      CREATE INDEX IF NOT EXISTS idx_attachments_chat_id ON attachments(chat_id);
+      CREATE INDEX IF NOT EXISTS idx_attachments_user_id ON attachments(user_id);
+      CREATE INDEX IF NOT EXISTS idx_message_attachments_attachment_id ON message_attachments(attachment_id);
     `);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

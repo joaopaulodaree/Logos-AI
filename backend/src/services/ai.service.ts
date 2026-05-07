@@ -1,7 +1,9 @@
 import OpenAI from 'openai';
 import { executeTool, modelTools } from '../tools/index.js';
+import { enrichMessagesWithAttachments } from './attachment-context.service.js';
 
 type ChatMessage = {
+  id?: string;
   role: 'system' | 'user' | 'assistant';
   content: string;
 };
@@ -15,7 +17,7 @@ type ToolCallHandlers = {
 };
 
 const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 const TOOL_USE_GUIDANCE = [
   'Use tools only when they materially improve the answer.',
   '',
@@ -63,14 +65,15 @@ function getGroqClient() {
 export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
   handlers: ToolCallHandlers,
-  context?: { userId?: string; signal?: AbortSignal }
+  context?: { chatId?: string; userId?: string; signal?: AbortSignal }
 ) {
+  const enrichedMessages = await enrichMessagesWithAttachments(messages, context);
   const modelMessages: any[] = [
     {
       role: 'system',
       content: TOOL_USE_GUIDANCE,
     },
-    ...messages,
+    ...enrichedMessages,
   ];
 
   while (true) {

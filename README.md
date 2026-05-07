@@ -151,7 +151,7 @@ http://localhost:5173
 PORT=3001
 AI_API_KEY=your_api_key_here
 AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL=openai/gpt-oss-120b
+AI_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
 JWT_SECRET=your-production-jwt-secret
 ```
 

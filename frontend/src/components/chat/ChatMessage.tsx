@@ -15,7 +15,9 @@ import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
 import { WebSourcesCard } from './WebSourcesCard';
+import { AttachmentList } from './AttachmentList';
 import type {
+  ChatAttachment,
   DashboardToolResult,
   MetabaseQueryToolResult,
   WebSourcesToolResult,
@@ -25,6 +27,8 @@ import type {
 interface ChatMessageProps {
   role: string;
   content: string;
+  chatId?: string | null;
+  attachments?: ChatAttachment[];
   weather?: WeatherToolResult;
   dashboard?: DashboardToolResult;
   query?: MetabaseQueryToolResult;
@@ -122,6 +126,8 @@ function normalizeMarkdown(content: string) {
 export function ChatMessage({
   role,
   content,
+  chatId,
+  attachments = [],
   weather,
   dashboard,
   query,
@@ -222,7 +228,10 @@ export function ChatMessage({
                   </div>
                 </div>
               ) : (
-                <div className="plain-message">{content}</div>
+                <>
+                  <AttachmentList chatId={chatId} attachments={attachments} />
+                  {content.trim() ? <div className="plain-message">{content}</div> : null}
+                </>
               )}
             </div>
             {!isEditing && canEdit && (

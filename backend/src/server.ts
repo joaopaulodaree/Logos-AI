@@ -1,12 +1,14 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
+import multipart from '@fastify/multipart';
 import dotenv from 'dotenv';
 import path from 'path';
 import { initializeDatabase } from './database/db.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { connectorRoutes } from './routes/connectors.routes.js';
 import { chatRoutes } from './routes/chat.routes.js';
+import { MAX_ATTACHMENT_SIZE_BYTES } from './utils/file-validation.js';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -22,6 +24,13 @@ app.register(cors, {
 // Register JWT
 app.register(jwt, {
   secret: process.env.JWT_SECRET ?? 'fallback-secret-change-in-production',
+});
+
+// Register multipart uploads
+app.register(multipart, {
+  limits: {
+    fileSize: MAX_ATTACHMENT_SIZE_BYTES,
+  },
 });
 
 // Register routes

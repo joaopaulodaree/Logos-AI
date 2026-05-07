@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ChatMessage } from './ChatMessage.tsx';
-import { ChatInput } from './ChatInput.tsx';
+import { ChatInput, type PendingAttachment } from './ChatInput.tsx';
 import { useChat } from '../../contexts/ChatContext';
 import {
   getChatMessages,
@@ -10,6 +10,8 @@ import {
   streamAgUiChatReply,
   updateAssistantMessage,
   updateUserMessage,
+  uploadAttachments,
+  type ChatAttachment,
   type DashboardToolResult,
   type MetabaseQueryToolResult,
   type Message,
@@ -323,6 +325,33 @@ function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+function messageToPayload(message: Message) {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+  };
+}
+
+function pendingAttachmentToChatAttachment(
+  attachment: PendingAttachment,
+  status: ChatAttachment['status'] = attachment.status === 'error' ? 'error' : 'ready',
+  error = attachment.error
+): ChatAttachment {
+  return {
+    id: attachment.localId,
+    originalName: attachment.file.name,
+    mimeType: attachment.file.type || 'application/octet-stream',
+    extension: attachment.file.name.includes('.')
+      ? attachment.file.name.slice(attachment.file.name.lastIndexOf('.')).toLowerCase()
+      : '',
+    sizeBytes: attachment.file.size,
+    status,
+    processingError: error,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 export function ChatWindow() {
   const { currentChatId, createNewChat, syncChat } = useChat();
 
@@ -411,9 +440,16 @@ export function ChatWindow() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
 
-  const handleSendMessage = async (content: string) => {
+  const handleSendMessage = async (content: string, pendingAttachments: PendingAttachment[] = []) => {
     const trimmed = content.trim();
-    if (!trimmed || isTyping) return;
+    const validPendingAttachments = pendingAttachments.filter(
+      attachment => attachment.status !== 'error'
+    );
+    const localFailedAttachments = pendingAttachments.filter(
+      attachment => attachment.status === 'error'
+    );
+    if ((!trimmed && validPendingAttachments.length === 0) || isTyping) return;
+    const userContent = trimmed || 'Analise os arquivos anexados.';
 
     const tempUserId = `temp-user-${Date.now()}`;
     const tempAssistantId = `temp-assistant-${Date.now()}`;
@@ -421,8 +457,11 @@ export function ChatWindow() {
     const optimisticUser: Message = {
       id: tempUserId,
       role: 'user',
-      content: trimmed,
+      content: userContent,
       created_at: new Date().toISOString(),
+      attachments: pendingAttachments.map(attachment =>
+        pendingAttachmentToChatAttachment(attachment)
+      ),
     };
 
     const optimisticAssistant: Message = {
@@ -452,24 +491,68 @@ export function ChatWindow() {
       }
 
       activeSendChatIdRef.current = activeChatId;
+      let uploadedAttachments: ChatAttachment[] = [];
+      let failedAttachments: ChatAttachment[] = localFailedAttachments.map(attachment =>
+        pendingAttachmentToChatAttachment(attachment, 'error')
+      );
+
+      if (validPendingAttachments.length > 0) {
+        setActivityStatus('Enviando arquivos');
+        const uploadResult = await uploadAttachments(
+          activeChatId,
+          validPendingAttachments.map(attachment => attachment.file)
+        );
+        uploadedAttachments = uploadResult.attachments;
+        failedAttachments = [
+          ...failedAttachments,
+          ...uploadResult.failed.map((failed, index) => {
+            const source = validPendingAttachments[index];
+            return source
+              ? pendingAttachmentToChatAttachment(source, 'error', failed.reason)
+              : {
+                  id: `failed-${Date.now()}-${index}`,
+                  originalName: failed.originalName,
+                  mimeType: 'application/octet-stream',
+                  extension: '',
+                  sizeBytes: 0,
+                  status: 'error' as const,
+                  processingError: failed.reason,
+                  createdAt: new Date().toISOString(),
+                };
+          }),
+        ];
+
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === tempUserId
+              ? { ...m, attachments: [...uploadedAttachments, ...failedAttachments] }
+              : m
+          )
+        );
+      }
 
       const { message: savedUserMsg } = await saveMessage(
         activeChatId,
         'user',
-        trimmed
+        userContent,
+        uploadedAttachments.map(attachment => attachment.id)
       );
 
       setMessages(prev =>
-        prev.map(m => (m.id === tempUserId ? savedUserMsg : m))
+        prev.map(m =>
+          m.id === tempUserId
+            ? {
+                ...savedUserMsg,
+                attachments: [...(savedUserMsg.attachments ?? []), ...failedAttachments],
+              }
+            : m
+        )
       );
 
       const payload = messages
         .filter(m => m.id !== tempAssistantId)
         .concat(savedUserMsg)
-        .map(m => ({
-          role: m.role,
-          content: m.content,
-        }));
+        .map(messageToPayload);
 
       void suggestChatTitle(activeChatId, payload)
         .then(({ chat }) => {
@@ -703,10 +786,7 @@ export function ChatWindow() {
     const payload = messages
       .slice(0, messageIndex)
       .filter(message => message.content.trim().length > 0)
-      .map(message => ({
-        role: message.role,
-        content: message.content,
-      }));
+      .map(messageToPayload);
 
     if (payload.length === 0) return;
 
@@ -1063,10 +1143,7 @@ export function ChatWindow() {
         .slice(0, messageIndex)
         .concat(updatedUser)
         .filter(message => message.content.trim().length > 0)
-        .map(message => ({
-          role: message.role,
-          content: message.content,
-        }));
+        .map(messageToPayload);
 
       void suggestChatTitle(currentChatId, payload)
         .then(({ chat }) => {
@@ -1323,6 +1400,8 @@ export function ChatWindow() {
                 key={msg.id}
                 role={msg.role}
                 content={msg.content}
+                chatId={currentChatId}
+                attachments={msg.attachments ?? []}
                 weather={weatherCards[msg.id]}
                 dashboard={dashboardCards[msg.id]}
                 query={queryCards[msg.id]}
