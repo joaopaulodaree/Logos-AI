@@ -144,10 +144,26 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
     );
   }
 
+  function openChat(chatId: string | null) {
+    selectChat(chatId);
+
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+  }
+
+  function openProject(projectId: string) {
+    selectProject(projectId);
+
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+  }
+
   function renderChatItem(chat: (typeof chats)[number]) {
     return (
       <div key={chat.id} className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}>
-        <button type="button" className="history-item" onClick={() => selectChat(chat.id)}>
+        <button type="button" className="history-item" onClick={() => openChat(chat.id)}>
           <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
           <span className="history-text">{chat.title}</span>
         </button>
@@ -172,7 +188,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
     <>
       <div className={`sidebar ${isOpen ? 'open' : 'closed'}`}>
         <div className="sidebar-header">
-          <button className="new-chat-btn" onClick={() => selectChat(null)}>
+          <button className="new-chat-btn" onClick={() => openChat(null)}>
             <div className="new-chat-icon">
               <Plus size={16} />
             </div>
@@ -253,7 +269,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                         {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                       </button>
 
-                      <button type="button" className="project-select-btn" onClick={() => selectProject(project.id)}>
+                      <button type="button" className="project-select-btn" onClick={() => openProject(project.id)}>
                         <div className="project-item-main">
                           <FolderOpen size={16} />
                           <span className="project-name">{project.name}</span>
