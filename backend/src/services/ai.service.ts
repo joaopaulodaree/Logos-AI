@@ -23,6 +23,12 @@ const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 const TOOL_USE_GUIDANCE = [
   'Use tools only when they materially improve the answer.',
   '',
+  'Formatting:',
+  '- Prefer plain paragraphs or lists by default.',
+  '- Use Markdown tables only when comparing structured fields across multiple items or when the user explicitly asks for a table.',
+  '- Do not use tables for simple prose, short lists, or content that reads naturally as sentences or bullets.',
+  '- Keep Markdown lines reasonably sized. Break long items into multiple bullets or short paragraphs instead of forcing wide tables.',
+  '',
   'Web tools:',
   '- Use web_search when the user asks about current, recent, external, or source-dependent information.',
   '- Use web_extract when the user provides a public URL or when a search result needs page-level details.',

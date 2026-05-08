@@ -357,8 +357,9 @@
   padding: 8px 12px;
   text-align: left;
   vertical-align: top;
-  word-break: normal;
-  overflow-wrap: normal;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .markdown-body th {
@@ -450,6 +451,5 @@
   .markdown-body th,
   .markdown-body td {
     padding: 7px 10px;
-    white-space: nowrap;
   }
 }
