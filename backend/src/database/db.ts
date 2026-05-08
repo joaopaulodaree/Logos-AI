@@ -62,12 +62,37 @@ export async function initializeDatabase() {
         created_at TIMESTAMPTZ NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS chats (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
         title TEXT NOT NULL DEFAULT 'Novo chat',
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS project_sources (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        original_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        extension TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage_kind TEXT NOT NULL DEFAULT 'db',
+        content BYTEA NOT NULL,
+        extracted_text TEXT,
+        processing_status TEXT NOT NULL CHECK(processing_status IN ('ready', 'error', 'unsupported')),
+        processing_error TEXT,
+        created_at TIMESTAMPTZ NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS messages (
@@ -119,15 +144,27 @@ export async function initializeDatabase() {
         updated_at TIMESTAMPTZ NOT NULL
       );
 
+    `);
+
+    await db.query(`
+      ALTER TABLE chats
+      ADD COLUMN IF NOT EXISTS project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+    `);
+
+    await db.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_connectors_user_provider_name
         ON connectors(user_id, provider, name);
 
+      CREATE INDEX IF NOT EXISTS idx_projects_user_id ON projects(user_id);
       CREATE INDEX IF NOT EXISTS idx_chats_user_id ON chats(user_id);
+      CREATE INDEX IF NOT EXISTS idx_chats_project_id ON chats(project_id);
       CREATE INDEX IF NOT EXISTS idx_chats_updated_at ON chats(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id);
       CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
       CREATE INDEX IF NOT EXISTS idx_attachments_chat_id ON attachments(chat_id);
       CREATE INDEX IF NOT EXISTS idx_attachments_user_id ON attachments(user_id);
+      CREATE INDEX IF NOT EXISTS idx_project_sources_project_id ON project_sources(project_id);
+      CREATE INDEX IF NOT EXISTS idx_project_sources_user_id ON project_sources(user_id);
       CREATE INDEX IF NOT EXISTS idx_message_attachments_attachment_id ON message_attachments(attachment_id);
     `);
   } catch (error) {

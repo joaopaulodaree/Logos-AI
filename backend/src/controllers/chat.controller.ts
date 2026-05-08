@@ -56,7 +56,8 @@ export async function listChats(request: FastifyRequest, reply: FastifyReply) {
 
   const chats = await db
     .prepare(
-      `SELECT id, title, created_at, updated_at
+       `SELECT id, title, created_at, updated_at
+       , project_id
        FROM chats
        WHERE user_id = ?
        ORDER BY updated_at DESC`
@@ -73,6 +74,7 @@ export async function createChat(request: FastifyRequest, reply: FastifyReply) {
 
   const bodySchema = z.object({
     title: z.string().max(200).optional(),
+    projectId: z.string().uuid().optional().nullable(),
   });
 
   const parsed = bodySchema.safeParse(request.body);
@@ -83,12 +85,29 @@ export async function createChat(request: FastifyRequest, reply: FastifyReply) {
   const id = randomUUID();
   const now = new Date().toISOString();
   const title = parsed.data.title ?? 'Novo chat';
+  let projectId = parsed.data.projectId ?? null;
+
+  if (projectId) {
+    const project = await db
+      .prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?')
+      .get(projectId, user.id);
+
+    if (!project) {
+      return reply.status(404).send({ error: 'Projeto nao encontrado.' });
+    }
+  }
 
   await db.prepare(
-    'INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(id, user.id, title, now, now);
+    'INSERT INTO chats (id, user_id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, user.id, projectId, title, now, now);
 
-  return reply.status(201).send({ chat: { id, title, created_at: now, updated_at: now } });
+  if (projectId) {
+    await db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(now, projectId);
+  }
+
+  return reply.status(201).send({
+    chat: { id, title, project_id: projectId, created_at: now, updated_at: now },
+  });
 }
 
 // PATCH /chats/:chatId — update chat title
@@ -146,9 +165,9 @@ export async function suggestChatTitle(request: FastifyRequest, reply: FastifyRe
   }
 
   const chat = await db
-    .prepare('SELECT id, title, created_at, updated_at FROM chats WHERE id = ? AND user_id = ?')
+    .prepare('SELECT id, title, created_at, updated_at, project_id FROM chats WHERE id = ? AND user_id = ?')
     .get(chatId, user.id) as
-    | { id: string; title: string; created_at: string; updated_at: string }
+    | { id: string; title: string; created_at: string; updated_at: string; project_id: string | null }
     | undefined;
 
   if (!chat) {

@@ -1,16 +1,16 @@
 import { FastifyInstance } from 'fastify';
-import { streamAgUiChatReply } from '../controllers/chat.controller.js';
 import {
-  listChats,
   createChat,
-  updateChatTitle,
-  suggestChatTitle,
   deleteChat,
-  uploadChatAttachments,
   downloadChatAttachment,
   getChatMessages,
+  listChats,
   saveMessage,
+  streamAgUiChatReply,
+  suggestChatTitle,
+  updateChatTitle,
   updateAssistantMessage,
+  uploadChatAttachments,
 } from '../controllers/chat.controller.js';
 
 export async function chatRoutes(app: FastifyInstance) {

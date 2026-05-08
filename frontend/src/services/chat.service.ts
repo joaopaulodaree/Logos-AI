@@ -3,6 +3,7 @@ import { API_BASE } from '../config/api';
 export interface Chat {
   id: string;
   title: string;
+  project_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -128,10 +129,13 @@ export async function getChats(): Promise<{ chats: Chat[] }> {
   return apiFetch<{ chats: Chat[] }>('/chats');
 }
 
-export async function createChat(title: string): Promise<{ chat: Chat }> {
+export async function createChat(
+  title: string,
+  options?: { projectId?: string | null }
+): Promise<{ chat: Chat }> {
   return apiFetch<{ chat: Chat }>('/chats', {
     method: 'POST',
-    body: JSON.stringify({ title }),
+    body: JSON.stringify({ title, projectId: options?.projectId ?? null }),
   });
 }
 

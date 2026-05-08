@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ChatMessage } from './ChatMessage.tsx';
 import { ChatInput, type PendingAttachment } from './ChatInput.tsx';
+import { ProjectSourcesPanel } from './ProjectSourcesPanel.tsx';
 import { useChat } from '../../contexts/ChatContext';
 import {
   getChatMessages,
@@ -353,7 +354,14 @@ function pendingAttachmentToChatAttachment(
 }
 
 export function ChatWindow() {
-  const { currentChatId, createNewChat, syncChat } = useChat();
+  const {
+    currentChatId,
+    currentProject,
+    currentWorkspaceTab,
+    createNewChat,
+    setWorkspaceTab,
+    syncChat,
+  } = useChat();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [weatherCards, setWeatherCards] = useState<WeatherCardsByMessageId>({});
@@ -1367,17 +1375,46 @@ export function ChatWindow() {
     .reverse()
     .find(message => message.role === 'user' && message.content.trim().length > 0)
     ?.id;
+  const showSourcesTab = Boolean(currentProject);
+  const showSourcePanel = showSourcesTab && currentWorkspaceTab === 'sources';
 
   return (
     <div className="chat-window">
       <header className="chat-header">
-        <div className="model-selector">
-          <span className="model-name">Logos</span>
+        <div className="chat-header-main">
+          <div className="model-selector">
+            <span className="model-name">Logos</span>
+          </div>
+          <div className="workspace-context">
+            <span className="workspace-label">Projeto ativo</span>
+            <strong>{currentProject?.name ?? 'Sem projeto'}</strong>
+          </div>
         </div>
+
+        {showSourcesTab ? (
+          <div className="workspace-tabs">
+            <button
+              type="button"
+              className={currentWorkspaceTab === 'chat' ? 'active' : ''}
+              onClick={() => setWorkspaceTab('chat')}
+            >
+              Chat
+            </button>
+            <button
+              type="button"
+              className={currentWorkspaceTab === 'sources' ? 'active' : ''}
+              onClick={() => setWorkspaceTab('sources')}
+            >
+              Sources
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <div className="chat-messages-container">
-        {isLoadingMessages ? (
+        {showSourcePanel ? (
+          <ProjectSourcesPanel />
+        ) : isLoadingMessages ? (
           <div className="empty-chat">
             <Loader2
               className="animate-spin"
@@ -1442,17 +1479,22 @@ export function ChatWindow() {
           </div>
         ) : null}
 
-        <ChatInput
-          onSend={handleSendMessage}
-          onStop={handleStopGeneration}
-          isStreaming={isTyping || Boolean(regeneratingMessageId)}
-        />
+        {!showSourcePanel ? (
+          <>
+            <ChatInput
+              onSend={handleSendMessage}
+              onStop={handleStopGeneration}
+              isStreaming={isTyping || Boolean(regeneratingMessageId)}
+            />
 
-        <div className="disclaimer">
-          Logos pode produzir informações imprecisas sobre pessoas, lugares
-          ou fatos.
-        </div>
+            <div className="disclaimer">
+              Logos pode produzir informações imprecisas sobre pessoas, lugares
+              ou fatos.
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
 }
+

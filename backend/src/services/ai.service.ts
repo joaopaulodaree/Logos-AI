@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
+import { getProjectContextForChat } from './projects.repository.js';
 
 type ChatMessage = {
   id?: string;
@@ -68,11 +69,41 @@ export async function streamAgentReplyWithTools(
   context?: { chatId?: string; userId?: string; signal?: AbortSignal }
 ) {
   const enrichedMessages = await enrichMessagesWithAttachments(messages, context);
+  const projectContext =
+    context?.chatId && context?.userId
+      ? await getProjectContextForChat(context.chatId, context.userId)
+      : null;
+  const projectSystemMessage = projectContext
+    ? {
+        role: 'system' as const,
+        content: [
+          `Projeto ativo: ${projectContext.project.name}`,
+          'Arquivos abaixo sao fontes permanentes do projeto. Use-os como contexto base em toda resposta deste chat.',
+          '<project_sources_context>',
+          ...projectContext.sources.map((source) =>
+            [
+              `[Fonte do projeto]`,
+              `id: ${source.id}`,
+              `nome: ${source.originalName}`,
+              `tipo: ${source.mimeType}`,
+              `tamanho_bytes: ${source.sizeBytes}`,
+              `status: ${source.processingStatus}`,
+              source.processingError ? `erro: ${source.processingError}` : '',
+              source.extractedText ? `conteudo_extraido:\n${source.extractedText}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          ),
+          '</project_sources_context>',
+        ].join('\n\n'),
+      }
+    : null;
   const modelMessages: any[] = [
     {
       role: 'system',
       content: TOOL_USE_GUIDANCE,
     },
+    ...(projectSystemMessage ? [projectSystemMessage] : []),
     ...enrichedMessages,
   ];
 

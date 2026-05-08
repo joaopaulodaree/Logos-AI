@@ -1,4 +1,18 @@
-import { MessageSquare, Plus, PanelLeftClose, PanelLeftOpen, LogOut, Settings, User, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  FolderPlus,
+  LogOut,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
@@ -11,84 +25,362 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   const { user, logout } = useAuth();
-  const { chats, currentChatId, selectChat, removeChat } = useChat();
+  const {
+    chats,
+    projects,
+    currentChatId,
+    currentProjectId,
+    selectChat,
+    selectProject,
+    createProject,
+    removeProject,
+    removeChat,
+  } = useChat();
   const navigate = useNavigate();
   const location = useLocation();
   const isSettingsPage = location.pathname.startsWith('/settings');
-  
-  return (
-    <div className={`sidebar ${isOpen ? 'open' : 'closed'}`}>
-      <div className="sidebar-header">
-        <button className="new-chat-btn" onClick={() => selectChat(null)}>
-          <div className="new-chat-icon">
-            <Plus size={16} />
-          </div>
-          <span className="new-chat-text">Novo chat</span>
-        </button>
-        <button className="close-sidebar-btn" onClick={toggleSidebar}>
-          {isOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
-        </button>
-      </div>
-      
-      <div className="sidebar-content">
-        {chats.length > 0 && (
-          <div className="history-group">
-            <p className="history-title">Seus Chats</p>
-            {chats.map(chat => (
-              <div
-                key={chat.id}
-                className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="history-item"
-                  onClick={() => selectChat(chat.id)}
-                >
-                  <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
-                  <span className="history-text">{chat.title}</span>
-                </button>
-                <button
-                  type="button"
-                  className="delete-chat-btn"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    removeChat(chat.id);
-                  }}
-                  title="Excluir chat"
-                >
-                  <Trash2 size={14} style={{ pointerEvents: 'none' }} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [projectName, setProjectName] = useState('');
+  const [projectError, setProjectError] = useState('');
+  const [isSavingProject, setIsSavingProject] = useState(false);
+  const [expandedProjectIds, setExpandedProjectIds] = useState<string[]>([]);
+  const [projectPendingDelete, setProjectPendingDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [deleteProjectError, setDeleteProjectError] = useState('');
 
-      <div className="sidebar-footer">
-        {user && (
-          <div className="user-profile">
-            <div className="user-avatar">
-              <User size={18} />
-            </div>
-            <div className="user-info">
-              <span className="user-name">{user.name}</span>
-            </div>
-          </div>
-        )}
-        <button className="footer-item" onClick={logout}>
-          <LogOut size={18} />
-          <span className="footer-text">Logout</span>
+  const chatsByProject = useMemo(() => {
+    const grouped = new Map<string, typeof chats>();
+    const looseChats: typeof chats = [];
+
+    for (const chat of chats) {
+      if (!chat.project_id) {
+        looseChats.push(chat);
+        continue;
+      }
+
+      const bucket = grouped.get(chat.project_id) ?? [];
+      bucket.push(chat);
+      grouped.set(chat.project_id, bucket);
+    }
+
+    return { grouped, looseChats };
+  }, [chats]);
+
+  useEffect(() => {
+    setExpandedProjectIds((prev) => {
+      const next = new Set(prev);
+
+      for (const project of projects) {
+        const projectChats = chatsByProject.grouped.get(project.id) ?? [];
+        const isActive =
+          currentProjectId === project.id || projectChats.some(chat => chat.id === currentChatId);
+
+        if (isActive) {
+          next.add(project.id);
+        }
+      }
+
+      return Array.from(next).filter((projectId) =>
+        projects.some((project) => project.id === projectId)
+      );
+    });
+  }, [projects, chatsByProject, currentProjectId, currentChatId]);
+
+  useEffect(() => {
+    if (!projectPendingDelete) return;
+
+    const exists = projects.some((project) => project.id === projectPendingDelete.id);
+    if (!exists) {
+      setProjectPendingDelete(null);
+      setDeleteProjectError('');
+      setIsDeletingProject(false);
+    }
+  }, [projects, projectPendingDelete]);
+
+  async function handleCreateProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const trimmedName = projectName.trim();
+    if (!trimmedName) {
+      setProjectError('Nome obrigatorio.');
+      return;
+    }
+
+    try {
+      setIsSavingProject(true);
+      setProjectError('');
+      await createProject(trimmedName);
+      setProjectName('');
+      setIsCreatingProject(false);
+    } catch (error) {
+      setProjectError(error instanceof Error ? error.message : 'Falha ao criar projeto.');
+    } finally {
+      setIsSavingProject(false);
+    }
+  }
+
+  async function handleConfirmDeleteProject() {
+    if (!projectPendingDelete) return;
+
+    try {
+      setIsDeletingProject(true);
+      setDeleteProjectError('');
+      await removeProject(projectPendingDelete.id);
+      setExpandedProjectIds((prev) => prev.filter((id) => id !== projectPendingDelete.id));
+      setProjectPendingDelete(null);
+    } catch (error) {
+      setDeleteProjectError(
+        error instanceof Error ? error.message : 'Falha ao remover projeto.'
+      );
+    } finally {
+      setIsDeletingProject(false);
+    }
+  }
+
+  function toggleProjectExpanded(projectId: string) {
+    setExpandedProjectIds((prev) =>
+      prev.includes(projectId)
+        ? prev.filter((id) => id !== projectId)
+        : [...prev, projectId]
+    );
+  }
+
+  function renderChatItem(chat: (typeof chats)[number]) {
+    return (
+      <div
+        key={chat.id}
+        className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}
+      >
+        <button type="button" className="history-item" onClick={() => selectChat(chat.id)}>
+          <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
+          <span className="history-text">{chat.title}</span>
         </button>
         <button
           type="button"
-          className={`footer-item ${isSettingsPage ? 'active' : ''}`}
-          onClick={() => navigate('/settings?tab=connectors')}
+          className="delete-chat-btn"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void removeChat(chat.id);
+          }}
+          title="Excluir chat"
         >
-          <Settings size={18} />
-          <span className="footer-text">Configurações</span>
+          <Trash2 size={14} style={{ pointerEvents: 'none' }} />
         </button>
       </div>
-    </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={`sidebar ${isOpen ? 'open' : 'closed'}`}>
+        <div className="sidebar-header">
+          <button className="new-chat-btn" onClick={() => selectChat(null)}>
+            <div className="new-chat-icon">
+              <Plus size={16} />
+            </div>
+            <span className="new-chat-text">Novo chat</span>
+          </button>
+          <button className="close-sidebar-btn" onClick={toggleSidebar}>
+            {isOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
+          </button>
+        </div>
+
+        <div className="sidebar-content">
+          <div className="sidebar-actions">
+            <button
+              type="button"
+              className="new-project-btn"
+              onClick={() => {
+                setIsCreatingProject((prev) => !prev);
+                setProjectError('');
+              }}
+            >
+              <FolderPlus size={16} />
+              <span>Novo projeto</span>
+            </button>
+
+            {isCreatingProject ? (
+              <form className="project-form" onSubmit={handleCreateProject}>
+                <input
+                  type="text"
+                  value={projectName}
+                  onChange={(event) => setProjectName(event.target.value)}
+                  placeholder="Nome do projeto"
+                  maxLength={120}
+                />
+                <div className="project-form-actions">
+                  <button type="submit" disabled={isSavingProject}>
+                    {isSavingProject ? 'Salvando...' : 'Criar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => {
+                      setIsCreatingProject(false);
+                      setProjectName('');
+                      setProjectError('');
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                {projectError ? <p className="project-form-error">{projectError}</p> : null}
+              </form>
+            ) : null}
+          </div>
+
+          {projects.length > 0 ? (
+            <div className="history-group">
+              <p className="history-title">Projetos</p>
+              {projects.map((project) => {
+                const projectChats = chatsByProject.grouped.get(project.id) ?? [];
+                const isProjectActive =
+                  currentProjectId === project.id ||
+                  projectChats.some((chat) => chat.id === currentChatId);
+                const isExpanded = expandedProjectIds.includes(project.id);
+
+                return (
+                  <div key={project.id} className="project-group">
+                    <div className={`project-item ${isProjectActive ? 'active' : ''}`}>
+                      <button
+                        type="button"
+                        className="project-expand-btn"
+                        onClick={() => toggleProjectExpanded(project.id)}
+                        aria-label={
+                          isExpanded ? 'Esconder chats do projeto' : 'Mostrar chats do projeto'
+                        }
+                        aria-expanded={isExpanded}
+                      >
+                        {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="project-select-btn"
+                        onClick={() => selectProject(project.id)}
+                      >
+                        <div className="project-item-main">
+                          <FolderOpen size={16} />
+                          <span className="project-name">{project.name}</span>
+                        </div>
+                        <span className="project-meta">
+                          {project.chatCount ?? projectChats.length} chats - {project.sourceCount ?? 0} fontes
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="delete-project-btn"
+                        onClick={() => {
+                          setDeleteProjectError('');
+                          setProjectPendingDelete({ id: project.id, name: project.name });
+                        }}
+                        title="Excluir projeto"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    {isExpanded ? (
+                      projectChats.length > 0 ? (
+                        <div className="project-chat-list">{projectChats.map(renderChatItem)}</div>
+                      ) : (
+                        <div className="project-empty">Sem chats neste projeto.</div>
+                      )
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {chatsByProject.looseChats.length > 0 ? (
+            <div className="history-group">
+              <p className="history-title">Chats avulsos</p>
+              {chatsByProject.looseChats.map(renderChatItem)}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="sidebar-footer">
+          {user ? (
+            <div className="user-profile">
+              <div className="user-avatar">
+                <User size={18} />
+              </div>
+              <div className="user-info">
+                <span className="user-name">{user.name}</span>
+              </div>
+            </div>
+          ) : null}
+          <button className="footer-item" onClick={logout}>
+            <LogOut size={18} />
+            <span className="footer-text">Logout</span>
+          </button>
+          <button
+            type="button"
+            className={`footer-item ${isSettingsPage ? 'active' : ''}`}
+            onClick={() => navigate('/settings?tab=connectors')}
+          >
+            <Settings size={18} />
+            <span className="footer-text">Configuracoes</span>
+          </button>
+        </div>
+      </div>
+
+      {projectPendingDelete ? (
+        <div
+          className="confirm-delete-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (isDeletingProject) return;
+            setProjectPendingDelete(null);
+            setDeleteProjectError('');
+          }}
+        >
+          <div
+            className="confirm-delete-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-project-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="delete-project-title">Excluir projeto?</h2>
+            <p>
+              Projeto <strong>{projectPendingDelete.name}</strong> sera removido com todas as
+              fontes e chats vinculados. Tem certeza que deseja excluir? Essa ação não pode ser desfeita.
+            </p>
+            {deleteProjectError ? (
+              <p className="confirm-delete-error">{deleteProjectError}</p>
+            ) : null}
+            <div className="confirm-delete-actions">
+              <button
+                type="button"
+                className="confirm-delete-cancel-btn"
+                onClick={() => {
+                  setProjectPendingDelete(null);
+                  setDeleteProjectError('');
+                }}
+                disabled={isDeletingProject}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="confirm-delete-confirm-btn"
+                onClick={() => void handleConfirmDeleteProject()}
+                disabled={isDeletingProject}
+              >
+                {isDeletingProject ? 'Excluindo...' : 'Excluir projeto'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
