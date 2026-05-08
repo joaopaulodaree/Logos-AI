@@ -2,68 +2,78 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, User, Eye, EyeOff, AlertCircle, Zap } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { t } from '../i18n';
 import './LoginPage.css';
 
 type Tab = 'login' | 'register';
+type StrengthLabel = '' | 'weak' | 'medium' | 'strong';
 
-function getPasswordStrength(password: string): { level: number; label: string } {
+function getPasswordStrength(password: string): { level: number; label: StrengthLabel } {
   if (password.length === 0) return { level: 0, label: '' };
-  if (password.length < 6) return { level: 1, label: 'Fraca' };
-  if (password.length < 10 || !/[0-9]/.test(password)) return { level: 2, label: 'Média' };
-  return { level: 3, label: 'Forte' };
+  if (password.length < 6) return { level: 1, label: 'weak' };
+  if (password.length < 10 || !/[0-9]/.test(password)) return { level: 2, label: 'medium' };
+  return { level: 3, label: 'strong' };
 }
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login, register } = useAuth();
+  const { login, register, settings } = useAuth();
+  const language = settings.language;
 
   const [tab, setTab] = useState<Tab>('login');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-
-  // Form fields
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const strength = getPasswordStrength(password);
-  const strengthClass = strength.level === 1 ? 'weak' : strength.level === 2 ? 'medium' : strength.level === 3 ? 'strong' : '';
+  const strengthClass =
+    strength.level === 1 ? 'weak' : strength.level === 2 ? 'medium' : strength.level === 3 ? 'strong' : '';
+  const strengthLabel =
+    strength.label === 'weak'
+      ? t(language, 'strength.weak')
+      : strength.label === 'medium'
+        ? t(language, 'strength.medium')
+        : strength.label === 'strong'
+          ? t(language, 'strength.strong')
+          : '';
 
-  function switchTab(t: Tab) {
-    setTab(t);
+  function switchTab(nextTab: Tab) {
+    setTab(nextTab);
     setErrorMsg('');
     setPassword('');
     setConfirmPassword('');
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
     setErrorMsg('');
 
-    // Client-side validations
     if (tab === 'register') {
       if (name.trim().length < 2) {
-        setErrorMsg('Nome deve ter pelo menos 2 caracteres.');
+        setErrorMsg(t(language, 'login.nameMin'));
         return;
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setErrorMsg('Por favor, insira um email válido.');
+        setErrorMsg(t(language, 'login.invalidEmail'));
         return;
       }
       if (password.length < 6) {
-        setErrorMsg('A senha deve ter pelo menos 6 caracteres.');
+        setErrorMsg(t(language, 'login.passwordMin'));
         return;
       }
       if (password !== confirmPassword) {
-        setErrorMsg('As senhas não coincidem.');
+        setErrorMsg(t(language, 'login.passwordMismatch'));
         return;
       }
     }
 
     setIsLoading(true);
+
     try {
       if (tab === 'login') {
         await login({ email, password });
@@ -71,8 +81,8 @@ export function LoginPage() {
         await register({ name, email, password });
       }
       navigate('/', { replace: true });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Ocorreu um erro. Tente novamente.');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : t(language, 'login.unknownError'));
     } finally {
       setIsLoading(false);
     }
@@ -80,7 +90,6 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* Animated background */}
       <div className="login-bg">
         <div className="login-blob login-blob-1" />
         <div className="login-blob login-blob-2" />
@@ -88,7 +97,6 @@ export function LoginPage() {
       </div>
 
       <div className="login-card">
-        {/* Brand */}
         <div className="login-brand">
           <div className="login-brand-icon">
             <Zap size={20} color="#fff" />
@@ -97,15 +105,12 @@ export function LoginPage() {
         </div>
 
         <h1 className="login-heading">
-          {tab === 'login' ? 'Bem-vindo de volta' : 'Criar uma conta'}
+          {tab === 'login' ? t(language, 'login.welcomeBack') : t(language, 'login.createAccount')}
         </h1>
         <p className="login-subheading">
-          {tab === 'login'
-            ? 'Faça login para continuar suas conversas'
-            : 'Preencha os dados para começar'}
+          {tab === 'login' ? t(language, 'login.loginContinue') : t(language, 'login.fillDetails')}
         </p>
 
-        {/* Tab switcher */}
         <div className="login-tabs" role="tablist">
           <button
             role="tab"
@@ -115,7 +120,7 @@ export function LoginPage() {
             onClick={() => switchTab('login')}
             type="button"
           >
-            Entrar
+            {t(language, 'login.login')}
           </button>
           <button
             role="tab"
@@ -125,139 +130,148 @@ export function LoginPage() {
             onClick={() => switchTab('register')}
             type="button"
           >
-            Criar conta
+            {t(language, 'login.register')}
           </button>
         </div>
 
         <form className="login-form" onSubmit={handleSubmit} noValidate>
-          {/* Name field (register only) */}
-          {tab === 'register' && (
+          {tab === 'register' ? (
             <div className="login-field">
-              <label className="login-label" htmlFor="input-name">Nome de usuário</label>
+              <label className="login-label" htmlFor="input-name">
+                {t(language, 'login.username')}
+              </label>
               <div className="login-input-wrapper">
-                <span className="login-input-icon"><User size={15} /></span>
+                <span className="login-input-icon">
+                  <User size={15} />
+                </span>
                 <input
                   id="input-name"
                   type="text"
                   className="login-input"
-                  placeholder="Seu nome"
+                  placeholder={t(language, 'login.yourName')}
                   value={name}
-                  onChange={e => setName(e.target.value)}
+                  onChange={(event) => setName(event.target.value)}
                   autoComplete="name"
                   required
                 />
               </div>
             </div>
-          )}
+          ) : null}
 
-          {/* Email */}
           <div className="login-field">
-            <label className="login-label" htmlFor="input-email">Email</label>
+            <label className="login-label" htmlFor="input-email">
+              {t(language, 'login.email')}
+            </label>
             <div className="login-input-wrapper">
-              <span className="login-input-icon"><Mail size={15} /></span>
+              <span className="login-input-icon">
+                <Mail size={15} />
+              </span>
               <input
                 id="input-email"
                 type="email"
                 className="login-input"
                 placeholder="seu@email.com"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
                 required
               />
             </div>
           </div>
 
-          {/* Password */}
           <div className="login-field">
-            <label className="login-label" htmlFor="input-password">Senha</label>
+            <label className="login-label" htmlFor="input-password">
+              {t(language, 'login.password')}
+            </label>
             <div className="login-input-wrapper">
-              <span className="login-input-icon"><Lock size={15} /></span>
+              <span className="login-input-icon">
+                <Lock size={15} />
+              </span>
               <input
                 id="input-password"
                 type={showPassword ? 'text' : 'password'}
                 className="login-input"
-                placeholder={tab === 'login' ? 'Sua senha' : 'Mínimo 6 caracteres'}
+                placeholder={
+                  tab === 'login' ? t(language, 'login.yourPassword') : t(language, 'login.minPassword')
+                }
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={(event) => setPassword(event.target.value)}
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
                 required
               />
               <button
                 type="button"
                 className="login-eye-btn"
-                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                onClick={() => setShowPassword(v => !v)}
+                aria-label={showPassword ? t(language, 'login.hidePassword') : t(language, 'login.showPassword')}
+                onClick={() => setShowPassword((value) => !value)}
               >
                 {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
 
-            {/* Password strength (register only) */}
-            {tab === 'register' && password.length > 0 && (
+            {tab === 'register' && password.length > 0 ? (
               <>
                 <div className="password-strength">
-                  {[1, 2, 3].map(i => (
+                  {[1, 2, 3].map((index) => (
                     <div
-                      key={i}
-                      className={`password-strength-bar ${i <= strength.level ? strengthClass : ''}`}
+                      key={index}
+                      className={`password-strength-bar ${index <= strength.level ? strengthClass : ''}`}
                     />
                   ))}
                 </div>
-                <span className={`password-strength-label ${strengthClass}`}>
-                  {strength.label}
-                </span>
+                <span className={`password-strength-label ${strengthClass}`}>{strengthLabel}</span>
               </>
-            )}
+            ) : null}
           </div>
 
-          {/* Confirm password (register only) */}
-          {tab === 'register' && (
+          {tab === 'register' ? (
             <div className="login-field">
-              <label className="login-label" htmlFor="input-confirm">Confirmar senha</label>
+              <label className="login-label" htmlFor="input-confirm">
+                {t(language, 'login.confirmPassword')}
+              </label>
               <div className="login-input-wrapper">
-                <span className="login-input-icon"><Lock size={15} /></span>
+                <span className="login-input-icon">
+                  <Lock size={15} />
+                </span>
                 <input
                   id="input-confirm"
                   type={showConfirm ? 'text' : 'password'}
                   className={`login-input ${confirmPassword && confirmPassword !== password ? 'error' : ''}`}
-                  placeholder="Repita sua senha"
+                  placeholder={t(language, 'login.repeatPassword')}
                   value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="login-eye-btn"
-                  aria-label={showConfirm ? 'Ocultar senha' : 'Mostrar senha'}
-                  onClick={() => setShowConfirm(v => !v)}
+                  aria-label={showConfirm ? t(language, 'login.hidePassword') : t(language, 'login.showPassword')}
+                  onClick={() => setShowConfirm((value) => !value)}
                 >
                   {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
             </div>
-          )}
+          ) : null}
 
-          {/* Error message */}
-          {errorMsg && (
+          {errorMsg ? (
             <div className="login-error" role="alert">
               <AlertCircle size={15} />
               <span>{errorMsg}</span>
             </div>
-          )}
+          ) : null}
 
-          {/* Submit */}
-          <button
-            id="btn-auth-submit"
-            type="submit"
-            className="login-btn"
-            disabled={isLoading}
-          >
+          <button id="btn-auth-submit" type="submit" className="login-btn" disabled={isLoading}>
             {isLoading ? (
-              <><div className="login-spinner" /> {tab === 'login' ? 'Entrando...' : 'Criando conta...'}</>
+              <>
+                <div className="login-spinner" />
+                {tab === 'login' ? t(language, 'login.signingIn') : t(language, 'login.creatingAccount')}
+              </>
+            ) : tab === 'login' ? (
+              t(language, 'login.login')
             ) : (
-              tab === 'login' ? 'Entrar' : 'Criar conta'
+              t(language, 'login.register')
             )}
           </button>
         </form>

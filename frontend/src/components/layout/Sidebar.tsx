@@ -16,6 +16,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
+import { t } from '../../i18n';
 import './Sidebar.css';
 
 interface SidebarProps {
@@ -24,7 +25,8 @@ interface SidebarProps {
 }
 
 export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, settings } = useAuth();
+  const language = settings.language;
   const {
     chats,
     projects,
@@ -76,16 +78,14 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
       for (const project of projects) {
         const projectChats = chatsByProject.grouped.get(project.id) ?? [];
         const isActive =
-          currentProjectId === project.id || projectChats.some(chat => chat.id === currentChatId);
+          currentProjectId === project.id || projectChats.some((chat) => chat.id === currentChatId);
 
         if (isActive) {
           next.add(project.id);
         }
       }
 
-      return Array.from(next).filter((projectId) =>
-        projects.some((project) => project.id === projectId)
-      );
+      return Array.from(next).filter((projectId) => projects.some((project) => project.id === projectId));
     });
   }, [projects, chatsByProject, currentProjectId, currentChatId]);
 
@@ -105,7 +105,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
 
     const trimmedName = projectName.trim();
     if (!trimmedName) {
-      setProjectError('Nome obrigatorio.');
+      setProjectError(t(language, 'sidebar.projectNameRequired'));
       return;
     }
 
@@ -132,9 +132,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
       setExpandedProjectIds((prev) => prev.filter((id) => id !== projectPendingDelete.id));
       setProjectPendingDelete(null);
     } catch (error) {
-      setDeleteProjectError(
-        error instanceof Error ? error.message : 'Falha ao remover projeto.'
-      );
+      setDeleteProjectError(error instanceof Error ? error.message : 'Falha ao remover projeto.');
     } finally {
       setIsDeletingProject(false);
     }
@@ -142,18 +140,13 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
 
   function toggleProjectExpanded(projectId: string) {
     setExpandedProjectIds((prev) =>
-      prev.includes(projectId)
-        ? prev.filter((id) => id !== projectId)
-        : [...prev, projectId]
+      prev.includes(projectId) ? prev.filter((id) => id !== projectId) : [...prev, projectId]
     );
   }
 
   function renderChatItem(chat: (typeof chats)[number]) {
     return (
-      <div
-        key={chat.id}
-        className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}
-      >
+      <div key={chat.id} className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}>
         <button type="button" className="history-item" onClick={() => selectChat(chat.id)}>
           <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
           <span className="history-text">{chat.title}</span>
@@ -166,7 +159,8 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
             event.stopPropagation();
             void removeChat(chat.id);
           }}
-          title="Excluir chat"
+          title={t(language, 'sidebar.deleteChat')}
+          aria-label={t(language, 'sidebar.deleteChat')}
         >
           <Trash2 size={14} style={{ pointerEvents: 'none' }} />
         </button>
@@ -182,7 +176,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
             <div className="new-chat-icon">
               <Plus size={16} />
             </div>
-            <span className="new-chat-text">Novo chat</span>
+            <span className="new-chat-text">{t(language, 'sidebar.newChat')}</span>
           </button>
           <button className="close-sidebar-btn" onClick={toggleSidebar}>
             {isOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
@@ -200,7 +194,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
               }}
             >
               <FolderPlus size={16} />
-              <span>Novo projeto</span>
+              <span>{t(language, 'sidebar.newProject')}</span>
             </button>
 
             {isCreatingProject ? (
@@ -209,12 +203,12 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                   type="text"
                   value={projectName}
                   onChange={(event) => setProjectName(event.target.value)}
-                  placeholder="Nome do projeto"
+                  placeholder={t(language, 'sidebar.projectName')}
                   maxLength={120}
                 />
                 <div className="project-form-actions">
                   <button type="submit" disabled={isSavingProject}>
-                    {isSavingProject ? 'Salvando...' : 'Criar'}
+                    {isSavingProject ? t(language, 'settings.saving') : t(language, 'sidebar.create')}
                   </button>
                   <button
                     type="button"
@@ -225,7 +219,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                       setProjectError('');
                     }}
                   >
-                    Cancelar
+                    {t(language, 'sidebar.cancel')}
                   </button>
                 </div>
                 {projectError ? <p className="project-form-error">{projectError}</p> : null}
@@ -235,12 +229,11 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
 
           {projects.length > 0 ? (
             <div className="history-group">
-              <p className="history-title">Projetos</p>
+              <p className="history-title">{t(language, 'sidebar.projects')}</p>
               {projects.map((project) => {
                 const projectChats = chatsByProject.grouped.get(project.id) ?? [];
                 const isProjectActive =
-                  currentProjectId === project.id ||
-                  projectChats.some((chat) => chat.id === currentChatId);
+                  currentProjectId === project.id || projectChats.some((chat) => chat.id === currentChatId);
                 const isExpanded = expandedProjectIds.includes(project.id);
 
                 return (
@@ -251,24 +244,25 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                         className="project-expand-btn"
                         onClick={() => toggleProjectExpanded(project.id)}
                         aria-label={
-                          isExpanded ? 'Esconder chats do projeto' : 'Mostrar chats do projeto'
+                          isExpanded
+                            ? t(language, 'sidebar.hideProjectChats')
+                            : t(language, 'sidebar.showProjectChats')
                         }
                         aria-expanded={isExpanded}
                       >
                         {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                       </button>
 
-                      <button
-                        type="button"
-                        className="project-select-btn"
-                        onClick={() => selectProject(project.id)}
-                      >
+                      <button type="button" className="project-select-btn" onClick={() => selectProject(project.id)}>
                         <div className="project-item-main">
                           <FolderOpen size={16} />
                           <span className="project-name">{project.name}</span>
                         </div>
                         <span className="project-meta">
-                          {project.chatCount ?? projectChats.length} chats - {project.sourceCount ?? 0} fontes
+                          {t(language, 'sidebar.projectMeta', {
+                            chats: project.chatCount ?? projectChats.length,
+                            sources: project.sourceCount ?? 0,
+                          })}
                         </span>
                       </button>
 
@@ -279,7 +273,8 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                           setDeleteProjectError('');
                           setProjectPendingDelete({ id: project.id, name: project.name });
                         }}
-                        title="Excluir projeto"
+                        title={t(language, 'sidebar.deleteProject')}
+                        aria-label={t(language, 'sidebar.deleteProject')}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -289,7 +284,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                       projectChats.length > 0 ? (
                         <div className="project-chat-list">{projectChats.map(renderChatItem)}</div>
                       ) : (
-                        <div className="project-empty">Sem chats neste projeto.</div>
+                        <div className="project-empty">{t(language, 'sidebar.noProjectChats')}</div>
                       )
                     ) : null}
                   </div>
@@ -300,7 +295,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
 
           {chatsByProject.looseChats.length > 0 ? (
             <div className="history-group">
-              <p className="history-title">Chats avulsos</p>
+              <p className="history-title">{t(language, 'sidebar.looseChats')}</p>
               {chatsByProject.looseChats.map(renderChatItem)}
             </div>
           ) : null}
@@ -319,15 +314,15 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
           ) : null}
           <button className="footer-item" onClick={logout}>
             <LogOut size={18} />
-            <span className="footer-text">Logout</span>
+            <span className="footer-text">{t(language, 'sidebar.logout')}</span>
           </button>
           <button
             type="button"
             className={`footer-item ${isSettingsPage ? 'active' : ''}`}
-            onClick={() => navigate('/settings?tab=connectors')}
+            onClick={() => navigate('/settings?tab=general')}
           >
             <Settings size={18} />
-            <span className="footer-text">Configuracoes</span>
+            <span className="footer-text">{t(language, 'sidebar.settings')}</span>
           </button>
         </div>
       </div>
@@ -349,14 +344,9 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
             aria-labelledby="delete-project-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 id="delete-project-title">Excluir projeto?</h2>
-            <p>
-              Projeto <strong>{projectPendingDelete.name}</strong> sera removido com todas as
-              fontes e chats vinculados. Tem certeza que deseja excluir? Essa ação não pode ser desfeita.
-            </p>
-            {deleteProjectError ? (
-              <p className="confirm-delete-error">{deleteProjectError}</p>
-            ) : null}
+            <h2 id="delete-project-title">{t(language, 'sidebar.deleteProjectTitle')}</h2>
+            <p>{t(language, 'sidebar.deleteProjectBody', { name: projectPendingDelete.name })}</p>
+            {deleteProjectError ? <p className="confirm-delete-error">{deleteProjectError}</p> : null}
             <div className="confirm-delete-actions">
               <button
                 type="button"
@@ -367,7 +357,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                 }}
                 disabled={isDeletingProject}
               >
-                Cancelar
+                {t(language, 'sidebar.cancel')}
               </button>
               <button
                 type="button"
@@ -375,7 +365,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                 onClick={() => void handleConfirmDeleteProject()}
                 disabled={isDeletingProject}
               >
-                {isDeletingProject ? 'Excluindo...' : 'Excluir projeto'}
+                {isDeletingProject ? t(language, 'sidebar.deletingProject') : t(language, 'sidebar.deleteProject')}
               </button>
             </div>
           </div>

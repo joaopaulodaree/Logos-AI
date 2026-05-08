@@ -1,4 +1,5 @@
-import { API_BASE } from '../config/api';
+import type { UserSettings } from '../types/settings';
+import { apiFetch } from './api';
 
 export interface User {
   id: string;
@@ -10,6 +11,7 @@ export interface User {
 export interface AuthResponse {
   token: string;
   user: User;
+  settings: UserSettings;
 }
 
 export interface RegisterData {
@@ -21,25 +23,6 @@ export interface RegisterData {
 export interface LoginData {
   email: string;
   password: string;
-}
-
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const token = localStorage.getItem('auth_token');
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...options,
-  });
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new Error(data.error ?? 'Erro desconhecido');
-  }
-
-  return data as T;
 }
 
 export async function register(data: RegisterData): Promise<AuthResponse> {
@@ -56,8 +39,8 @@ export async function login(data: LoginData): Promise<AuthResponse> {
   });
 }
 
-export async function getMe(): Promise<{ user: User }> {
-  return apiFetch<{ user: User }>('/auth/me');
+export async function getMe(): Promise<{ user: User; settings: UserSettings }> {
+  return apiFetch<{ user: User; settings: UserSettings }>('/auth/me');
 }
 
 export function logout(): void {

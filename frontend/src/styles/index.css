@@ -1,6 +1,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500;1,600&display=swap');
 
 :root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root,
+:root[data-theme='dark'] {
   --bg-main: #212121;
   --bg-sidebar: #171717;
   --bg-element: #2f2f2f;
@@ -22,12 +31,30 @@
   --bot-msg-bg: transparent;
 
   --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
-  
-  color-scheme: dark;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme='light'] {
+  --bg-main: #f4f2eb;
+  --bg-sidebar: #ebe7dd;
+  --bg-element: #ffffff;
+  --bg-element-hover: #00b368;
+
+  --text-primary: #1f241f;
+  --text-secondary: #526056;
+  --text-placeholder: #748076;
+
+  --border-color: rgba(31, 36, 31, 0.14);
+  --border-light: rgba(31, 36, 31, 0.08);
+
+  --accent-color: #0f9a5e;
+  --accent-color2: #0a7d4d;
+  --accent-hover: #0a7d4d;
+  --accent-light: rgba(15, 154, 94, 0.12);
+
+  --user-msg-bg: #e9f6ee;
+  --bot-msg-bg: transparent;
+
+  --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
 }
 
 * {

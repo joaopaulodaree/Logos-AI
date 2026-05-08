@@ -1,48 +1,109 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Link2, ShieldCheck, PlugZap, RefreshCcw, Save } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Globe,
+  KeyRound,
+  Link2,
+  Monitor,
+  Moon,
+  Palette,
+  PlugZap,
+  RefreshCcw,
+  Save,
+  ScrollText,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
 import { MainLayout } from '../components/layout/MainLayout';
 import { useAuth } from '../contexts/AuthContext';
+import { t } from '../i18n';
+import { changePassword, deleteAccount } from '../services/account.service';
 import {
   getMetabaseConnector,
   removeMetabaseConnector,
   saveMetabaseConnector,
   type MetabaseConnector,
 } from '../services/connectors.service';
+import { patchSettings } from '../services/settings.service';
+import type { UserLanguage, UserTheme } from '../types/settings';
 import './SettingsPage.css';
 
-type TabKey = 'general' | 'connectors';
+type TabKey = 'general' | 'instructions' | 'account' | 'connectors';
+
+const themeOptions: Array<{ value: UserTheme; labelKey: 'settings.themeSystem' | 'settings.themeLight' | 'settings.themeDark'; icon: typeof Monitor }> = [
+  { value: 'system', labelKey: 'settings.themeSystem', icon: Monitor },
+  { value: 'light', labelKey: 'settings.themeLight', icon: Sun },
+  { value: 'dark', labelKey: 'settings.themeDark', icon: Moon },
+];
+
+const languageOptions: Array<{ value: UserLanguage; labelKey: 'settings.languagePtBr' | 'settings.languageEnUs'; badge: string }> = [
+  { value: 'pt-BR', labelKey: 'settings.languagePtBr', badge: 'PT' },
+  { value: 'en-US', labelKey: 'settings.languageEnUs', badge: 'EN' },
+];
 
 function isConnected(connector?: MetabaseConnector | null) {
   return Boolean(connector?.config?.siteUrl && connector?.config?.apiKey && connector?.config?.secretKey);
 }
 
+function normalizeTab(tab: string | null): TabKey {
+  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors'
+    ? tab
+    : 'general';
+}
+
 export function SettingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, settings, setSettings, logout } = useAuth();
+  const language = settings.language;
 
-  const initialTab = (searchParams.get('tab') as TabKey) || 'connectors';
-  const [tab, setTab] = useState<TabKey>(initialTab === 'general' ? 'general' : 'connectors');
+  const [tab, setTab] = useState<TabKey>(() => normalizeTab(searchParams.get('tab')));
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [themeValue, setThemeValue] = useState<UserTheme>(settings.theme);
+  const [languageValue, setLanguageValue] = useState<UserLanguage>(settings.language);
+  const [instructionsValue, setInstructionsValue] = useState(settings.instructions);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [deletePasswordValue, setDeletePasswordValue] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [connectorStatusMsg, setConnectorStatusMsg] = useState('');
+  const [connectorErrorMsg, setConnectorErrorMsg] = useState('');
+  const [generalStatusMsg, setGeneralStatusMsg] = useState('');
+  const [generalErrorMsg, setGeneralErrorMsg] = useState('');
+  const [instructionsStatusMsg, setInstructionsStatusMsg] = useState('');
+  const [instructionsErrorMsg, setInstructionsErrorMsg] = useState('');
+  const [accountStatusMsg, setAccountStatusMsg] = useState('');
+  const [accountErrorMsg, setAccountErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSavingConnector, setIsSavingConnector] = useState(false);
+  const [isSavingPreferences, setIsSavingPreferences] = useState(false);
+  const [isSavingInstructions, setIsSavingInstructions] = useState(false);
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   useEffect(() => {
-    setTab((searchParams.get('tab') as TabKey) === 'general' ? 'general' : 'connectors');
+    setTab(normalizeTab(searchParams.get('tab')));
   }, [searchParams]);
+
+  useEffect(() => {
+    setThemeValue(settings.theme);
+    setLanguageValue(settings.language);
+    setInstructionsValue(settings.instructions);
+  }, [settings]);
 
   useEffect(() => {
     let active = true;
 
     async function loadConnector() {
       setIsLoading(true);
-      setErrorMsg('');
+      setConnectorErrorMsg('');
 
       try {
         const res = await getMetabaseConnector();
@@ -52,9 +113,9 @@ export function SettingsPage() {
         setSiteUrl(res.connector?.config.siteUrl ?? '');
         setApiKey(res.connector?.config.apiKey ?? '');
         setSecretKey(res.connector?.config.secretKey ?? '');
-      } catch (err) {
+      } catch (error) {
         if (active) {
-          setErrorMsg(err instanceof Error ? err.message : 'Falha ao carregar conector.');
+          setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao carregar conector.');
         }
       } finally {
         if (active) setIsLoading(false);
@@ -70,11 +131,16 @@ export function SettingsPage() {
 
   const metabaseReady = useMemo(() => isConnected(metabase), [metabase]);
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault();
-    setErrorMsg('');
-    setStatusMsg('');
-    setIsSaving(true);
+  function switchTab(nextTab: TabKey) {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab });
+  }
+
+  async function handleSaveConnector(event: FormEvent) {
+    event.preventDefault();
+    setConnectorErrorMsg('');
+    setConnectorStatusMsg('');
+    setIsSavingConnector(true);
 
     try {
       const resolvedSiteUrl = siteUrl.trim() || 'http://localhost:3000';
@@ -87,17 +153,17 @@ export function SettingsPage() {
       setSiteUrl(resolvedSiteUrl);
       setSecretKey(res.connector.config.secretKey ?? secretKey.trim());
       setMetabase(res.connector);
-      setStatusMsg('Conector Metabase salvo.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Falha ao salvar conector.');
+      setConnectorStatusMsg(t(language, 'settings.metabaseSaved'));
+    } catch (error) {
+      setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar conector.');
     } finally {
-      setIsSaving(false);
+      setIsSavingConnector(false);
     }
   }
 
-  async function handleRemove() {
-    setErrorMsg('');
-    setStatusMsg('');
+  async function handleRemoveConnector() {
+    setConnectorErrorMsg('');
+    setConnectorStatusMsg('');
 
     try {
       await removeMetabaseConnector();
@@ -105,9 +171,94 @@ export function SettingsPage() {
       setSiteUrl('');
       setApiKey('');
       setSecretKey('');
-      setStatusMsg('Conector Metabase removido.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Falha ao remover conector.');
+      setConnectorStatusMsg(t(language, 'settings.metabaseRemoved'));
+    } catch (error) {
+      setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao remover conector.');
+    }
+  }
+
+  async function handleSavePreferences(event: FormEvent) {
+    event.preventDefault();
+    setGeneralErrorMsg('');
+    setGeneralStatusMsg('');
+    setIsSavingPreferences(true);
+
+    try {
+      const res = await patchSettings({
+        theme: themeValue,
+        language: languageValue,
+      });
+      setSettings(res.settings);
+      setGeneralStatusMsg(t(res.settings.language, 'settings.preferencesSaved'));
+    } catch (error) {
+      setGeneralErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar preferencias.');
+    } finally {
+      setIsSavingPreferences(false);
+    }
+  }
+
+  async function handleSaveInstructions(event: FormEvent) {
+    event.preventDefault();
+    setInstructionsErrorMsg('');
+    setInstructionsStatusMsg('');
+    setIsSavingInstructions(true);
+
+    try {
+      const res = await patchSettings({ instructions: instructionsValue });
+      setSettings(res.settings);
+      setInstructionsStatusMsg(t(res.settings.language, 'settings.instructionsSaved'));
+    } catch (error) {
+      setInstructionsErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar instrucoes.');
+    } finally {
+      setIsSavingInstructions(false);
+    }
+  }
+
+  async function handleChangePassword(event: FormEvent) {
+    event.preventDefault();
+    setAccountErrorMsg('');
+    setAccountStatusMsg('');
+
+    if (newPassword !== confirmPassword) {
+      setAccountErrorMsg(t(language, 'login.passwordMismatch'));
+      return;
+    }
+
+    setIsSavingPassword(true);
+
+    try {
+      await changePassword({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setAccountStatusMsg(t(language, 'settings.passwordChanged'));
+    } catch (error) {
+      setAccountErrorMsg(error instanceof Error ? error.message : 'Falha ao alterar senha.');
+    } finally {
+      setIsSavingPassword(false);
+    }
+  }
+
+  async function handleDeleteAccount(event: FormEvent) {
+    event.preventDefault();
+    setAccountErrorMsg('');
+    setIsDeletingAccount(true);
+
+    try {
+      await deleteAccount({
+        password: deletePasswordValue,
+        confirmation: deleteConfirmation as 'DELETE',
+      });
+      logout();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      setAccountErrorMsg(error instanceof Error ? error.message : 'Falha ao excluir conta.');
+    } finally {
+      setIsDeletingAccount(false);
     }
   }
 
@@ -117,12 +268,12 @@ export function SettingsPage() {
         <header className="settings-hero">
           <button className="settings-back" onClick={() => navigate('/')}>
             <ArrowLeft size={16} />
-            Voltar para chat
+            {t(language, 'settings.backToChat')}
           </button>
           <div className="settings-hero-copy">
-            <span className="settings-eyebrow">Configurações</span>
-            <h1>Configurações</h1>
-            <p>Gerencie suas configurações de conta e conectores.</p>
+            <span className="settings-eyebrow">{t(language, 'settings.title')}</span>
+            <h1>{t(language, 'settings.title')}</h1>
+            <p>{t(language, 'settings.subtitle')}</p>
           </div>
         </header>
 
@@ -130,23 +281,31 @@ export function SettingsPage() {
           <aside className="settings-nav">
             <button
               className={`settings-nav-item ${tab === 'general' ? 'active' : ''}`}
-              onClick={() => {
-                setTab('general');
-                setSearchParams({ tab: 'general' });
-              }}
+              onClick={() => switchTab('general')}
+            >
+              <Palette size={16} />
+              {t(language, 'settings.general')}
+            </button>
+            <button
+              className={`settings-nav-item ${tab === 'instructions' ? 'active' : ''}`}
+              onClick={() => switchTab('instructions')}
+            >
+              <ScrollText size={16} />
+              {t(language, 'settings.instructions')}
+            </button>
+            <button
+              className={`settings-nav-item ${tab === 'account' ? 'active' : ''}`}
+              onClick={() => switchTab('account')}
             >
               <ShieldCheck size={16} />
-              Geral
+              {t(language, 'settings.account')}
             </button>
             <button
               className={`settings-nav-item ${tab === 'connectors' ? 'active' : ''}`}
-              onClick={() => {
-                setTab('connectors');
-                setSearchParams({ tab: 'connectors' });
-              }}
+              onClick={() => switchTab('connectors')}
             >
               <PlugZap size={16} />
-              Conectores
+              {t(language, 'settings.connectors')}
             </button>
           </aside>
 
@@ -155,28 +314,259 @@ export function SettingsPage() {
               <div className="settings-card">
                 <div className="settings-card-header">
                   <div>
-                    <h2>Carregando</h2>
-                    <p>Buscando configuração do conector.</p>
+                    <h2>{t(language, 'settings.loading')}</h2>
+                    <p>{t(language, 'settings.loadingConnector')}</p>
                   </div>
                 </div>
               </div>
             ) : tab === 'general' ? (
+              <div className="settings-stack">
+                <div className="settings-card">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>{t(language, 'settings.profile')}</h2>
+                      <p>{t(language, 'settings.activeAccountInfo')}</p>
+                    </div>
+                  </div>
+
+                  <div className="settings-grid">
+                    <div className="settings-info-row">
+                      <span>{t(language, 'settings.user')}</span>
+                      <strong>{user?.name}</strong>
+                    </div>
+                    <div className="settings-info-row">
+                      <span>{t(language, 'settings.email')}</span>
+                      <strong>{user?.email}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="settings-card">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>{t(language, 'settings.appearance')}</h2>
+                      <p>{t(language, 'settings.appearanceDesc')}</p>
+                    </div>
+                  </div>
+
+                  <form className="settings-form" onSubmit={handleSavePreferences}>
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.theme')}</span>
+                      <div className="settings-choice-grid" role="radiogroup" aria-label={t(language, 'settings.theme')}>
+                        {themeOptions.map((option) => {
+                          const Icon = option.icon;
+                          const active = themeValue === option.value;
+
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              className={`settings-choice-card ${active ? 'active' : ''}`}
+                              onClick={() => setThemeValue(option.value)}
+                            >
+                              <span className="settings-choice-icon">
+                                <Icon size={16} />
+                              </span>
+                              <span className="settings-choice-copy">
+                                <strong>{t(language, option.labelKey)}</strong>
+                              </span>
+                              {active ? (
+                                <span className="settings-choice-check">
+                                  <Check size={14} />
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.language')}</span>
+                      <div className="settings-choice-grid compact" role="radiogroup" aria-label={t(language, 'settings.language')}>
+                        {languageOptions.map((option) => {
+                          const active = languageValue === option.value;
+
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              className={`settings-choice-card ${active ? 'active' : ''}`}
+                              onClick={() => setLanguageValue(option.value)}
+                            >
+                              <span className="settings-choice-icon">
+                                <Globe size={16} />
+                              </span>
+                              <span className="settings-choice-copy">
+                                <strong>{t(language, option.labelKey)}</strong>
+                              </span>
+                              <span className="settings-choice-badge">{option.badge}</span>
+                              {active ? (
+                                <span className="settings-choice-check">
+                                  <Check size={14} />
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </label>
+
+                    <div className="connector-actions">
+                      <button type="submit" className="connector-save-btn" disabled={isSavingPreferences}>
+                        <Save size={16} />
+                        {isSavingPreferences ? t(language, 'settings.saving') : t(language, 'settings.savePreferences')}
+                      </button>
+                    </div>
+                  </form>
+
+                  {generalStatusMsg ? <p className="settings-feedback success">{generalStatusMsg}</p> : null}
+                  {generalErrorMsg ? <p className="settings-feedback error">{generalErrorMsg}</p> : null}
+                </div>
+              </div>
+            ) : tab === 'instructions' ? (
               <div className="settings-card">
                 <div className="settings-card-header">
                   <div>
-                    <h2>Perfil</h2>
-                    <p>Informações da conta ativa.</p>
+                    <h2>{t(language, 'settings.instructionsTitle')}</h2>
+                    <p>{t(language, 'settings.instructionsDesc')}</p>
                   </div>
                 </div>
-                <div className="settings-grid">
-                  <div className="settings-info-row">
-                    <span>Usuário</span>
-                    <strong>{user?.name}</strong>
+
+                <form className="settings-form" onSubmit={handleSaveInstructions}>
+                  <label className="settings-field">
+                    <span>{t(language, 'settings.instructionsLabel')}</span>
+                    <textarea
+                      className="settings-textarea"
+                      rows={10}
+                      maxLength={4000}
+                      value={instructionsValue}
+                      onChange={(event) => setInstructionsValue(event.target.value)}
+                      placeholder={t(language, 'settings.instructionsPlaceholder')}
+                    />
+                  </label>
+
+                  <p className="settings-helper">{t(language, 'settings.instructionsHint')}</p>
+
+                  <div className="connector-actions">
+                    <button type="submit" className="connector-save-btn" disabled={isSavingInstructions}>
+                      <Save size={16} />
+                      {isSavingInstructions ? t(language, 'settings.saving') : t(language, 'settings.saveInstructions')}
+                    </button>
                   </div>
-                  <div className="settings-info-row">
-                    <span>Email</span>
-                    <strong>{user?.email}</strong>
+                </form>
+
+                {instructionsStatusMsg ? <p className="settings-feedback success">{instructionsStatusMsg}</p> : null}
+                {instructionsErrorMsg ? <p className="settings-feedback error">{instructionsErrorMsg}</p> : null}
+              </div>
+            ) : tab === 'account' ? (
+              <div className="settings-stack">
+                <div className="settings-card">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>{t(language, 'settings.accountSecurity')}</h2>
+                      <p>{t(language, 'settings.accountSecurityDesc')}</p>
+                    </div>
                   </div>
+
+                  <form className="settings-form" onSubmit={handleChangePassword}>
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.currentPassword')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          value={currentPassword}
+                          onChange={(event) => setCurrentPassword(event.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.newPassword')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(event) => setNewPassword(event.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.confirmNewPassword')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(event) => setConfirmPassword(event.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <div className="connector-actions">
+                      <button type="submit" className="connector-save-btn" disabled={isSavingPassword}>
+                        <Save size={16} />
+                        {isSavingPassword ? t(language, 'settings.saving') : t(language, 'settings.changePassword')}
+                      </button>
+                    </div>
+                  </form>
+
+                  {accountStatusMsg ? <p className="settings-feedback success">{accountStatusMsg}</p> : null}
+                  {accountErrorMsg ? <p className="settings-feedback error">{accountErrorMsg}</p> : null}
+                </div>
+
+                <div className="settings-card danger">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>{t(language, 'settings.dangerZone')}</h2>
+                      <p>{t(language, 'settings.dangerZoneDesc')}</p>
+                    </div>
+                    <div className="settings-status idle">
+                      <AlertTriangle size={14} />
+                    </div>
+                  </div>
+
+                  <form className="settings-form" onSubmit={handleDeleteAccount}>
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.deletePassword')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          value={deletePasswordValue}
+                          onChange={(event) => setDeletePasswordValue(event.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.deleteConfirmation')}</span>
+                      <div className="connector-input-wrap">
+                        <AlertTriangle size={15} />
+                        <input
+                          type="text"
+                          value={deleteConfirmation}
+                          onChange={(event) => setDeleteConfirmation(event.target.value)}
+                          placeholder="DELETE"
+                        />
+                      </div>
+                    </label>
+
+                    <p className="settings-helper">{t(language, 'settings.deleteConfirmationHint')}</p>
+
+                    <div className="connector-actions">
+                      <button type="submit" className="danger-btn" disabled={isDeletingAccount}>
+                        {isDeletingAccount ? t(language, 'settings.deletingAccount') : t(language, 'settings.deleteAccount')}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
             ) : (
@@ -184,87 +574,83 @@ export function SettingsPage() {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div>
-                      <h2>Metabase</h2>
-                      <p>Configure o site, a API key e a chave secreta de embed para acessar dashboards.</p>
+                      <h2>{t(language, 'settings.connectorsTitle')}</h2>
+                      <p>{t(language, 'settings.connectorsDesc')}</p>
                     </div>
                     <div className={`settings-status ${metabaseReady ? 'ready' : 'idle'}`}>
-                      {metabaseReady ? 'Conectado' : 'Não conectado'}
+                      {metabaseReady ? t(language, 'settings.connected') : t(language, 'settings.notConnected')}
                     </div>
                   </div>
 
-                  <form className="connector-form" onSubmit={handleSave}>
+                  <form className="connector-form" onSubmit={handleSaveConnector}>
                     <label className="connector-field">
-                      <span>Site URL</span>
+                      <span>{t(language, 'settings.siteUrl')}</span>
                       <div className="connector-input-wrap">
                         <Link2 size={15} />
                         <input
                           type="url"
                           placeholder="http://localhost:3000"
                           value={siteUrl}
-                          onChange={(e) => setSiteUrl(e.target.value)}
+                          onChange={(event) => setSiteUrl(event.target.value)}
                         />
                       </div>
                     </label>
 
                     <label className="connector-field">
-                      <span>API Key</span>
+                      <span>{t(language, 'settings.apiKey')}</span>
                       <div className="connector-input-wrap">
                         <KeyRound size={15} />
                         <input
                           type="password"
-                          placeholder="Chave API do Metabase"
+                          placeholder="API key"
                           value={apiKey}
-                          onChange={(e) => setApiKey(e.target.value)}
+                          onChange={(event) => setApiKey(event.target.value)}
                         />
                       </div>
                     </label>
 
                     <label className="connector-field">
-                      <span>Embed Secret Key</span>
+                      <span>{t(language, 'settings.embedSecretKey')}</span>
                       <div className="connector-input-wrap">
                         <KeyRound size={15} />
                         <input
                           type="password"
-                          placeholder="Chave secreta de embedding do Metabase"
+                          placeholder="Secret key"
                           value={secretKey}
-                          onChange={(e) => setSecretKey(e.target.value)}
+                          onChange={(event) => setSecretKey(event.target.value)}
                         />
                       </div>
                     </label>
 
                     <div className="connector-actions">
-                      <button type="submit" className="connector-save-btn" disabled={isSaving}>
+                      <button type="submit" className="connector-save-btn" disabled={isSavingConnector}>
                         <Save size={16} />
-                        {isSaving ? 'Salvando...' : 'Salvar Metabase'}
+                        {isSavingConnector ? t(language, 'settings.saving') : t(language, 'settings.saveMetabase')}
                       </button>
-                      <button
-                        type="button"
-                        className="connector-secondary-btn"
-                        onClick={handleRemove}
-                      >
-                        Remover
+                      <button type="button" className="connector-secondary-btn" onClick={handleRemoveConnector}>
+                        {t(language, 'settings.remove')}
                       </button>
                       <button type="button" className="connector-secondary-btn" onClick={() => window.location.reload()}>
                         <RefreshCcw size={16} />
-                        Recarregar
+                        {t(language, 'settings.reload')}
                       </button>
                     </div>
                   </form>
 
-                  {statusMsg && <p className="settings-feedback success">{statusMsg}</p>}
-                  {errorMsg && <p className="settings-feedback error">{errorMsg}</p>}
+                  {connectorStatusMsg ? <p className="settings-feedback success">{connectorStatusMsg}</p> : null}
+                  {connectorErrorMsg ? <p className="settings-feedback error">{connectorErrorMsg}</p> : null}
                 </div>
 
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div>
-                      <h2>Outros conectores</h2>
-                      <p>Estrutura pronta para Salesforce, Postgres, BigQuery e outros.</p>
+                      <h2>{t(language, 'settings.otherConnectors')}</h2>
+                      <p>{t(language, 'settings.otherConnectorsDesc')}</p>
                     </div>
                   </div>
                   <div className="connector-placeholder">
-                    <span>Em breve</span>
-                    <strong>Novos conectores aparecerão aqui.</strong>
+                    <span>{t(language, 'settings.comingSoon')}</span>
+                    <strong>{t(language, 'settings.moreConnectorsSoon')}</strong>
                   </div>
                 </div>
               </div>

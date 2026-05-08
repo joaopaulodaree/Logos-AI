@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
 import { getProjectContextForChat } from './projects.repository.js';
+import { getUserSettings } from './user-settings.service.js';
 
 type ChatMessage = {
   id?: string;
@@ -68,10 +69,21 @@ export async function streamAgentReplyWithTools(
   handlers: ToolCallHandlers,
   context?: { chatId?: string; userId?: string; signal?: AbortSignal }
 ) {
+  const userSettings = context?.userId ? await getUserSettings(context.userId) : null;
   const enrichedMessages = await enrichMessagesWithAttachments(messages, context);
   const projectContext =
     context?.chatId && context?.userId
       ? await getProjectContextForChat(context.chatId, context.userId)
+      : null;
+  const instructionsSystemMessage =
+    userSettings?.instructions
+      ? {
+          role: 'system' as const,
+          content: [
+            'User preferences for future responses:',
+            userSettings.instructions,
+          ].join('\n\n'),
+        }
       : null;
   const projectSystemMessage = projectContext
     ? {
@@ -103,6 +115,7 @@ export async function streamAgentReplyWithTools(
       role: 'system',
       content: TOOL_USE_GUIDANCE,
     },
+    ...(instructionsSystemMessage ? [instructionsSystemMessage] : []),
     ...(projectSystemMessage ? [projectSystemMessage] : []),
     ...enrichedMessages,
   ];

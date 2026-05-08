@@ -9,6 +9,8 @@ import { authRoutes } from './routes/auth.routes.js';
 import { connectorRoutes } from './routes/connectors.routes.js';
 import { chatRoutes } from './routes/chat.routes.js';
 import { projectRoutes } from './routes/projects.routes.js';
+import { settingsRoutes } from './routes/settings.routes.js';
+import { accountRoutes } from './routes/account.routes.js';
 import { MAX_ATTACHMENT_SIZE_BYTES } from './utils/file-validation.js';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -39,6 +41,8 @@ app.register(authRoutes);
 app.register(connectorRoutes);
 app.register(chatRoutes);
 app.register(projectRoutes);
+app.register(settingsRoutes);
+app.register(accountRoutes);
 
 // Health check
 app.get('/health', async () => {

@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
+import { DEFAULT_LANGUAGE, DEFAULT_THEME, getUserSettings } from '../services/user-settings.service.js';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
@@ -51,8 +52,10 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
 
   // Create default settings for user
   await db.prepare(
-    'INSERT INTO user_settings (user_id, theme, language, updated_at) VALUES (?, ?, ?, ?)'
-  ).run(id, 'dark', 'pt-BR', now);
+    'INSERT INTO user_settings (user_id, theme, language, instructions, updated_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(id, DEFAULT_THEME, DEFAULT_LANGUAGE, '', now);
+
+  const settings = await getUserSettings(id);
 
   const token = await reply.jwtSign(
     { id, name, email },
@@ -62,6 +65,7 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
   return reply.status(201).send({
     token,
     user: { id, name, email, created_at: now },
+    settings,
   });
 }
 
@@ -95,6 +99,8 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
     { expiresIn: '7d' }
   );
 
+  const settings = await getUserSettings(user.id);
+
   return reply.send({
     token,
     user: {
@@ -103,6 +109,7 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
       email: user.email,
       created_at: user.created_at,
     },
+    settings,
   });
 }
 
@@ -125,9 +132,7 @@ export async function getMe(request: FastifyRequest, reply: FastifyReply) {
     return reply.status(404).send({ error: 'Usuário não encontrado.' });
   }
 
-  const settings = await db
-    .prepare('SELECT theme, language FROM user_settings WHERE user_id = ?')
-    .get(user.id) as { theme: string; language: string } | undefined;
+  const settings = await getUserSettings(user.id);
 
   return reply.send({ user, settings });
 }

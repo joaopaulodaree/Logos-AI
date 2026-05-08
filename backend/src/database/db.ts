@@ -130,6 +130,7 @@ export async function initializeDatabase() {
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         theme TEXT NOT NULL DEFAULT 'dark',
         language TEXT NOT NULL DEFAULT 'pt-BR',
+        instructions TEXT NOT NULL DEFAULT '',
         updated_at TIMESTAMPTZ NOT NULL
       );
 
@@ -149,6 +150,11 @@ export async function initializeDatabase() {
     await db.query(`
       ALTER TABLE chats
       ADD COLUMN IF NOT EXISTS project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+    `);
+
+    await db.query(`
+      ALTER TABLE user_settings
+      ADD COLUMN IF NOT EXISTS instructions TEXT NOT NULL DEFAULT '';
     `);
 
     await db.query(`
