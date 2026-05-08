@@ -81,6 +81,15 @@ type MessageAttachmentRecordRow = AttachmentRow & {
   position: number;
 };
 
+function isImageAttachmentRecord(
+  attachment: Pick<AttachmentRecord, 'extension' | 'mimeType'>
+) {
+  return (
+    ['.png', '.jpg', '.jpeg'].includes(attachment.extension) &&
+    ['image/png', 'image/jpeg'].includes(attachment.mimeType)
+  );
+}
+
 function formatDate(value: string | Date) {
   return value instanceof Date ? value.toISOString() : value;
 }
@@ -377,6 +386,80 @@ export async function getAttachmentRecordsForMessages(
     });
     return grouped;
   }, {});
+}
+
+export async function getImageAttachmentByIdForChat(
+  chatId: string,
+  userId: string,
+  attachmentId: string
+): Promise<AttachmentRecord | undefined> {
+  const attachments = await getAttachmentsByIdsForChat(chatId, userId, [attachmentId]);
+  const attachment = attachments[0];
+
+  if (!attachment || !isImageAttachmentRecord(attachment)) {
+    return undefined;
+  }
+
+  return attachment;
+}
+
+export async function getImageAttachmentsForMessage(
+  chatId: string,
+  userId: string,
+  messageId: string
+): Promise<MessageAttachmentRecord[]> {
+  const attachmentsByMessageId = await getAttachmentRecordsForMessages(chatId, userId, [messageId]);
+  const attachments = attachmentsByMessageId[messageId] ?? [];
+
+  return attachments.filter(isImageAttachmentRecord);
+}
+
+export async function getLatestImageAttachmentForChat(
+  chatId: string,
+  userId: string
+): Promise<MessageAttachmentRecord | undefined> {
+  const row = await db.query<MessageAttachmentRecordRow>(
+    `SELECT
+      message_attachments.message_id,
+      message_attachments.position,
+      attachments.id,
+      attachments.chat_id,
+      attachments.user_id,
+      attachments.original_name,
+      attachments.mime_type,
+      attachments.extension,
+      attachments.size_bytes,
+      attachments.storage_kind,
+      attachments.content,
+      attachments.extracted_text,
+      attachments.processing_status,
+      attachments.processing_error,
+      attachments.created_at
+    FROM message_attachments
+    INNER JOIN attachments ON attachments.id = message_attachments.attachment_id
+    INNER JOIN messages ON messages.id = message_attachments.message_id
+    INNER JOIN chats ON chats.id = messages.chat_id
+    WHERE messages.chat_id = $1
+      AND attachments.chat_id = $1
+      AND attachments.user_id = $2
+      AND chats.user_id = $2
+      AND attachments.extension = ANY($3::text[])
+      AND attachments.mime_type = ANY($4::text[])
+    ORDER BY messages.created_at DESC, message_attachments.position DESC
+    LIMIT 1`,
+    [chatId, userId, ['.png', '.jpg', '.jpeg'], ['image/png', 'image/jpeg']]
+  );
+
+  const match = row.rows[0];
+  if (!match) return undefined;
+
+  const attachment = {
+    ...toAttachmentRecord(match),
+    messageId: match.message_id,
+    position: match.position,
+  };
+
+  return isImageAttachmentRecord(attachment) ? attachment : undefined;
 }
 
 export async function getAttachmentForDownload(

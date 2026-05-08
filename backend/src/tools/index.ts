@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
+import { imageSearchTool } from './image-search.tool.js';
 import { webExtractTool, webSearchTool } from './web.tools.js';
 import {
   getCardTool,
@@ -12,6 +13,13 @@ import {
   metabaseQueryPreviewTool,
   searchMetabaseTool,
 } from './dashboard.tools.js';
+
+export type ToolExecutionContext = {
+  chatId?: string;
+  userId?: string;
+  signal?: AbortSignal;
+};
+
 type ToolDefinition = {
   id: string;
   description: string;
@@ -19,9 +27,10 @@ type ToolDefinition = {
   execute?: (...args: any[]) => Promise<unknown>;
 };
 
-const staticTools: ToolDefinition[] = [
+const staticTools = [
   weatherTool,
   browserTool,
+  imageSearchTool,
   webSearchTool,
   webExtractTool,
   searchMetabaseTool,
@@ -33,7 +42,7 @@ const staticTools: ToolDefinition[] = [
   metabaseQueryPreviewTool,
 ];
 
-export const availableTools = staticTools;
+export const availableTools = staticTools as ToolDefinition[];
 export const modelTools: ChatCompletionTool[] = availableTools.map((tool) => {
   const schema = z.toJSONSchema(tool.inputSchema as z.ZodTypeAny);
   delete schema.$schema;
@@ -58,7 +67,7 @@ export function resetAllToolCaches() {
 export async function executeTool(
   toolName: string,
   rawArgs: string,
-  context?: { userId?: string; signal?: AbortSignal }
+  context?: ToolExecutionContext
 ) {
   const tool = availableTools.find((candidate) => candidate.id === toolName);
 
@@ -67,5 +76,5 @@ export async function executeTool(
   }
 
   const input = JSON.parse(rawArgs || '{}');
-  return tool.execute(input, context as never);
+  return tool.execute(input, (context ?? {}) as never);
 }

@@ -6,6 +6,7 @@ import { ProjectSourcesPanel } from './ProjectSourcesPanel.tsx';
 import { useChat } from '../../contexts/ChatContext';
 import {
   getChatMessages,
+  type ImageSearchToolResult,
   saveMessage,
   suggestChatTitle,
   streamAgUiChatReply,
@@ -192,6 +193,91 @@ function parseWebExtractToolResult(content: string): WebExtractToolResult | null
   return null;
 }
 
+function parseImageSearchToolResult(content: string): ImageSearchToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<ImageSearchToolResult>;
+
+    if (
+      typeof value.success === 'boolean' &&
+      typeof value.message === 'string' &&
+      Array.isArray(value.hypotheses) &&
+      Array.isArray(value.queries) &&
+      Array.isArray(value.searches) &&
+      Array.isArray(value.extracts) &&
+      Array.isArray(value.sources)
+    ) {
+      return {
+        success: value.success,
+        message: value.message,
+        target:
+          value.target &&
+          typeof value.target === 'object' &&
+          typeof value.target.attachmentId === 'string' &&
+          typeof value.target.originalName === 'string' &&
+          typeof value.target.mimeType === 'string'
+            ? {
+                attachmentId: value.target.attachmentId,
+                originalName: value.target.originalName,
+                mimeType: value.target.mimeType,
+                messageId:
+                  typeof value.target.messageId === 'string'
+                    ? value.target.messageId
+                    : undefined,
+              }
+            : null,
+        visualSummary:
+          typeof value.visualSummary === 'string' ? value.visualSummary : undefined,
+        hypotheses: value.hypotheses.filter(
+          (
+            hypothesis
+          ): hypothesis is ImageSearchToolResult['hypotheses'][number] =>
+            Boolean(
+              hypothesis &&
+                typeof hypothesis === 'object' &&
+                typeof hypothesis.label === 'string' &&
+                (hypothesis.confidence === 'low' ||
+                  hypothesis.confidence === 'medium' ||
+                  hypothesis.confidence === 'high')
+            )
+        ),
+        queries: value.queries.filter((query): query is string => typeof query === 'string'),
+        searches: value.searches
+          .filter(
+            (
+              search
+            ): search is ImageSearchToolResult['searches'][number] =>
+              Boolean(
+                search &&
+                  typeof search === 'object' &&
+                  typeof search.query === 'string' &&
+                  Array.isArray(search.results)
+              )
+          )
+          .map((search) => ({
+            query: search.query,
+            results: search.results
+              .map(parseWebSource)
+              .filter((source): source is WebSource => Boolean(source)),
+          })),
+        extracts: value.extracts
+          .map((extract) => parseWebExtractToolResult(JSON.stringify(extract)))
+          .filter((extract): extract is WebExtractToolResult => Boolean(extract)),
+        sources: value.sources
+          .map(parseWebSource)
+          .filter((source): source is WebSource => Boolean(source)),
+        needsClarification:
+          typeof value.needsClarification === 'boolean'
+            ? value.needsClarification
+            : undefined,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 function mergeWebSources(
   current: WebSourcesToolResult | undefined,
   next: WebSourcesToolResult
@@ -207,6 +293,18 @@ function mergeWebSources(
     message: next.message || current?.message || 'Fontes consultadas.',
     sources,
   };
+}
+
+function mergeImageSearchSources(
+  current: WebSourcesToolResult | undefined,
+  result: ImageSearchToolResult
+) {
+  if (result.sources.length === 0) return current;
+
+  return mergeWebSources(current, {
+    message: result.message || 'Fontes consultadas na busca por imagem.',
+    sources: result.sources,
+  });
 }
 
 const TOOL_RESULT_MARKER_PREFIX = '<!--LOGOS_TOOL_RESULT:';
@@ -300,6 +398,13 @@ function collectRenderableToolResults(
         message: extract.message,
         sources: [extract.source],
       });
+    }
+
+    if (tool.name === 'image_search') {
+      const imageSearch = parseImageSearchToolResult(tool.content);
+      if (!imageSearch || !imageSearch.success) return current;
+
+      return mergeImageSearchSources(current, imageSearch);
     }
 
     return current;
@@ -663,6 +768,24 @@ export function ChatWindow() {
               ...prev,
               [tempAssistantId]: webSourcesForAssistant,
             }));
+            return;
+          }
+
+          if (tool.name === 'image_search') {
+            const imageSearch = parseImageSearchToolResult(tool.content);
+            if (!imageSearch || !imageSearch.success) return;
+
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            webSourcesForAssistant = mergeImageSearchSources(
+              webSourcesForAssistant,
+              imageSearch
+            );
+            if (!webSourcesForAssistant) return;
+
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [tempAssistantId]: webSourcesForAssistant,
+            }));
           }
         },
 
@@ -925,6 +1048,24 @@ export function ChatWindow() {
               sources: [extract.source],
             });
             persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({
+              ...prev,
+              [messageId]: webSourcesForAssistant,
+            }));
+            return;
+          }
+
+          if (tool.name === 'image_search') {
+            const imageSearch = parseImageSearchToolResult(tool.content);
+            if (!imageSearch || !imageSearch.success) return;
+
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            webSourcesForAssistant = mergeImageSearchSources(
+              webSourcesForAssistant,
+              imageSearch
+            );
+            if (!webSourcesForAssistant) return;
+
             setWebSourcesCards(prev => ({
               ...prev,
               [messageId]: webSourcesForAssistant,
@@ -1237,6 +1378,21 @@ export function ChatWindow() {
               sources: [extract.source],
             });
             persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
+            return;
+          }
+
+          if (tool.name === 'image_search') {
+            const imageSearch = parseImageSearchToolResult(tool.content);
+            if (!imageSearch || !imageSearch.success) return;
+
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            webSourcesForAssistant = mergeImageSearchSources(
+              webSourcesForAssistant,
+              imageSearch
+            );
+            if (!webSourcesForAssistant) return;
+
             setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
           }
         },

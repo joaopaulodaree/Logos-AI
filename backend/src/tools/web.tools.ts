@@ -8,9 +8,22 @@ export { validatePublicHttpUrl, isPrivateOrReservedIp } from '../utils/url-safet
 export const webSearchProviderSchema = z.enum(['brave', 'tavily']);
 export type WebSearchProvider = z.infer<typeof webSearchProviderSchema>;
 
+const intOrNumericStringSchema = (
+  min: number,
+  max: number,
+  fieldName: string
+) =>
+  z
+    .union([
+      z.number().int().min(min).max(max),
+      z.string().regex(/^\d+$/, `${fieldName} must be an integer string.`),
+    ]);
+
 export const webSearchInputSchema = z.object({
   query: z.string().min(1).max(500).describe('Search query'),
-  count: z.number().int().min(1).max(10).default(5).describe('Maximum number of results'),
+  count: intOrNumericStringSchema(1, 10, 'count')
+    .default(5)
+    .describe('Maximum number of results'),
   country: z.string().min(2).max(2).optional().describe('ISO 3166-1 alpha-2 country code'),
   language: z.string().min(2).max(8).optional().describe('Search language code'),
 });
@@ -33,7 +46,7 @@ export const webSearchOutputSchema = z.object({
 
 export const webExtractInputSchema = z.object({
   url: z.string().url().describe('Public HTTP(S) URL to extract'),
-  maxChars: z.number().int().min(1000).max(30000).optional(),
+  maxChars: intOrNumericStringSchema(1000, 30000, 'maxChars').optional(),
 });
 
 export const webExtractOutputSchema = z.object({
@@ -54,6 +67,17 @@ export type WebSource = z.infer<typeof webSourceSchema>;
 export type WebSearchOutput = z.infer<typeof webSearchOutputSchema>;
 export type WebExtractInput = z.infer<typeof webExtractInputSchema>;
 export type WebExtractOutput = z.infer<typeof webExtractOutputSchema>;
+export type WebExtractedContent = {
+  text: string;
+  finalUrl: string;
+  contentType: string;
+};
+export type ParsedWebExtractContent = {
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  text: string;
+};
 
 export const DEFAULT_WEB_SEARCH_PROVIDER: WebSearchProvider = 'brave';
 export const DEFAULT_WEB_SEARCH_COUNT = 5;
@@ -77,6 +101,26 @@ function readPositiveInt(value: string | undefined, fallback: number) {
 
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function normalizeOptionalInt(value: number | string | undefined) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') return Number.parseInt(value, 10);
+  return undefined;
+}
+
+function normalizeWebSearchInput(input: WebSearchInput) {
+  return {
+    ...input,
+    count: normalizeOptionalInt(input.count) ?? DEFAULT_WEB_SEARCH_COUNT,
+  };
+}
+
+function normalizeWebExtractInput(input: WebExtractInput) {
+  return {
+    ...input,
+    maxChars: normalizeOptionalInt(input.maxChars),
+  };
 }
 
 function readWebSearchProvider(value: string | undefined): WebSearchProvider {
@@ -221,11 +265,11 @@ async function readResponseText(response: Response, maxBytes: number) {
   return new TextDecoder('utf-8', { fatal: false }).decode(merged);
 }
 
-async function fetchExtractableContent(
+export async function fetchExtractableContent(
   rawUrl: string,
   config: WebToolConfig,
   signal?: AbortSignal
-) {
+): Promise<WebExtractedContent> {
   let currentUrl = rawUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_WEB_EXTRACT_REDIRECTS; redirectCount += 1) {
@@ -285,7 +329,7 @@ function cleanText(value: string) {
     .trim();
 }
 
-function truncateText(text: string, maxChars: number) {
+export function truncateText(text: string, maxChars: number) {
   if (text.length <= maxChars) {
     return { text, truncated: false };
   }
@@ -296,7 +340,7 @@ function truncateText(text: string, maxChars: number) {
   };
 }
 
-function extractHtmlContent(html: string, url: string) {
+export function extractHtmlContent(html: string, url: string): ParsedWebExtractContent {
   const $ = load(html);
 
   $('script, style, noscript, svg, canvas, iframe, nav, footer, header').remove();
@@ -327,7 +371,7 @@ function extractHtmlContent(html: string, url: string) {
   };
 }
 
-function buildExtractSource(url: string, title?: string, snippet?: string): WebSource {
+export function buildExtractSource(url: string, title?: string, snippet?: string): WebSource {
   const source: WebSource = {
     title: title || getHostname(url) || url,
     url,
@@ -366,7 +410,7 @@ function normalizeResults(results: TavilySearchResult[]): WebSource[] {
     .filter((result): result is WebSource => Boolean(result));
 }
 
-async function searchTavily(
+export async function searchTavily(
   input: WebSearchInput,
   config: WebToolConfig,
   signal?: AbortSignal
@@ -420,7 +464,7 @@ async function searchTavily(
   };
 }
 
-async function searchBrave(
+export async function searchBrave(
   input: WebSearchInput,
   config: WebToolConfig,
   signal?: AbortSignal
@@ -489,6 +533,54 @@ async function searchBrave(
   };
 }
 
+export async function runWebSearch(
+  input: WebSearchInput,
+  config: WebToolConfig = getWebToolConfig(),
+  signal?: AbortSignal
+): Promise<WebSearchOutput> {
+  const normalizedInput = normalizeWebSearchInput(input);
+
+  return config.searchProvider === 'tavily'
+    ? searchTavily(normalizedInput, config, signal)
+    : searchBrave(normalizedInput, config, signal);
+}
+
+export async function runWebExtract(
+  input: WebExtractInput,
+  config: WebToolConfig = getWebToolConfig(),
+  signal?: AbortSignal
+): Promise<WebExtractOutput> {
+  const normalizedInput = normalizeWebExtractInput(input);
+  const maxChars = normalizedInput.maxChars ?? config.extractMaxChars;
+  const fetched = await fetchExtractableContent(normalizedInput.url, config, signal);
+  const normalizedContentType = fetched.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const parsed = normalizedContentType === 'text/plain'
+    ? {
+        title: getHostname(fetched.finalUrl),
+        description: undefined,
+        canonicalUrl: undefined,
+        text: cleanText(fetched.text),
+      }
+    : extractHtmlContent(fetched.text, fetched.finalUrl);
+  const limited = truncateText(parsed.text, maxChars);
+  const excerpt = parsed.description ?? limited.text.slice(0, 300);
+  const output: WebExtractOutput = {
+    success: true,
+    message: `Conteudo extraido de ${getHostname(fetched.finalUrl) ?? fetched.finalUrl}.`,
+    url: normalizedInput.url,
+    truncated: limited.truncated,
+    text: limited.text,
+    source: buildExtractSource(fetched.finalUrl, parsed.title, excerpt),
+  };
+
+  output.finalUrl = parsed.canonicalUrl ?? fetched.finalUrl;
+  if (parsed.title) output.title = parsed.title;
+  if (excerpt) output.excerpt = excerpt;
+  if (fetched.contentType) output.contentType = fetched.contentType;
+
+  return output;
+}
+
 export const webSearchTool = createTool({
   id: 'web_search',
   description:
@@ -496,14 +588,12 @@ export const webSearchTool = createTool({
   inputSchema: webSearchInputSchema,
   outputSchema: webSearchOutputSchema,
   execute: async (inputData, context: unknown) => {
-    const input = webSearchInputSchema.parse(inputData);
+    const input = normalizeWebSearchInput(webSearchInputSchema.parse(inputData));
     const config = getWebToolConfig();
     const signal = getAbortSignal(context);
 
     try {
-      return config.searchProvider === 'tavily'
-        ? await searchTavily(input, config, signal)
-        : await searchBrave(input, config, signal);
+      return await runWebSearch(input, config, signal);
     } catch (error) {
       return {
         success: false,
@@ -523,39 +613,12 @@ export const webExtractTool = createTool({
   inputSchema: webExtractInputSchema,
   outputSchema: webExtractOutputSchema,
   execute: async (inputData, context: unknown) => {
-    const input = webExtractInputSchema.parse(inputData);
+    const input = normalizeWebExtractInput(webExtractInputSchema.parse(inputData));
     const config = getWebToolConfig();
     const signal = getAbortSignal(context);
-    const maxChars = input.maxChars ?? config.extractMaxChars;
 
     try {
-      const fetched = await fetchExtractableContent(input.url, config, signal);
-      const normalizedContentType = fetched.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
-      const parsed = normalizedContentType === 'text/plain'
-        ? {
-            title: getHostname(fetched.finalUrl),
-            description: undefined,
-            canonicalUrl: undefined,
-            text: cleanText(fetched.text),
-          }
-        : extractHtmlContent(fetched.text, fetched.finalUrl);
-      const limited = truncateText(parsed.text, maxChars);
-      const excerpt = parsed.description ?? limited.text.slice(0, 300);
-      const output: WebExtractOutput = {
-        success: true,
-        message: `Conteudo extraido de ${getHostname(fetched.finalUrl) ?? fetched.finalUrl}.`,
-        url: input.url,
-        truncated: limited.truncated,
-        text: limited.text,
-        source: buildExtractSource(fetched.finalUrl, parsed.title, excerpt),
-      };
-
-      output.finalUrl = parsed.canonicalUrl ?? fetched.finalUrl;
-      if (parsed.title) output.title = parsed.title;
-      if (excerpt) output.excerpt = excerpt;
-      if (fetched.contentType) output.contentType = fetched.contentType;
-
-      return output;
+      return await runWebExtract(input, config, signal);
     } catch (error) {
       return {
         success: false,

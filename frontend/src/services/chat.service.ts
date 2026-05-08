@@ -97,6 +97,33 @@ export type WebSourcesToolResult = {
   sources: WebSource[];
 };
 
+export type ImageSearchHypothesis = {
+  label: string;
+  confidence: 'low' | 'medium' | 'high';
+  rationale?: string;
+};
+
+export type ImageSearchToolResult = {
+  success: boolean;
+  message: string;
+  target: {
+    attachmentId: string;
+    originalName: string;
+    mimeType: string;
+    messageId?: string;
+  } | null;
+  visualSummary?: string;
+  hypotheses: ImageSearchHypothesis[];
+  queries: string[];
+  searches: Array<{
+    query: string;
+    results: WebSource[];
+  }>;
+  extracts: WebExtractToolResult[];
+  sources: WebSource[];
+  needsClarification?: boolean;
+};
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('auth_token');
   
@@ -431,6 +458,7 @@ function formatToolName(toolName?: string) {
     preview_metabase_query: 'consulta Metabase',
     web_search: 'busca web',
     web_extract: 'leitura de pagina',
+    image_search: 'busca por imagem',
   };
 
   return toolName ? labels[toolName] ?? toolName.replace(/_/g, ' ') : 'ferramenta';
