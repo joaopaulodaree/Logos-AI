@@ -13,6 +13,7 @@ import './ChatMessage.css';
 import { Bot, Check, Copy, Pencil, RotateCcw, X } from 'lucide-react';
 import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
+import { GeneratedArtifactsCard } from './GeneratedArtifactsCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
 import { WebSourcesCard } from './WebSourcesCard';
 import { AttachmentList } from './AttachmentList';
@@ -21,6 +22,7 @@ import { t } from '../../i18n';
 import type {
   ChatAttachment,
   DashboardToolResult,
+  GeneratedDashboardToolResult,
   MetabaseQueryToolResult,
   WebSourcesToolResult,
   WeatherToolResult,
@@ -33,6 +35,7 @@ interface ChatMessageProps {
   attachments?: ChatAttachment[];
   weather?: WeatherToolResult;
   dashboard?: DashboardToolResult;
+  generatedDashboard?: GeneratedDashboardToolResult;
   query?: MetabaseQueryToolResult;
   webSources?: WebSourcesToolResult;
   canRegenerate?: boolean;
@@ -132,6 +135,7 @@ export function ChatMessage({
   attachments = [],
   weather,
   dashboard,
+  generatedDashboard,
   query,
   webSources,
   canRegenerate = false,
@@ -147,7 +151,13 @@ export function ChatMessage({
   const [draftContent, setDraftContent] = useState(content);
   const isUser = role === 'user';
   const isWaitingForAssistant =
-    !isUser && content.length === 0 && !weather && !dashboard && !query && !webSources;
+    !isUser &&
+    content.length === 0 &&
+    !weather &&
+    !dashboard &&
+    !generatedDashboard &&
+    !query &&
+    !webSources;
   const markdownContent = normalizeMarkdown(content);
 
   const handleCopy = async () => {
@@ -264,6 +274,12 @@ export function ChatMessage({
             <>
               {weather && <WeatherCard weather={weather} />}
               {dashboard && <DashboardCard dashboard={dashboard} />}
+              {generatedDashboard && (
+                <GeneratedArtifactsCard
+                  artifact={generatedDashboard}
+                  chatId={chatId}
+                />
+              )}
               {query && <MetabaseQueryCard query={query} />}
               {webSources && <WebSourcesCard webSources={webSources} />}
 

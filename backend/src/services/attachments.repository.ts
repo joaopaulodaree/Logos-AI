@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db } from '../database/db.js';
+import { isDashboardDatasetAttachmentExtension } from './file-processing.service.js';
 
 export type AttachmentProcessingStatus = 'ready' | 'error' | 'unsupported';
 
@@ -412,6 +413,63 @@ export async function getImageAttachmentsForMessage(
   const attachments = attachmentsByMessageId[messageId] ?? [];
 
   return attachments.filter(isImageAttachmentRecord);
+}
+
+export async function getDatasetAttachmentsForMessage(
+  chatId: string,
+  userId: string,
+  messageId: string
+): Promise<MessageAttachmentRecord[]> {
+  const attachmentsByMessageId = await getAttachmentRecordsForMessages(chatId, userId, [messageId]);
+  const attachments = attachmentsByMessageId[messageId] ?? [];
+
+  return attachments.filter((attachment) =>
+    isDashboardDatasetAttachmentExtension(attachment.extension)
+  );
+}
+
+export async function getLatestDatasetAttachmentsForChat(
+  chatId: string,
+  userId: string,
+  limit = 10
+): Promise<MessageAttachmentRecord[]> {
+  const row = await db.query<MessageAttachmentRecordRow>(
+    `SELECT
+      message_attachments.message_id,
+      message_attachments.position,
+      attachments.id,
+      attachments.chat_id,
+      attachments.user_id,
+      attachments.original_name,
+      attachments.mime_type,
+      attachments.extension,
+      attachments.size_bytes,
+      attachments.storage_kind,
+      attachments.content,
+      attachments.extracted_text,
+      attachments.processing_status,
+      attachments.processing_error,
+      attachments.created_at
+    FROM message_attachments
+    INNER JOIN attachments ON attachments.id = message_attachments.attachment_id
+    INNER JOIN messages ON messages.id = message_attachments.message_id
+    INNER JOIN chats ON chats.id = messages.chat_id
+    WHERE messages.chat_id = $1
+      AND attachments.chat_id = $1
+      AND attachments.user_id = $2
+      AND chats.user_id = $2
+    ORDER BY messages.created_at DESC, message_attachments.position DESC
+    LIMIT $3`,
+    [chatId, userId, limit]
+  );
+
+  return row.rows
+    .map((match) => ({
+      ...toAttachmentRecord(match),
+      messageId: match.message_id,
+      position: match.position,
+    }))
+    .filter((attachment) => isDashboardDatasetAttachmentExtension(attachment.extension));
 }
 
 export async function getLatestImageAttachmentForChat(

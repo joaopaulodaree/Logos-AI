@@ -7,6 +7,7 @@ import { useChat } from '../../contexts/ChatContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
 import {
+  persistGeneratedDashboardArtifacts,
   getChatMessages,
   type ImageSearchToolResult,
   saveMessage,
@@ -17,6 +18,7 @@ import {
   uploadAttachments,
   type ChatAttachment,
   type DashboardToolResult,
+  type GeneratedDashboardToolResult,
   type MetabaseQueryToolResult,
   type Message,
   type WebExtractToolResult,
@@ -29,6 +31,7 @@ import './ChatWindow.css';
 
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
 type DashboardCardsByMessageId = Record<string, DashboardToolResult | undefined>;
+type GeneratedDashboardCardsByMessageId = Record<string, GeneratedDashboardToolResult | undefined>;
 type QueryCardsByMessageId = Record<string, MetabaseQueryToolResult | undefined>;
 type WebSourcesCardsByMessageId = Record<string, WebSourcesToolResult | undefined>;
 
@@ -186,6 +189,47 @@ function parseWebExtractToolResult(content: string): WebExtractToolResult | null
         contentType: typeof value.contentType === 'string' ? value.contentType : undefined,
         truncated: value.truncated,
         source: parseWebSource(value.source) ?? undefined,
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function parseGeneratedDashboardToolResult(content: string): GeneratedDashboardToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<GeneratedDashboardToolResult>;
+
+    if (
+      value.kind === 'generated_dashboard_artifacts' &&
+      value.version === '1' &&
+      (value.status === 'ready' || value.status === 'partial' || value.status === 'error') &&
+      typeof value.message === 'string' &&
+      Array.isArray(value.blocks)
+    ) {
+      return {
+        kind: value.kind,
+        version: value.version,
+        status: value.status,
+        message: value.message,
+        title: typeof value.title === 'string' ? value.title : undefined,
+        summary: typeof value.summary === 'string' ? value.summary : undefined,
+        dataset:
+          value.dataset && typeof value.dataset === 'object' ? value.dataset : undefined,
+        layout:
+          value.layout && typeof value.layout === 'object' ? value.layout : undefined,
+        exports: Array.isArray(value.exports) ? value.exports : undefined,
+        blocks: value.blocks.filter(
+          (block): block is GeneratedDashboardToolResult['blocks'][number] =>
+            Boolean(
+              block &&
+                typeof block === 'object' &&
+                typeof block.id === 'string' &&
+                typeof block.kind === 'string'
+            )
+        ),
       };
     }
   } catch {
@@ -380,6 +424,7 @@ function collectRenderableToolResults(
 ) {
   const weather = toolResults.find((tool) => tool.name === 'get_weather');
   const dashboard = toolResults.find((tool) => tool.name === 'get_dashboard');
+  const generatedDashboard = toolResults.find((tool) => tool.name === 'generate_dashboard');
   const query = toolResults.find((tool) => tool.name === 'preview_metabase_query');
   const webSources = toolResults.reduce<WebSourcesToolResult | undefined>((current, tool) => {
     if (tool.name === 'web_search') {
@@ -415,6 +460,9 @@ function collectRenderableToolResults(
   return {
     weather: weather ? parseWeatherToolResult(weather.content) ?? undefined : undefined,
     dashboard: dashboard ? parseDashboardToolResult(dashboard.content) ?? undefined : undefined,
+    generatedDashboard: generatedDashboard
+      ? parseGeneratedDashboardToolResult(generatedDashboard.content) ?? undefined
+      : undefined,
     query: query ? parseMetabaseQueryToolResult(query.content) ?? undefined : undefined,
     webSources,
   };
@@ -476,6 +524,8 @@ export function ChatWindow() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [weatherCards, setWeatherCards] = useState<WeatherCardsByMessageId>({});
   const [dashboardCards, setDashboardCards] = useState<DashboardCardsByMessageId>({});
+  const [generatedDashboardCards, setGeneratedDashboardCards] =
+    useState<GeneratedDashboardCardsByMessageId>({});
   const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
   const [webSourcesCards, setWebSourcesCards] = useState<WebSourcesCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
@@ -522,6 +572,7 @@ export function ChatWindow() {
         if (isCurrent) {
           const nextWeatherCards: WeatherCardsByMessageId = {};
           const nextDashboardCards: DashboardCardsByMessageId = {};
+          const nextGeneratedDashboardCards: GeneratedDashboardCardsByMessageId = {};
           const nextQueryCards: QueryCardsByMessageId = {};
           const nextWebSourcesCards: WebSourcesCardsByMessageId = {};
 
@@ -529,10 +580,12 @@ export function ChatWindow() {
             if (message.role !== 'assistant') continue;
 
             const { toolResults } = extractPersistedToolResults(message.content);
-            const { weather, dashboard, query, webSources } = collectRenderableToolResults(toolResults);
+            const { weather, dashboard, generatedDashboard, query, webSources } =
+              collectRenderableToolResults(toolResults);
 
             if (weather) nextWeatherCards[message.id] = weather;
             if (dashboard) nextDashboardCards[message.id] = dashboard;
+            if (generatedDashboard) nextGeneratedDashboardCards[message.id] = generatedDashboard;
             if (query) nextQueryCards[message.id] = query;
             if (webSources) nextWebSourcesCards[message.id] = webSources;
           }
@@ -540,6 +593,7 @@ export function ChatWindow() {
           setMessages(sanitizeMessages(res.messages));
           setWeatherCards(nextWeatherCards);
           setDashboardCards(nextDashboardCards);
+          setGeneratedDashboardCards(nextGeneratedDashboardCards);
           setQueryCards(nextQueryCards);
           setWebSourcesCards(nextWebSourcesCards);
         }
@@ -692,9 +746,11 @@ export function ChatWindow() {
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
+      let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
+      const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
 
       await streamAgUiChatReply(activeChatId, payload, {
         signal: streamController.signal,
@@ -785,6 +841,35 @@ export function ChatWindow() {
             return;
           }
 
+          if (tool.name === 'generate_dashboard') {
+            const generatedDashboard = parseGeneratedDashboardToolResult(tool.content);
+            if (!generatedDashboard) return;
+
+            generatedDashboardForAssistant = generatedDashboard;
+            const persistedToolResult = { name: tool.name, content: tool.content };
+            persistedToolResults.push(persistedToolResult);
+            setGeneratedDashboardCards(prev => ({
+              ...prev,
+              [tempAssistantId]: generatedDashboard,
+            }));
+
+            pendingGeneratedDashboardPersistences.push(
+              persistGeneratedDashboardArtifacts(activeChatId!, generatedDashboard)
+                .then(({ payload: persistedPayload }) => {
+                  generatedDashboardForAssistant = persistedPayload;
+                  persistedToolResult.content = JSON.stringify(persistedPayload);
+                  setGeneratedDashboardCards(prev => ({
+                    ...prev,
+                    [tempAssistantId]: persistedPayload,
+                  }));
+                })
+                .catch(err => {
+                  console.error('Failed to persist generated dashboard artifacts', err);
+                })
+            );
+            return;
+          }
+
           if (tool.name === 'image_search') {
             const imageSearch = parseImageSearchToolResult(tool.content);
             if (!imageSearch || !imageSearch.success) return;
@@ -805,6 +890,7 @@ export function ChatWindow() {
 
         onDone: async () => {
           try {
+            await Promise.all(pendingGeneratedDashboardPersistences);
             const persistedAssistantText = attachPersistedToolResults(
               finalAssistantText,
               persistedToolResults
@@ -842,6 +928,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[tempAssistantId];
                 next[savedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (generatedDashboardForAssistant) {
+              setGeneratedDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = generatedDashboardForAssistant;
                 return next;
               });
             }
@@ -938,14 +1033,17 @@ export function ChatWindow() {
       const previousContent = targetMessage.content;
       const previousWeather = weatherCards[messageId];
       const previousDashboard = dashboardCards[messageId];
+      const previousGeneratedDashboard = generatedDashboardCards[messageId];
       const previousQuery = queryCards[messageId];
       const previousWebSources = webSourcesCards[messageId];
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
+      let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
+      const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
 
     setRegeneratingMessageId(messageId);
     setIsTyping(true);
@@ -964,6 +1062,11 @@ export function ChatWindow() {
       return next;
     });
     setDashboardCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+    setGeneratedDashboardCards(prev => {
       const next = { ...prev };
       delete next[messageId];
       return next;
@@ -1069,6 +1172,37 @@ export function ChatWindow() {
             return;
           }
 
+          if (tool.name === 'generate_dashboard') {
+            const generatedDashboard = parseGeneratedDashboardToolResult(tool.content);
+            if (!generatedDashboard) return;
+
+            generatedDashboardForAssistant = generatedDashboard;
+            const persistedToolResult = { name: tool.name, content: tool.content };
+            persistedToolResults.push(persistedToolResult);
+            setGeneratedDashboardCards(prev => ({
+              ...prev,
+              [messageId]: generatedDashboard,
+            }));
+
+            pendingGeneratedDashboardPersistences.push(
+              persistGeneratedDashboardArtifacts(currentChatId, generatedDashboard, {
+                messageId: messageId.startsWith('temp-') ? undefined : messageId,
+              })
+                .then(({ payload: persistedPayload }) => {
+                  generatedDashboardForAssistant = persistedPayload;
+                  persistedToolResult.content = JSON.stringify(persistedPayload);
+                  setGeneratedDashboardCards(prev => ({
+                    ...prev,
+                    [messageId]: persistedPayload,
+                  }));
+                })
+                .catch(err => {
+                  console.error('Failed to persist regenerated dashboard artifacts', err);
+                })
+            );
+            return;
+          }
+
           if (tool.name === 'image_search') {
             const imageSearch = parseImageSearchToolResult(tool.content);
             if (!imageSearch || !imageSearch.success) return;
@@ -1089,6 +1223,7 @@ export function ChatWindow() {
 
         onDone: async () => {
           try {
+            await Promise.all(pendingGeneratedDashboardPersistences);
             const content = attachPersistedToolResults(
               finalAssistantText || previousContent,
               persistedToolResults
@@ -1123,6 +1258,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[messageId];
                 next[updatedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (updatedAssistant.id !== messageId && generatedDashboardForAssistant) {
+              setGeneratedDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = generatedDashboardForAssistant;
                 return next;
               });
             }
@@ -1216,6 +1360,10 @@ export function ChatWindow() {
         ...prev,
         [messageId]: previousDashboard,
       }));
+      setGeneratedDashboardCards(prev => ({
+        ...prev,
+        [messageId]: previousGeneratedDashboard,
+      }));
       setQueryCards(prev => ({
         ...prev,
         [messageId]: previousQuery,
@@ -1246,6 +1394,7 @@ export function ChatWindow() {
     const previousMessages = messages;
     const previousWeatherCards = weatherCards;
     const previousDashboardCards = dashboardCards;
+    const previousGeneratedDashboardCards = generatedDashboardCards;
     const previousQueryCards = queryCards;
     const previousWebSourcesCards = webSourcesCards;
     const streamController = new AbortController();
@@ -1291,6 +1440,11 @@ export function ChatWindow() {
         removedMessageIds.forEach(id => delete next[id]);
         return next;
       });
+      setGeneratedDashboardCards(prev => {
+        const next = { ...prev };
+        removedMessageIds.forEach(id => delete next[id]);
+        return next;
+      });
       setQueryCards(prev => {
         const next = { ...prev };
         removedMessageIds.forEach(id => delete next[id]);
@@ -1321,9 +1475,11 @@ export function ChatWindow() {
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
+      let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
+      const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
 
       await streamAgUiChatReply(currentChatId, payload, {
         signal: streamController.signal,
@@ -1359,6 +1515,35 @@ export function ChatWindow() {
             dashboardForAssistant = dashboard;
             persistedToolResults.push({ name: tool.name, content: tool.content });
             setDashboardCards(prev => ({ ...prev, [tempAssistantId]: dashboard }));
+            return;
+          }
+
+          if (tool.name === 'generate_dashboard') {
+            const generatedDashboard = parseGeneratedDashboardToolResult(tool.content);
+            if (!generatedDashboard) return;
+
+            generatedDashboardForAssistant = generatedDashboard;
+            const persistedToolResult = { name: tool.name, content: tool.content };
+            persistedToolResults.push(persistedToolResult);
+            setGeneratedDashboardCards(prev => ({
+              ...prev,
+              [tempAssistantId]: generatedDashboard,
+            }));
+
+            pendingGeneratedDashboardPersistences.push(
+              persistGeneratedDashboardArtifacts(currentChatId, generatedDashboard)
+                .then(({ payload: persistedPayload }) => {
+                  generatedDashboardForAssistant = persistedPayload;
+                  persistedToolResult.content = JSON.stringify(persistedPayload);
+                  setGeneratedDashboardCards(prev => ({
+                    ...prev,
+                    [tempAssistantId]: persistedPayload,
+                  }));
+                })
+                .catch(err => {
+                  console.error('Failed to persist edited dashboard artifacts', err);
+                })
+            );
             return;
           }
 
@@ -1414,6 +1599,7 @@ export function ChatWindow() {
         },
         onDone: async () => {
           try {
+            await Promise.all(pendingGeneratedDashboardPersistences);
             const persistedAssistantText = attachPersistedToolResults(
               finalAssistantText,
               persistedToolResults
@@ -1449,6 +1635,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[tempAssistantId];
                 next[savedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (generatedDashboardForAssistant) {
+              setGeneratedDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = generatedDashboardForAssistant;
                 return next;
               });
             }
@@ -1522,6 +1717,7 @@ export function ChatWindow() {
           setMessages(previousMessages);
           setWeatherCards(previousWeatherCards);
           setDashboardCards(previousDashboardCards);
+          setGeneratedDashboardCards(previousGeneratedDashboardCards);
           setQueryCards(previousQueryCards);
           setWebSourcesCards(previousWebSourcesCards);
         }
@@ -1615,6 +1811,7 @@ export function ChatWindow() {
                 attachments={msg.attachments ?? []}
                 weather={weatherCards[msg.id]}
                 dashboard={dashboardCards[msg.id]}
+                generatedDashboard={generatedDashboardCards[msg.id]}
                 query={queryCards[msg.id]}
                 webSources={webSourcesCards[msg.id]}
                 canRegenerate={

@@ -28,6 +28,18 @@ export const allowedAttachmentMimeTypesByExtension: Record<string, Set<string>> 
   '.csv': new Set(['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel']),
   '.xlsx': new Set([
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/octet-stream',
+  ]),
+  '.xlsb': new Set([
+    'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+    'application/octet-stream',
+  ]),
+  '.xls': new Set(['application/vnd.ms-excel', 'application/octet-stream']),
+  '.json': new Set(['application/json', 'text/json', 'text/plain', 'application/octet-stream']),
+  '.parquet': new Set([
+    'application/vnd.apache.parquet',
+    'application/x-parquet',
+    'application/octet-stream',
   ]),
 };
 

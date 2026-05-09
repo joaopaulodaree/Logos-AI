@@ -11,6 +11,16 @@ const CSV_SAMPLE_ROWS = 25;
 const XLSX_SAMPLE_ROWS_PER_SHEET = 20;
 const MAX_COLUMNS = 50;
 
+export const DASHBOARD_DATASET_ATTACHMENT_EXTENSIONS = new Set([
+  '.csv',
+  '.xlsx',
+  '.xlsb',
+  '.xls',
+  '.json',
+  '.parquet',
+  '.txt',
+]);
+
 export type ProcessedAttachment = {
   extractedText?: string;
   processingStatus: AttachmentProcessingStatus;
@@ -28,6 +38,10 @@ type TruncatedText = {
   text: string;
   truncated: boolean;
 };
+
+export function isDashboardDatasetAttachmentExtension(extension: string) {
+  return DASHBOARD_DATASET_ATTACHMENT_EXTENSIONS.has(extension.toLowerCase());
+}
 
 function cleanText(value: string) {
   return value
@@ -264,11 +278,20 @@ export async function processUploadBuffer(
     switch (file.extension) {
       case '.txt':
       case '.md':
+      case '.json':
         return processTextFile(file);
       case '.csv':
         return processCsvFile(file);
       case '.xlsx':
         return await processXlsxFile(file);
+      case '.xls':
+      case '.xlsb':
+      case '.parquet':
+        return {
+          processingStatus: 'unsupported',
+          processingError:
+            `O formato ${file.extension} foi aceito no upload, mas o parser estruturado ainda nao esta habilitado.`,
+        };
       case '.pdf':
         return await processPdfFile(file);
       case '.png':

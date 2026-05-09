@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node src/server.ts"
+    "start": "node src/server.ts",
+    "test": "tsx --test tests/**/*.test.ts",
+    "test:generate-dashboard": "tsx scripts/generate-dashboard-fixtures.ts && tsx --test tests/generate-dashboard.test.ts",
+    "replay:generate-dashboard": "tsx --env-file=.env scripts/replay-generate-dashboard-scenario.ts",
+    "replay:generate-dashboard:all": "tsx --env-file=.env scripts/replay-generate-dashboard-scenario.ts --all"
   },
   "keywords": [],
   "author": "",

@@ -16,6 +16,12 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   validateUploadFile,
 } from '../utils/file-validation.js';
+import { generatedDashboardToolResultSchema } from '../tools/generate-dashboard.schema.js';
+import { buildGeneratedDashboardExport } from '../services/generated-dashboard-export.service.js';
+import {
+  getGeneratedDashboardArtifactForExport,
+  persistGeneratedDashboardArtifacts,
+} from '../services/generated-dashboard-persistence.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -49,6 +55,12 @@ async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise
 function sanitizeDownloadFilename(filename: string) {
   return filename.replace(/[\r\n"]/g, '_');
 }
+
+const generatedDashboardArtifactPersistSchema = z.object({
+  messageId: z.string().uuid().optional(),
+  toolCallId: z.string().min(1).max(255).optional(),
+  payload: generatedDashboardToolResultSchema,
+});
 
 // GET /chats — list all chats for the authenticated user
 export async function listChats(request: FastifyRequest, reply: FastifyReply) {
@@ -354,6 +366,93 @@ export async function downloadChatAttachment(request: FastifyRequest, reply: Fas
       `attachment; filename="${sanitizeDownloadFilename(attachment.originalName)}"`
     )
     .send(attachment.content);
+}
+
+// POST /chats/:chatId/generated-dashboard-artifacts — persist temporary dashboard artifacts
+export async function persistChatGeneratedDashboardArtifacts(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId } = request.params as { chatId: string };
+  const parsed = generatedDashboardArtifactPersistSchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Payload invalido.' });
+  }
+
+  try {
+    const result = await persistGeneratedDashboardArtifacts({
+      chatId,
+      userId: user.id,
+      messageId: parsed.data.messageId,
+      toolCallId: parsed.data.toolCallId,
+      payload: parsed.data.payload,
+    });
+
+    return reply.status(201).send(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Nao foi possivel persistir os artefatos.';
+    const statusCode = /nao encontrado/i.test(message) ? 404 : 400;
+    return reply.status(statusCode).send({ error: message });
+  }
+}
+
+// GET /chats/:chatId/generated-dashboard-artifacts/:artifactId/exports/:format — download exported artifact
+export async function downloadGeneratedDashboardArtifactExport(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const paramsSchema = z.object({
+    chatId: z.string().uuid(),
+    artifactId: z.string().uuid(),
+    format: z.enum(['pdf', 'xlsx']),
+  });
+
+  const parsed = paramsSchema.safeParse(request.params);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Parametros invalidos.' });
+  }
+
+  const lookup = await getGeneratedDashboardArtifactForExport({
+    chatId: parsed.data.chatId,
+    userId: user.id,
+    artifactId: parsed.data.artifactId,
+    format: parsed.data.format,
+  });
+
+  if (lookup.status === 'missing') {
+    return reply.status(404).send({
+      error: 'Artefato de exportacao nao encontrado para este chat.',
+    });
+  }
+
+  if (lookup.status === 'expired') {
+    return reply.status(410).send({
+      error: 'Este artefato expirou. Gere o dashboard novamente para exportar um novo arquivo.',
+    });
+  }
+
+  try {
+    const exportedFile = await buildGeneratedDashboardExport(lookup.artifact);
+
+    return reply
+      .header('Content-Type', exportedFile.mimeType)
+      .header(
+        'Content-Disposition',
+        `attachment; filename="${sanitizeDownloadFilename(exportedFile.fileName)}"`
+      )
+      .send(exportedFile.content);
+  } catch {
+    return reply.status(400).send({
+      error: 'Nao foi possivel gerar a exportacao solicitada para este artefato.',
+    });
+  }
 }
 
 // GET /chats/:chatId/messages — get messages from a chat

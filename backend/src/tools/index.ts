@@ -3,6 +3,7 @@ import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
 import { imageSearchTool } from './image-search.tool.js';
+import { generateDashboardTool } from './generate-dashboard.tool.js';
 import { webExtractTool, webSearchTool } from './web.tools.js';
 import {
   getCardTool,
@@ -18,6 +19,11 @@ export type ToolExecutionContext = {
   chatId?: string;
   userId?: string;
   signal?: AbortSignal;
+  messages?: Array<{
+    id?: string;
+    role: 'system' | 'user' | 'assistant';
+    content: string;
+  }>;
 };
 
 type ToolDefinition = {
@@ -31,6 +37,7 @@ const staticTools = [
   weatherTool,
   browserTool,
   imageSearchTool,
+  generateDashboardTool,
   webSearchTool,
   webExtractTool,
   searchMetabaseTool,

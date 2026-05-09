@@ -1,0 +1,67 @@
+.generated-table-card {
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.generated-table-card-header h4 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.generated-table-card-header p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.generated-table-wrap {
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+}
+
+.generated-table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+}
+
+.generated-table th,
+.generated-table td {
+  padding: 9px 10px;
+  border-top: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.generated-table th {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.generated-table tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.generated-table-sort {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.generated-table-empty,
+.generated-table-summary {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.generated-table-summary {
+  margin-top: 10px;
+}

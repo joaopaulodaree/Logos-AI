@@ -58,6 +58,224 @@ export type DashboardToolResult = {
   message: string;
 };
 
+export type GeneratedDashboardArtifactKind =
+  | 'dashboard'
+  | 'chart'
+  | 'table'
+  | 'kpi'
+  | 'error';
+
+export type GeneratedDashboardArtifactStatus = 'ready' | 'partial' | 'error';
+
+export type GeneratedDashboardExportFormat = 'pdf' | 'xlsx';
+
+export type GeneratedDashboardExportTarget = {
+  format: GeneratedDashboardExportFormat;
+  label?: string;
+  scope?: 'block' | 'dashboard' | 'dataset';
+  artifactId?: string;
+  endpoint?: string;
+  fileName?: string;
+  targetBlockIds?: string[];
+};
+
+export type GeneratedDashboardBlockLayout = {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  minW?: number;
+  minH?: number;
+};
+
+export type GeneratedDashboardLayout = {
+  mode?: 'grid' | 'stack' | 'tabs';
+  columns?: number;
+  rowHeight?: number;
+  gap?: number;
+};
+
+export type GeneratedDashboardDatasetSummary = {
+  id?: string;
+  sourceType: 'attachment' | 'message_text' | 'conversation_context';
+  attachmentId?: string;
+  attachmentName?: string;
+  sheetName?: string;
+  rowCount?: number;
+  columnCount?: number;
+  truncated?: boolean;
+};
+
+export type GeneratedDashboardValue = string | number | boolean | null | Array<string | number | boolean | null>;
+
+export type GeneratedDashboardDatasetRef = {
+  datasetId?: string;
+  rowStart?: number;
+  rowEnd?: number;
+  rowCount?: number;
+  sampled?: boolean;
+};
+
+export type GeneratedDashboardFilterOption = {
+  label: string;
+  value: GeneratedDashboardValue;
+};
+
+export type GeneratedDashboardFilter = {
+  id: string;
+  label: string;
+  column: string;
+  type: 'select' | 'multi_select' | 'date_range' | 'number_range';
+  defaultValue?: GeneratedDashboardValue;
+  options?: GeneratedDashboardFilterOption[];
+};
+
+export type GeneratedDashboardMetric = {
+  key: string;
+  label: string;
+  aggregation?: 'sum' | 'avg' | 'count' | 'count_distinct' | 'min' | 'max' | 'none';
+  format?: string;
+};
+
+export type GeneratedDashboardDimension = {
+  key: string;
+  label: string;
+  type?: 'string' | 'number' | 'date' | 'boolean';
+};
+
+export type GeneratedDashboardChartSeries = {
+  key: string;
+  label: string;
+  type?: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'combo';
+  color?: string;
+  format?: string;
+};
+
+export type GeneratedDashboardChartAxis = {
+  key: string;
+  label: string;
+  type: 'category' | 'number' | 'date';
+  format?: string;
+};
+
+export type GeneratedDashboardTableColumn = {
+  key: string;
+  label: string;
+  type?: 'string' | 'number' | 'date' | 'boolean';
+  format?: string;
+  sortable?: boolean;
+};
+
+export type GeneratedDashboardBlockBase = {
+  id: string;
+  kind: GeneratedDashboardArtifactKind;
+  title?: string;
+  description?: string;
+  layout?: GeneratedDashboardBlockLayout;
+  dataset?: GeneratedDashboardDatasetRef;
+  exports?: GeneratedDashboardExportTarget[];
+};
+
+export type GeneratedDashboardContainerBlock = GeneratedDashboardBlockBase & {
+  kind: 'dashboard';
+  render?: {
+    layout?: GeneratedDashboardLayout;
+    blockIds: string[];
+    filters?: GeneratedDashboardFilter[];
+    narrative?: string;
+  };
+};
+
+export type GeneratedDashboardChartBlock = GeneratedDashboardBlockBase & {
+  kind: 'chart';
+  render?: {
+    chartType: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'combo';
+    xAxis: GeneratedDashboardChartAxis;
+    yAxis?: GeneratedDashboardChartAxis;
+    series: GeneratedDashboardChartSeries[];
+    dimensions?: GeneratedDashboardDimension[];
+    metrics?: GeneratedDashboardMetric[];
+    filters?: GeneratedDashboardFilter[];
+    data: Array<Record<string, GeneratedDashboardValue>>;
+    emptyState?: string;
+  };
+};
+
+export type GeneratedDashboardTableBlock = GeneratedDashboardBlockBase & {
+  kind: 'table';
+  render?: {
+    columns: GeneratedDashboardTableColumn[];
+    rows: Array<Record<string, GeneratedDashboardValue>>;
+    defaultSort?: {
+      column: string;
+      direction: 'asc' | 'desc';
+    };
+    filters?: GeneratedDashboardFilter[];
+    summary?: string;
+    emptyState?: string;
+  };
+};
+
+export type GeneratedDashboardKpiBlock = GeneratedDashboardBlockBase & {
+  kind: 'kpi';
+  render?: {
+    metric: GeneratedDashboardMetric;
+    value: GeneratedDashboardValue;
+    previousValue?: GeneratedDashboardValue;
+    trend?: {
+      direction: 'up' | 'down' | 'flat';
+      value?: number;
+      label?: string;
+    };
+    comparisonLabel?: string;
+    sparkline?: number[];
+  };
+};
+
+export type GeneratedDashboardErrorBlock = GeneratedDashboardBlockBase & {
+  kind: 'error';
+  render?: {
+    code: string;
+    message: string;
+    detail?: string;
+    recoverable?: boolean;
+    suggestions?: string[];
+  };
+};
+
+export type GeneratedDashboardBlock =
+  | GeneratedDashboardContainerBlock
+  | GeneratedDashboardChartBlock
+  | GeneratedDashboardTableBlock
+  | GeneratedDashboardKpiBlock
+  | GeneratedDashboardErrorBlock;
+
+export type GeneratedDashboardToolResult = {
+  kind: 'generated_dashboard_artifacts';
+  version: '1';
+  status: GeneratedDashboardArtifactStatus;
+  message: string;
+  title?: string;
+  summary?: string;
+  dataset?: GeneratedDashboardDatasetSummary;
+  layout?: GeneratedDashboardLayout;
+  exports?: GeneratedDashboardExportTarget[];
+  blocks: GeneratedDashboardBlock[];
+};
+
+export type PersistGeneratedDashboardArtifactsResponse = {
+  payload: GeneratedDashboardToolResult;
+  artifacts: Array<{
+    id: string;
+    format: GeneratedDashboardExportFormat;
+    scope: 'block' | 'dashboard' | 'dataset';
+    fileName: string;
+    endpoint: string;
+    expiresAt: string;
+  }>;
+  expiresAt: string | null;
+};
+
 export type MetabaseQueryToolResult = {
   kind: 'metabase_query_preview';
   status: 'ready' | 'setup_required';
@@ -226,6 +444,71 @@ export async function downloadAttachment(chatId: string, attachmentId: string): 
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || t(language, 'chat.downloadAttachmentFailed'));
+  }
+
+  return response.blob();
+}
+
+export async function persistGeneratedDashboardArtifacts(
+  chatId: string,
+  payload: GeneratedDashboardToolResult,
+  options?: {
+    messageId?: string;
+    toolCallId?: string;
+  }
+): Promise<PersistGeneratedDashboardArtifactsResponse> {
+  return apiFetch<PersistGeneratedDashboardArtifactsResponse>(
+    `/chats/${chatId}/generated-dashboard-artifacts`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        messageId: options?.messageId,
+        toolCallId: options?.toolCallId,
+        payload,
+      }),
+    }
+  );
+}
+
+export function getGeneratedDashboardExportUrl(
+  chatId: string,
+  artifactId: string,
+  format: GeneratedDashboardExportFormat,
+  endpoint?: string
+) {
+  if (endpoint?.startsWith('http://') || endpoint?.startsWith('https://')) {
+    return endpoint;
+  }
+
+  if (endpoint?.startsWith('/generate-dashboard-replay/')) {
+    return endpoint;
+  }
+
+  return endpoint
+    ? `${API_BASE}${endpoint}`
+    : `${API_BASE}/chats/${chatId}/generated-dashboard-artifacts/${artifactId}/exports/${format}`;
+}
+
+export async function downloadGeneratedDashboardExport(
+  chatId: string,
+  artifactId: string,
+  format: GeneratedDashboardExportFormat,
+  endpoint?: string
+): Promise<Blob> {
+  const language = loadCachedSettings().language;
+  const token = localStorage.getItem('auth_token');
+  const response = await fetch(
+    getGeneratedDashboardExportUrl(chatId, artifactId, format, endpoint),
+    {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    }
+  );
 
   if (!response.ok) {
     const text = await response.text();
@@ -463,6 +746,7 @@ function formatToolName(toolName: string | undefined, language: UserLanguage) {
   const labels: Record<string, string> = {
     get_weather: t(language, 'tool.weather'),
     get_dashboard: t(language, 'tool.dashboard'),
+    generate_dashboard: t(language, 'tool.dashboard'),
     preview_metabase_query: t(language, 'tool.metabaseQuery'),
     web_search: t(language, 'tool.webSearch'),
     web_extract: t(language, 'tool.webExtract'),

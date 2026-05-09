@@ -1,0 +1,44 @@
+.generated-kpi-card {
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 14px;
+  background:
+    linear-gradient(135deg, rgba(79, 124, 255, 0.12), rgba(255, 255, 255, 0.03));
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.generated-kpi-label {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.generated-kpi-value {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.1;
+}
+
+.generated-kpi-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  flex-wrap: wrap;
+}
+
+.generated-kpi-trend.direction-up {
+  color: #10b981;
+}
+
+.generated-kpi-trend.direction-down {
+  color: #ef4444;
+}
+
+.generated-kpi-trend small {
+  color: var(--text-secondary);
+}

@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import type { ChatCompletionToolChoiceOption } from 'openai/resources/chat/completions';
 import { executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
 import { getProjectContextForChat } from './projects.repository.js';
@@ -47,6 +48,18 @@ const TOOL_USE_GUIDANCE = [
   '- If web_search or web_extract returns success=false, explain the failure briefly and do not pretend web evidence exists.',
   '- If extracted text is truncated, say the answer is based on the available extracted portion when that matters.',
   '- Keep web answers grounded in tool results. Separate source-backed facts from your own reasoning when needed.',
+  '',
+  'Generate dashboard tool:',
+  '- Use generate_dashboard when the user asks to build, analyze, summarize, or visualize user-provided tabular data as a dashboard, chart, graph, KPI view, or table.',
+  '- Treat pasted CSV, JSON arrays, markdown tables, TSV, and other clearly tabular text in the latest user message as valid user-provided data.',
+  '- Treat user-uploaded tabular attachments in the current chat as valid user-provided data.',
+  '- When the user provides analyzable data and asks for a table, summary table, ranking, totals, or grouped breakdown, call generate_dashboard instead of answering with a plain-text or Markdown table.',
+  '- If the user asks for a dashboard/chart/table but no analyzable data is present in the latest message or chat context, ask the user to upload a file or paste the data before calling generate_dashboard.',
+  '- If the user asks only for conceptual advice, chart recommendations, or how they should analyze data without providing actual data, answer normally and do not call generate_dashboard.',
+  '- If the user specifies chart type, dimensions, metrics, grouping, or filters, preserve those instructions as closely as possible in the generate_dashboard request.',
+  '- If the user asks for multiple visual artifacts in one response, prefer a single generate_dashboard call that requests all of them together.',
+  '- After generate_dashboard succeeds, keep narrative short and do not duplicate the artifact contents as a second plain-text table unless the user explicitly asks for prose transcription.',
+  '- If the available data is ambiguous across multiple files or sheets and reliable execution depends on clarification, ask a short follow-up question instead of guessing.',
   '',
   'Metabase tools:',
   '- Use Metabase tools only to read and show data.',
@@ -135,15 +148,25 @@ export async function streamAgentReplyWithTools(
     ...(projectSystemMessage ? [projectSystemMessage] : []),
     ...enrichedMessages,
   ];
+  let forceGenerateDashboardOnNextCompletion = shouldForceGenerateDashboardTool(messages);
 
   while (true) {
     context?.signal?.throwIfAborted();
+    const toolChoice = forceGenerateDashboardOnNextCompletion
+      ? ({
+          type: 'function',
+          function: {
+            name: 'generate_dashboard',
+          },
+        } satisfies ChatCompletionToolChoiceOption)
+      : 'auto';
+    forceGenerateDashboardOnNextCompletion = false;
 
     const stream = await getGroqClient().chat.completions.create({
       model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
       messages: modelMessages,
       tools: modelTools,
-      tool_choice: 'auto',
+      tool_choice: toolChoice,
       stream: true,
       temperature: 0.7,
     }, {
@@ -241,7 +264,10 @@ export async function streamAgentReplyWithTools(
 
     for (const toolCall of completedToolCalls) {
       context?.signal?.throwIfAborted();
-      const result = await executeTool(toolCall.name, toolCall.arguments, context);
+      const result = await executeTool(toolCall.name, toolCall.arguments, {
+        ...context,
+        messages,
+      });
       context?.signal?.throwIfAborted();
       const content = JSON.stringify(result);
 
@@ -253,6 +279,57 @@ export async function streamAgentReplyWithTools(
       });
     }
   }
+}
+
+export function shouldForceGenerateDashboardTool(messages: ChatMessage[]) {
+  const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+  if (!latestUserMessage) return false;
+
+  const latestContent = normalizeForToolRouting(latestUserMessage.content);
+  const asksForGeneratedDashboard =
+    /\b(dashboard|painel|grafico|graficos|chart|charts|barra|barras|linha|linhas|pizza|pie|donut|rosca|tabela|table|kpi|visualizacao|visualizar)\b/.test(
+      latestContent
+    );
+
+  if (!asksForGeneratedDashboard) return false;
+
+  if (hasInlineTabularData(latestUserMessage.content)) return true;
+
+  const mentionsTabularAttachment =
+    /\b(csv|xlsx|xls|planilha|arquivo anexado|anexo|anexado|attached file|spreadsheet)\b/.test(
+      latestContent
+    );
+
+  if (mentionsTabularAttachment) return true;
+
+  return messages.some(
+    (message) => message.role === 'user' && message !== latestUserMessage && hasInlineTabularData(message.content)
+  );
+}
+
+function normalizeForToolRouting(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function hasInlineTabularData(value: string) {
+  const lines = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const csvLikeLines = lines.filter((line) => line.split(',').length >= 2);
+  if (csvLikeLines.length >= 2) return true;
+
+  const markdownTableLines = lines.filter((line) => line.includes('|') && line.split('|').length >= 3);
+  if (markdownTableLines.length >= 2) return true;
+
+  const tsvLikeLines = lines.filter((line) => line.split('\t').length >= 2);
+  if (tsvLikeLines.length >= 2) return true;
+
+  return /^\s*\[\s*\{[\s\S]+\}\s*\]\s*$/.test(value);
 }
 
 function sanitizeGeneratedTitle(rawTitle: string) {

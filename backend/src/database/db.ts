@@ -126,6 +126,22 @@ export async function initializeDatabase() {
         PRIMARY KEY (message_id, attachment_id)
       );
 
+      CREATE TABLE IF NOT EXISTS generated_dashboard_artifacts (
+        id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+        tool_call_id TEXT,
+        format TEXT NOT NULL CHECK(format IN ('pdf', 'xlsx')),
+        scope TEXT NOT NULL CHECK(scope IN ('block', 'dashboard', 'dataset')),
+        source_artifact_id TEXT,
+        target_block_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        file_name TEXT NOT NULL,
+        payload JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS user_settings (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         theme TEXT NOT NULL DEFAULT 'dark',
@@ -169,6 +185,10 @@ export async function initializeDatabase() {
       CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
       CREATE INDEX IF NOT EXISTS idx_attachments_chat_id ON attachments(chat_id);
       CREATE INDEX IF NOT EXISTS idx_attachments_user_id ON attachments(user_id);
+      CREATE INDEX IF NOT EXISTS idx_generated_dashboard_artifacts_chat_user
+        ON generated_dashboard_artifacts(chat_id, user_id);
+      CREATE INDEX IF NOT EXISTS idx_generated_dashboard_artifacts_expires_at
+        ON generated_dashboard_artifacts(expires_at);
       CREATE INDEX IF NOT EXISTS idx_project_sources_project_id ON project_sources(project_id);
       CREATE INDEX IF NOT EXISTS idx_project_sources_user_id ON project_sources(user_id);
       CREATE INDEX IF NOT EXISTS idx_message_attachments_attachment_id ON message_attachments(attachment_id);

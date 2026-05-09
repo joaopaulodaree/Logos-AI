@@ -2,9 +2,11 @@ import { FastifyInstance } from 'fastify';
 import {
   createChat,
   deleteChat,
+  downloadGeneratedDashboardArtifactExport,
   downloadChatAttachment,
   getChatMessages,
   listChats,
+  persistChatGeneratedDashboardArtifacts,
   saveMessage,
   streamAgUiChatReply,
   suggestChatTitle,
@@ -21,6 +23,11 @@ export async function chatRoutes(app: FastifyInstance) {
   app.delete('/chats/:chatId', deleteChat);
   app.post('/chats/:chatId/attachments', uploadChatAttachments);
   app.get('/chats/:chatId/attachments/:attachmentId', downloadChatAttachment);
+  app.post('/chats/:chatId/generated-dashboard-artifacts', persistChatGeneratedDashboardArtifacts);
+  app.get(
+    '/chats/:chatId/generated-dashboard-artifacts/:artifactId/exports/:format',
+    downloadGeneratedDashboardArtifactExport
+  );
   app.get('/chats/:chatId/messages', getChatMessages);
   app.post('/chats/:chatId/messages', saveMessage);
   app.patch('/chats/:chatId/messages/:messageId', updateAssistantMessage);
