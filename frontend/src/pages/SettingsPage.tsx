@@ -115,7 +115,7 @@ export function SettingsPage() {
         setSecretKey(res.connector?.config.secretKey ?? '');
       } catch (error) {
         if (active) {
-          setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao carregar conector.');
+          setConnectorErrorMsg(error instanceof Error ? error.message : t(language, 'settings.loadConnectorFailed'));
         }
       } finally {
         if (active) setIsLoading(false);
@@ -155,7 +155,7 @@ export function SettingsPage() {
       setMetabase(res.connector);
       setConnectorStatusMsg(t(language, 'settings.metabaseSaved'));
     } catch (error) {
-      setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar conector.');
+      setConnectorErrorMsg(error instanceof Error ? error.message : t(language, 'settings.saveConnectorFailed'));
     } finally {
       setIsSavingConnector(false);
     }
@@ -173,7 +173,7 @@ export function SettingsPage() {
       setSecretKey('');
       setConnectorStatusMsg(t(language, 'settings.metabaseRemoved'));
     } catch (error) {
-      setConnectorErrorMsg(error instanceof Error ? error.message : 'Falha ao remover conector.');
+      setConnectorErrorMsg(error instanceof Error ? error.message : t(language, 'settings.removeConnectorFailed'));
     }
   }
 
@@ -191,7 +191,7 @@ export function SettingsPage() {
       setSettings(res.settings);
       setGeneralStatusMsg(t(res.settings.language, 'settings.preferencesSaved'));
     } catch (error) {
-      setGeneralErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar preferencias.');
+      setGeneralErrorMsg(error instanceof Error ? error.message : t(language, 'settings.savePreferencesFailed'));
     } finally {
       setIsSavingPreferences(false);
     }
@@ -208,7 +208,7 @@ export function SettingsPage() {
       setSettings(res.settings);
       setInstructionsStatusMsg(t(res.settings.language, 'settings.instructionsSaved'));
     } catch (error) {
-      setInstructionsErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar instrucoes.');
+      setInstructionsErrorMsg(error instanceof Error ? error.message : t(language, 'settings.saveInstructionsFailed'));
     } finally {
       setIsSavingInstructions(false);
     }
@@ -237,7 +237,7 @@ export function SettingsPage() {
       setConfirmPassword('');
       setAccountStatusMsg(t(language, 'settings.passwordChanged'));
     } catch (error) {
-      setAccountErrorMsg(error instanceof Error ? error.message : 'Falha ao alterar senha.');
+      setAccountErrorMsg(error instanceof Error ? error.message : t(language, 'settings.changePasswordFailed'));
     } finally {
       setIsSavingPassword(false);
     }
@@ -256,7 +256,7 @@ export function SettingsPage() {
       logout();
       navigate('/login', { replace: true });
     } catch (error) {
-      setAccountErrorMsg(error instanceof Error ? error.message : 'Falha ao excluir conta.');
+      setAccountErrorMsg(error instanceof Error ? error.message : t(language, 'settings.deleteAccountFailed'));
     } finally {
       setIsDeletingAccount(false);
     }
@@ -554,7 +554,7 @@ export function SettingsPage() {
                           type="text"
                           value={deleteConfirmation}
                           onChange={(event) => setDeleteConfirmation(event.target.value)}
-                          placeholder="DELETE"
+                          placeholder={t(language, 'settings.deleteConfirmationPlaceholder')}
                         />
                       </div>
                     </label>
@@ -589,7 +589,7 @@ export function SettingsPage() {
                         <Link2 size={15} />
                         <input
                           type="url"
-                          placeholder="http://localhost:3000"
+                          placeholder={t(language, 'settings.siteUrlPlaceholder')}
                           value={siteUrl}
                           onChange={(event) => setSiteUrl(event.target.value)}
                         />
@@ -602,7 +602,7 @@ export function SettingsPage() {
                         <KeyRound size={15} />
                         <input
                           type="password"
-                          placeholder="API key"
+                          placeholder={t(language, 'settings.apiKeyPlaceholder')}
                           value={apiKey}
                           onChange={(event) => setApiKey(event.target.value)}
                         />
@@ -615,7 +615,7 @@ export function SettingsPage() {
                         <KeyRound size={15} />
                         <input
                           type="password"
-                          placeholder="Secret key"
+                          placeholder={t(language, 'settings.secretKeyPlaceholder')}
                           value={secretKey}
                           onChange={(event) => setSecretKey(event.target.value)}
                         />

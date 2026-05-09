@@ -1,5 +1,7 @@
 import { Table2 } from 'lucide-react';
 import type { MetabaseQueryToolResult } from '../../services/chat.service';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import './MetabaseQueryCard.css';
 
 type MetabaseQueryCardProps = {
@@ -13,16 +15,18 @@ function formatCell(value: unknown) {
 }
 
 export function MetabaseQueryCard({ query }: MetabaseQueryCardProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   const rows = query.rows ?? [];
   const columns = rows.length > 0 ? Object.keys(rows[0] ?? {}) : [];
 
   return (
-    <section className="metabase-query-card" aria-label="Resultado da query">
+    <section className="metabase-query-card" aria-label={t(language, 'metabaseQuery.ariaLabel')}>
       <header className="metabase-query-card-header">
         <div className="metabase-query-card-title">
           <Table2 size={18} />
           <div>
-            <h3>Query Metabase</h3>
+            <h3>{t(language, 'metabaseQuery.title')}</h3>
             <p>{query.message}</p>
           </div>
         </div>

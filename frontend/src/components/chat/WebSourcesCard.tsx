@@ -1,5 +1,7 @@
 import { ExternalLink, Globe2 } from 'lucide-react';
 import type { WebSourcesToolResult } from '../../services/chat.service';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import './WebSourcesCard.css';
 
 type WebSourcesCardProps = {
@@ -17,15 +19,17 @@ function getDisplayHost(source: { source?: string; url: string }) {
 }
 
 export function WebSourcesCard({ webSources }: WebSourcesCardProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   if (webSources.sources.length === 0) return null;
 
   return (
-    <section className="web-sources-card" aria-label="Fontes web">
+    <section className="web-sources-card" aria-label={t(language, 'webSources.ariaLabel')}>
       <header className="web-sources-card-header">
         <div className="web-sources-card-title">
           <Globe2 size={18} />
           <div>
-            <h3>Fontes</h3>
+            <h3>{t(language, 'webSources.title')}</h3>
             <p>{webSources.message}</p>
           </div>
         </div>

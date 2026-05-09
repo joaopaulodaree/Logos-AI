@@ -16,6 +16,8 @@ import { DashboardCard } from './DashboardCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
 import { WebSourcesCard } from './WebSourcesCard';
 import { AttachmentList } from './AttachmentList';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import type {
   ChatAttachment,
   DashboardToolResult,
@@ -138,6 +140,8 @@ export function ChatMessage({
   canEdit = false,
   onEdit,
 }: ChatMessageProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [draftContent, setDraftContent] = useState(content);
@@ -207,12 +211,12 @@ export function ChatMessage({
                     rows={Math.min(8, Math.max(2, draftContent.split('\n').length))}
                     autoFocus
                   />
-                  <div className="user-edit-actions" aria-label="Acoes da edicao">
+                  <div className="user-edit-actions" aria-label={t(language, 'message.editActions')}>
                     <button
                       type="button"
                       className="user-edit-icon-btn"
                       onClick={cancelEditing}
-                      title="Cancelar edicao"
+                      title={t(language, 'message.cancelEdit')}
                     >
                       <X size={16} />
                     </button>
@@ -221,7 +225,7 @@ export function ChatMessage({
                       className="user-edit-icon-btn primary"
                       onClick={saveEdit}
                       disabled={!draftContent.trim()}
-                      title="Salvar e reenviar"
+                      title={t(language, 'message.saveAndResend')}
                     >
                       <Check size={16} />
                     </button>
@@ -235,15 +239,15 @@ export function ChatMessage({
               )}
             </div>
             {!isEditing && canEdit && (
-              <div className="message-actions user-message-actions" aria-label="Acoes da mensagem">
+              <div className="message-actions user-message-actions" aria-label={t(language, 'message.messageActions')}>
                 <button
                   type="button"
                   className="message-action-btn user-hover-action"
                   onClick={startEditing}
-                  title="Editar mensagem"
+                  title={t(language, 'message.editMessage')}
                 >
                   <Pencil size={16} />
-                  <span>Editar</span>
+                  <span>{t(language, 'message.edit')}</span>
                 </button>
               </div>
             )}
@@ -293,16 +297,16 @@ export function ChatMessage({
                 </ReactMarkdown>
               </div>
 
-              <div className="message-actions" aria-label="Acoes da mensagem">
+              <div className="message-actions" aria-label={t(language, 'message.messageActions')}>
                 <button
                   type="button"
                   className="message-action-btn"
                   onClick={handleCopy}
                   disabled={!content}
-                  title={copied ? 'Copiado' : 'Copiar resposta'}
+                  title={copied ? t(language, 'message.copied') : t(language, 'message.copyResponse')}
                 >
                   {copied ? <Check size={16} /> : <Copy size={16} />}
-                  <span>{copied ? 'Copiado' : 'Copiar'}</span>
+                  <span>{copied ? t(language, 'message.copied') : t(language, 'message.copy')}</span>
                 </button>
 
                 <button
@@ -310,10 +314,10 @@ export function ChatMessage({
                   className="message-action-btn"
                   onClick={onRegenerate}
                   disabled={!canRegenerate || isRegenerating}
-                  title="Refazer resposta"
+                  title={t(language, 'message.redoResponse')}
                 >
                   <RotateCcw size={16} />
-                  <span>{isRegenerating ? 'Refazendo' : 'Refazer'}</span>
+                  <span>{isRegenerating ? t(language, 'message.redoing') : t(language, 'message.redo')}</span>
                 </button>
               </div>
             </>

@@ -12,6 +12,7 @@ import {
   type Project,
 } from '../services/projects.service';
 import { useAuth } from './AuthContext';
+import { t } from '../i18n';
 
 type WorkspaceTab = 'chat' | 'sources';
 
@@ -43,7 +44,8 @@ interface ChatContextType {
 const ChatContext = createContext<ChatContextType | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, settings } = useAuth();
+  const language = settings.language;
   const [chats, setChats] = useState<Chat[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
@@ -184,10 +186,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
       void loadProjects();
     } catch (err) {
-      alert('Erro ao apagar chat: ' + (err as Error).message);
+      alert(t(language, 'chat.deleteChatFailed', { message: (err as Error).message }));
       console.error('Failed to delete chat:', err);
     }
-  }, [chats, currentChatId, currentProjectId, loadProjects]);
+  }, [chats, currentChatId, currentProjectId, loadProjects, language]);
 
   const currentProject = projects.find(project => project.id === currentProjectId) ?? null;
 

@@ -19,6 +19,15 @@ const filterValueSchema = z.union([
   z.array(z.string()),
 ]);
 
+const positiveIntegerInputSchema = z.union([
+  z.number().int().positive(),
+  z.string().regex(/^\d+$/),
+]);
+
+function normalizePositiveInteger(value: z.infer<typeof positiveIntegerInputSchema>) {
+  return typeof value === 'string' ? Number.parseInt(value, 10) : value;
+}
+
 function base64Url(value: string | Buffer) {
   return Buffer.from(value)
     .toString('base64')
@@ -254,7 +263,7 @@ export const getDashboardTool = createTool({
   description:
     'Return an embeddable Metabase dashboard by id. Use list_dashboards first if you do not know the id.',
   inputSchema: z.object({
-    dashboardId: z.number().int().positive().describe('Metabase dashboard id.'),
+    dashboardId: positiveIntegerInputSchema.describe('Metabase dashboard id.'),
     dashboardName: z.string().optional(),
     filters: z.record(z.string(), filterValueSchema).optional(),
   }),
@@ -271,11 +280,12 @@ export const getDashboardTool = createTool({
   execute: async (inputData, context) => {
     try {
       const userId = (context as { userId?: string } | undefined)?.userId;
-      const dashboard = await getMetabaseDashboard(inputData.dashboardId, userId);
+      const dashboardId = normalizePositiveInteger(inputData.dashboardId);
+      const dashboard = await getMetabaseDashboard(dashboardId, userId);
       const title =
         typeof dashboard.name === 'string'
           ? dashboard.name
-          : inputData.dashboardName || `Dashboard ${inputData.dashboardId}`;
+          : inputData.dashboardName || `Dashboard ${dashboardId}`;
       const description =
         typeof dashboard.description === 'string' ? dashboard.description : undefined;
       const enableEmbedding = dashboard.enable_embedding;
@@ -284,7 +294,7 @@ export const getDashboardTool = createTool({
         return {
           kind: 'metabase_dashboard' as const,
           status: 'setup_required' as const,
-          dashboardId: inputData.dashboardId,
+          dashboardId,
           title,
           description,
           height: 560,
@@ -293,13 +303,13 @@ export const getDashboardTool = createTool({
         };
       }
 
-      const url = await getMetabaseEmbedUrl(inputData.dashboardId, inputData.filters, userId);
+      const url = await getMetabaseEmbedUrl(dashboardId, inputData.filters, userId);
 
       if (!url) {
         return {
           kind: 'metabase_dashboard' as const,
           status: 'setup_required' as const,
-          dashboardId: inputData.dashboardId,
+          dashboardId,
           title,
           description,
           height: 560,
@@ -311,7 +321,7 @@ export const getDashboardTool = createTool({
       return {
         kind: 'metabase_dashboard' as const,
         status: 'ready' as const,
-        dashboardId: inputData.dashboardId,
+        dashboardId,
         title,
         description,
         url,
@@ -319,11 +329,12 @@ export const getDashboardTool = createTool({
         message: `Dashboard "${title}" ready for viewing.`,
       };
     } catch (error) {
+      const dashboardId = normalizePositiveInteger(inputData.dashboardId);
       return {
         kind: 'metabase_dashboard' as const,
         status: 'setup_required' as const,
-        dashboardId: inputData.dashboardId,
-        title: inputData.dashboardName || `Dashboard ${inputData.dashboardId}`,
+        dashboardId,
+        title: inputData.dashboardName || `Dashboard ${dashboardId}`,
         height: 560,
         message: error instanceof Error ? error.message : 'Failed to load dashboard.',
       };
@@ -335,7 +346,7 @@ export const getCardTool = createTool({
   id: 'get_card',
   description: 'Fetch a Metabase card/question by id.',
   inputSchema: z.object({
-    cardId: z.number().int().positive(),
+    cardId: positiveIntegerInputSchema,
   }),
   outputSchema: z.object({
     kind: z.literal('metabase_card'),
@@ -347,19 +358,21 @@ export const getCardTool = createTool({
   execute: async (inputData, context) => {
     try {
       const userId = (context as { userId?: string } | undefined)?.userId;
-      const card = await getMetabaseCard(inputData.cardId, userId);
+      const cardId = normalizePositiveInteger(inputData.cardId);
+      const card = await getMetabaseCard(cardId, userId);
       return {
         kind: 'metabase_card' as const,
         status: 'ready' as const,
-        cardId: inputData.cardId,
+        cardId,
         card,
-        message: `Card ${inputData.cardId} loaded.`,
+        message: `Card ${cardId} loaded.`,
       };
     } catch (error) {
+      const cardId = normalizePositiveInteger(inputData.cardId);
       return {
         kind: 'metabase_card' as const,
         status: 'setup_required' as const,
-        cardId: inputData.cardId,
+        cardId,
         message: error instanceof Error ? error.message : 'Failed to load card.',
       };
     }
@@ -371,7 +384,7 @@ export const metabaseQueryPreviewTool = createTool({
   description:
     'Execute SQL against Metabase and return the raw result payload. Use this only for reading data.',
   inputSchema: z.object({
-    databaseId: z.number().int().positive(),
+    databaseId: positiveIntegerInputSchema,
     sql: z.string().min(1),
   }),
   outputSchema: z.object({
@@ -383,8 +396,9 @@ export const metabaseQueryPreviewTool = createTool({
   }),
   execute: async (inputData, context) => {
     try {
+      const databaseId = normalizePositiveInteger(inputData.databaseId);
       const result = await runMetabaseDatasetQuery(
-        questionDatasetQuery(inputData.databaseId, inputData.sql),
+        questionDatasetQuery(databaseId, inputData.sql),
         (context as { userId?: string } | undefined)?.userId
       );
       const rows = extractDatasetRows(result);

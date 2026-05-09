@@ -1,4 +1,6 @@
 import { API_BASE } from '../config/api';
+import { t } from '../i18n';
+import { loadCachedSettings } from '../utils/user-preferences';
 import type { AttachmentStatus, FailedAttachmentUpload } from './chat.service';
 
 export interface Project {
@@ -90,6 +92,7 @@ export async function uploadProjectSources(
 }
 
 export async function downloadProjectSource(projectId: string, sourceId: string): Promise<Blob> {
+  const language = loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
   const response = await fetch(`${API_BASE}/projects/${projectId}/sources/${sourceId}`, {
     headers: {
@@ -99,7 +102,7 @@ export async function downloadProjectSource(projectId: string, sourceId: string)
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || 'Erro ao baixar fonte do projeto.');
+    throw new Error(text || t(language, 'projectSources.downloadProjectSourceFailed'));
   }
 
   return response.blob();

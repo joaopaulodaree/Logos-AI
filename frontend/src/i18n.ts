@@ -107,7 +107,117 @@ type TranslationKey =
   | 'settings.otherConnectors'
   | 'settings.otherConnectorsDesc'
   | 'settings.comingSoon'
-  | 'settings.moreConnectorsSoon';
+  | 'settings.moreConnectorsSoon'
+  | 'login.emailPlaceholder'
+  | 'sidebar.createProjectFailed'
+  | 'sidebar.removeProjectFailed'
+  | 'chat.activeProject'
+  | 'chat.noProject'
+  | 'chat.sourcesTab'
+  | 'chat.loadingMessages'
+  | 'chat.emptyGreeting'
+  | 'chat.disclaimer'
+  | 'chat.preparingConversation'
+  | 'chat.uploadingFiles'
+  | 'chat.updatingMessage'
+  | 'chat.responseInterrupted'
+  | 'chat.errorPrefix'
+  | 'chat.errorGeneratingNewResponse'
+  | 'chat.analyzeAttachments'
+  | 'chat.sourcesConsulted'
+  | 'chat.imageSourcesConsulted'
+  | 'chat.downloadAttachmentFailed'
+  | 'chat.startStreamingFailed'
+  | 'chatinput.fileBlocked'
+  | 'chatinput.fileTypeNotAllowed'
+  | 'chatinput.fileTooLarge'
+  | 'chatinput.emptyFile'
+  | 'chatinput.fileLimitExceeded'
+  | 'chatinput.attachedFiles'
+  | 'chatinput.removeFile'
+  | 'chatinput.addFiles'
+  | 'chatinput.waitingResponse'
+  | 'chatinput.typeMessage'
+  | 'chatinput.stopResponse'
+  | 'chatinput.sendMessage'
+  | 'message.editActions'
+  | 'message.cancelEdit'
+  | 'message.saveAndResend'
+  | 'message.messageActions'
+  | 'message.editMessage'
+  | 'message.edit'
+  | 'message.copied'
+  | 'message.copyResponse'
+  | 'message.copy'
+  | 'message.redoResponse'
+  | 'message.redoing'
+  | 'message.redo'
+  | 'attachment.attachedFiles'
+  | 'attachment.ready'
+  | 'attachment.unsupported'
+  | 'attachment.error'
+  | 'attachment.downloadFile'
+  | 'attachment.download'
+  | 'projectSources.loadFailed'
+  | 'projectSources.uploadFailed'
+  | 'projectSources.downloadFailed'
+  | 'projectSources.downloadProjectSourceFailed'
+  | 'projectSources.removeFailed'
+  | 'projectSources.uploadSummary'
+  | 'projectSources.uploadSummaryPartial'
+  | 'projectSources.removed'
+  | 'projectSources.uploading'
+  | 'projectSources.addSources'
+  | 'projectSources.noActiveProject'
+  | 'projectSources.noActiveProjectDesc'
+  | 'projectSources.title'
+  | 'projectSources.description'
+  | 'projectSources.loading'
+  | 'projectSources.emptyTitle'
+  | 'projectSources.emptyDescription'
+  | 'projectSources.download'
+  | 'projectSources.remove'
+  | 'projectSources.ready'
+  | 'projectSources.unsupported'
+  | 'projectSources.error'
+  | 'settings.loadConnectorFailed'
+  | 'settings.saveConnectorFailed'
+  | 'settings.removeConnectorFailed'
+  | 'settings.savePreferencesFailed'
+  | 'settings.saveInstructionsFailed'
+  | 'settings.changePasswordFailed'
+  | 'settings.deleteAccountFailed'
+  | 'settings.deleteConfirmationPlaceholder'
+  | 'settings.siteUrlPlaceholder'
+  | 'settings.apiKeyPlaceholder'
+  | 'settings.secretKeyPlaceholder'
+  | 'weather.ariaLabel'
+  | 'weather.feelsLike'
+  | 'weather.humidity'
+  | 'weather.wind'
+  | 'webSources.ariaLabel'
+  | 'webSources.title'
+  | 'metabaseQuery.ariaLabel'
+  | 'metabaseQuery.title'
+  | 'stream.startingReply'
+  | 'stream.organizingContext'
+  | 'stream.writingReply'
+  | 'stream.finishingText'
+  | 'stream.usingTool'
+  | 'stream.preparingTool'
+  | 'stream.executingTool'
+  | 'stream.toolResultReceived'
+  | 'stream.finishing'
+  | 'stream.flowError'
+  | 'stream.processing'
+  | 'tool.weather'
+  | 'tool.dashboard'
+  | 'tool.metabaseQuery'
+  | 'tool.webSearch'
+  | 'tool.webExtract'
+  | 'tool.imageSearch'
+  | 'tool.generic'
+  | 'chat.deleteChatFailed';
 
 type TranslationMap = Record<TranslationKey, string>;
 
@@ -133,6 +243,7 @@ const ptBR: TranslationMap = {
   'login.passwordMin': 'A senha deve ter pelo menos 6 caracteres.',
   'login.passwordMismatch': 'As senhas nao coincidem.',
   'login.unknownError': 'Ocorreu um erro. Tente novamente.',
+  'login.emailPlaceholder': 'seu@email.com',
   'login.signingIn': 'Entrando...',
   'login.creatingAccount': 'Criando conta...',
   'strength.weak': 'Fraca',
@@ -158,6 +269,8 @@ const ptBR: TranslationMap = {
   'sidebar.deleteProjectBody':
     'Projeto {name} sera removido com todas as fontes e chats vinculados. Tem certeza que deseja excluir? Essa acao nao pode ser desfeita.',
   'sidebar.deletingProject': 'Excluindo...',
+  'sidebar.createProjectFailed': 'Falha ao criar projeto.',
+  'sidebar.removeProjectFailed': 'Falha ao remover projeto.',
   'settings.title': 'Configuracoes',
   'settings.subtitle': 'Gerencie preferencias, conta e conectores.',
   'settings.backToChat': 'Voltar para chat',
@@ -224,6 +337,113 @@ const ptBR: TranslationMap = {
     'Estrutura pronta para Salesforce, Postgres, BigQuery e outros.',
   'settings.comingSoon': 'Em breve',
   'settings.moreConnectorsSoon': 'Novos conectores aparecerao aqui.',
+  'chat.activeProject': 'Projeto ativo',
+  'chat.noProject': 'Sem projeto',
+  'chat.sourcesTab': 'Sources',
+  'chat.loadingMessages': 'Carregando mensagens...',
+  'chat.emptyGreeting': 'Como posso ajudar voce hoje?',
+  'chat.disclaimer': 'Logos pode produzir informacoes imprecisas sobre pessoas, lugares ou fatos.',
+  'chat.preparingConversation': 'Preparando conversa',
+  'chat.uploadingFiles': 'Enviando arquivos',
+  'chat.updatingMessage': 'Atualizando mensagem',
+  'chat.responseInterrupted': 'Resposta interrompida.',
+  'chat.errorPrefix': 'Erro: {message}',
+  'chat.errorGeneratingNewResponse': 'Erro ao gerar nova resposta.',
+  'chat.analyzeAttachments': 'Analise os arquivos anexados.',
+  'chat.sourcesConsulted': 'Fontes consultadas.',
+  'chat.imageSourcesConsulted': 'Fontes consultadas na busca por imagem.',
+  'chat.downloadAttachmentFailed': 'Erro ao baixar anexo.',
+  'chat.startStreamingFailed': 'Erro ao iniciar streaming AG-UI.',
+  'chatinput.fileBlocked': 'Tipo de arquivo bloqueado por seguranca.',
+  'chatinput.fileTypeNotAllowed': 'Tipo de arquivo nao permitido: {extension}.',
+  'chatinput.fileTooLarge': 'Arquivo excede 10 MB ({size}).',
+  'chatinput.emptyFile': 'Arquivo vazio nao e permitido.',
+  'chatinput.fileLimitExceeded': 'Limite de {maxFiles} arquivos por mensagem excedido.',
+  'chatinput.attachedFiles': 'Arquivos anexados',
+  'chatinput.removeFile': 'Remover arquivo',
+  'chatinput.addFiles': 'Adicionar arquivos',
+  'chatinput.waitingResponse': 'Aguardando resposta...',
+  'chatinput.typeMessage': 'Digite sua mensagem...',
+  'chatinput.stopResponse': 'Parar resposta',
+  'chatinput.sendMessage': 'Enviar mensagem',
+  'message.editActions': 'Acoes da edicao',
+  'message.cancelEdit': 'Cancelar edicao',
+  'message.saveAndResend': 'Salvar e reenviar',
+  'message.messageActions': 'Acoes da mensagem',
+  'message.editMessage': 'Editar mensagem',
+  'message.edit': 'Editar',
+  'message.copied': 'Copiado',
+  'message.copyResponse': 'Copiar resposta',
+  'message.copy': 'Copiar',
+  'message.redoResponse': 'Refazer resposta',
+  'message.redoing': 'Refazendo',
+  'message.redo': 'Refazer',
+  'attachment.attachedFiles': 'Arquivos anexados',
+  'attachment.ready': 'Pronto',
+  'attachment.unsupported': 'Nao suportado',
+  'attachment.error': 'Erro',
+  'attachment.downloadFile': 'Baixar arquivo',
+  'attachment.download': 'Baixar',
+  'projectSources.loadFailed': 'Falha ao carregar fontes.',
+  'projectSources.uploadFailed': 'Falha no upload.',
+  'projectSources.downloadFailed': 'Falha ao baixar fonte.',
+  'projectSources.downloadProjectSourceFailed': 'Erro ao baixar fonte do projeto.',
+  'projectSources.removeFailed': 'Falha ao remover fonte.',
+  'projectSources.uploadSummary': '{count} fonte(s) enviada(s).',
+  'projectSources.uploadSummaryPartial': '{successCount} fonte(s) enviada(s), {failedCount} falharam.',
+  'projectSources.removed': 'Fonte removida.',
+  'projectSources.uploading': 'Enviando...',
+  'projectSources.addSources': 'Adicionar fontes',
+  'projectSources.noActiveProject': 'Sem projeto ativo',
+  'projectSources.noActiveProjectDesc': 'Selecione ou crie projeto para gerenciar fontes permanentes.',
+  'projectSources.title': 'Sources',
+  'projectSources.description': 'Arquivos daqui entram como contexto base em todos chats deste projeto.',
+  'projectSources.loading': 'Carregando fontes...',
+  'projectSources.emptyTitle': 'Nenhuma fonte ainda',
+  'projectSources.emptyDescription': 'Envie documentos, planilhas, PDFs ou imagens para virar contexto persistente.',
+  'projectSources.download': 'Baixar',
+  'projectSources.remove': 'Remover',
+  'projectSources.ready': 'Pronto',
+  'projectSources.unsupported': 'Nao suportado',
+  'projectSources.error': 'Erro',
+  'settings.loadConnectorFailed': 'Falha ao carregar conector.',
+  'settings.saveConnectorFailed': 'Falha ao salvar conector.',
+  'settings.removeConnectorFailed': 'Falha ao remover conector.',
+  'settings.savePreferencesFailed': 'Falha ao salvar preferencias.',
+  'settings.saveInstructionsFailed': 'Falha ao salvar instrucoes.',
+  'settings.changePasswordFailed': 'Falha ao alterar senha.',
+  'settings.deleteAccountFailed': 'Falha ao excluir conta.',
+  'settings.deleteConfirmationPlaceholder': 'DELETE',
+  'settings.siteUrlPlaceholder': 'http://localhost:3000',
+  'settings.apiKeyPlaceholder': 'API key',
+  'settings.secretKeyPlaceholder': 'Secret key',
+  'weather.ariaLabel': 'Clima em {location}',
+  'weather.feelsLike': 'Sensacao',
+  'weather.humidity': 'Umidade',
+  'weather.wind': 'Ventos',
+  'webSources.ariaLabel': 'Fontes web',
+  'webSources.title': 'Fontes',
+  'metabaseQuery.ariaLabel': 'Resultado da query',
+  'metabaseQuery.title': 'Query Metabase',
+  'stream.startingReply': 'Iniciando resposta',
+  'stream.organizingContext': 'Organizando contexto',
+  'stream.writingReply': 'Escrevendo resposta',
+  'stream.finishingText': 'Concluindo texto',
+  'stream.usingTool': 'Usando {tool}',
+  'stream.preparingTool': 'Preparando {tool}',
+  'stream.executingTool': 'Executando {tool}',
+  'stream.toolResultReceived': 'Resultado recebido de {tool}',
+  'stream.finishing': 'Finalizando',
+  'stream.flowError': 'Erro no fluxo',
+  'stream.processing': 'Processando',
+  'tool.weather': 'clima',
+  'tool.dashboard': 'dashboard',
+  'tool.metabaseQuery': 'consulta Metabase',
+  'tool.webSearch': 'busca web',
+  'tool.webExtract': 'leitura de pagina',
+  'tool.imageSearch': 'busca por imagem',
+  'tool.generic': 'ferramenta',
+  'chat.deleteChatFailed': 'Erro ao apagar chat: {message}',
 };
 
 const enUS: TranslationMap = {
@@ -248,6 +468,7 @@ const enUS: TranslationMap = {
   'login.passwordMin': 'Password must be at least 6 characters.',
   'login.passwordMismatch': 'Passwords do not match.',
   'login.unknownError': 'Something went wrong. Please try again.',
+  'login.emailPlaceholder': 'you@example.com',
   'login.signingIn': 'Signing in...',
   'login.creatingAccount': 'Creating account...',
   'strength.weak': 'Weak',
@@ -273,6 +494,8 @@ const enUS: TranslationMap = {
   'sidebar.deleteProjectBody':
     'Project {name} will be removed together with all linked sources and chats. Are you sure? This action cannot be undone.',
   'sidebar.deletingProject': 'Deleting...',
+  'sidebar.createProjectFailed': 'Failed to create project.',
+  'sidebar.removeProjectFailed': 'Failed to remove project.',
   'settings.title': 'Settings',
   'settings.subtitle': 'Manage preferences, account, and connectors.',
   'settings.backToChat': 'Back to chat',
@@ -339,6 +562,113 @@ const enUS: TranslationMap = {
     'Scaffold ready for Salesforce, Postgres, BigQuery, and others.',
   'settings.comingSoon': 'Coming soon',
   'settings.moreConnectorsSoon': 'New connectors will appear here.',
+  'chat.activeProject': 'Active project',
+  'chat.noProject': 'No project',
+  'chat.sourcesTab': 'Sources',
+  'chat.loadingMessages': 'Loading messages...',
+  'chat.emptyGreeting': 'How can I help you today?',
+  'chat.disclaimer': 'Logos can produce inaccurate information about people, places, or facts.',
+  'chat.preparingConversation': 'Preparing conversation',
+  'chat.uploadingFiles': 'Uploading files',
+  'chat.updatingMessage': 'Updating message',
+  'chat.responseInterrupted': 'Response interrupted.',
+  'chat.errorPrefix': 'Error: {message}',
+  'chat.errorGeneratingNewResponse': 'Error generating a new response.',
+  'chat.analyzeAttachments': 'Analyze the attached files.',
+  'chat.sourcesConsulted': 'Sources consulted.',
+  'chat.imageSourcesConsulted': 'Sources consulted from image search.',
+  'chat.downloadAttachmentFailed': 'Error downloading attachment.',
+  'chat.startStreamingFailed': 'Error starting AG-UI streaming.',
+  'chatinput.fileBlocked': 'File type blocked for security reasons.',
+  'chatinput.fileTypeNotAllowed': 'File type not allowed: {extension}.',
+  'chatinput.fileTooLarge': 'File exceeds 10 MB ({size}).',
+  'chatinput.emptyFile': 'Empty file is not allowed.',
+  'chatinput.fileLimitExceeded': 'Limit of {maxFiles} files per message exceeded.',
+  'chatinput.attachedFiles': 'Attached files',
+  'chatinput.removeFile': 'Remove file',
+  'chatinput.addFiles': 'Add files',
+  'chatinput.waitingResponse': 'Waiting for response...',
+  'chatinput.typeMessage': 'Type your message...',
+  'chatinput.stopResponse': 'Stop response',
+  'chatinput.sendMessage': 'Send message',
+  'message.editActions': 'Edit actions',
+  'message.cancelEdit': 'Cancel edit',
+  'message.saveAndResend': 'Save and resend',
+  'message.messageActions': 'Message actions',
+  'message.editMessage': 'Edit message',
+  'message.edit': 'Edit',
+  'message.copied': 'Copied',
+  'message.copyResponse': 'Copy response',
+  'message.copy': 'Copy',
+  'message.redoResponse': 'Redo response',
+  'message.redoing': 'Redoing',
+  'message.redo': 'Redo',
+  'attachment.attachedFiles': 'Attached files',
+  'attachment.ready': 'Ready',
+  'attachment.unsupported': 'Unsupported',
+  'attachment.error': 'Error',
+  'attachment.downloadFile': 'Download file',
+  'attachment.download': 'Download',
+  'projectSources.loadFailed': 'Failed to load sources.',
+  'projectSources.uploadFailed': 'Upload failed.',
+  'projectSources.downloadFailed': 'Failed to download source.',
+  'projectSources.downloadProjectSourceFailed': 'Error downloading project source.',
+  'projectSources.removeFailed': 'Failed to remove source.',
+  'projectSources.uploadSummary': '{count} source(s) uploaded.',
+  'projectSources.uploadSummaryPartial': '{successCount} source(s) uploaded, {failedCount} failed.',
+  'projectSources.removed': 'Source removed.',
+  'projectSources.uploading': 'Uploading...',
+  'projectSources.addSources': 'Add sources',
+  'projectSources.noActiveProject': 'No active project',
+  'projectSources.noActiveProjectDesc': 'Select or create a project to manage persistent sources.',
+  'projectSources.title': 'Sources',
+  'projectSources.description': 'Files here are used as base context in every chat in this project.',
+  'projectSources.loading': 'Loading sources...',
+  'projectSources.emptyTitle': 'No sources yet',
+  'projectSources.emptyDescription': 'Upload documents, spreadsheets, PDFs, or images to become persistent context.',
+  'projectSources.download': 'Download',
+  'projectSources.remove': 'Remove',
+  'projectSources.ready': 'Ready',
+  'projectSources.unsupported': 'Unsupported',
+  'projectSources.error': 'Error',
+  'settings.loadConnectorFailed': 'Failed to load connector.',
+  'settings.saveConnectorFailed': 'Failed to save connector.',
+  'settings.removeConnectorFailed': 'Failed to remove connector.',
+  'settings.savePreferencesFailed': 'Failed to save preferences.',
+  'settings.saveInstructionsFailed': 'Failed to save instructions.',
+  'settings.changePasswordFailed': 'Failed to change password.',
+  'settings.deleteAccountFailed': 'Failed to delete account.',
+  'settings.deleteConfirmationPlaceholder': 'DELETE',
+  'settings.siteUrlPlaceholder': 'http://localhost:3000',
+  'settings.apiKeyPlaceholder': 'API key',
+  'settings.secretKeyPlaceholder': 'Secret key',
+  'weather.ariaLabel': 'Weather in {location}',
+  'weather.feelsLike': 'Feels like',
+  'weather.humidity': 'Humidity',
+  'weather.wind': 'Wind',
+  'webSources.ariaLabel': 'Web sources',
+  'webSources.title': 'Sources',
+  'metabaseQuery.ariaLabel': 'Query result',
+  'metabaseQuery.title': 'Metabase query',
+  'stream.startingReply': 'Starting reply',
+  'stream.organizingContext': 'Organizing context',
+  'stream.writingReply': 'Writing reply',
+  'stream.finishingText': 'Finishing text',
+  'stream.usingTool': 'Using {tool}',
+  'stream.preparingTool': 'Preparing {tool}',
+  'stream.executingTool': 'Running {tool}',
+  'stream.toolResultReceived': 'Received result from {tool}',
+  'stream.finishing': 'Finishing',
+  'stream.flowError': 'Flow error',
+  'stream.processing': 'Processing',
+  'tool.weather': 'weather',
+  'tool.dashboard': 'dashboard',
+  'tool.metabaseQuery': 'Metabase query',
+  'tool.webSearch': 'web search',
+  'tool.webExtract': 'page extract',
+  'tool.imageSearch': 'image search',
+  'tool.generic': 'tool',
+  'chat.deleteChatFailed': 'Error deleting chat: {message}',
 };
 
 const dictionaries: Record<UserLanguage, TranslationMap> = {

@@ -23,6 +23,7 @@ type FailedAttachmentUpload = {
   originalName: string;
   reason: string;
 };
+const DEFAULT_CHAT_TITLE = 'Novo chat';
 
 const agUiMessageSchema = z.object({
   id: z.string().optional(),
@@ -84,7 +85,7 @@ export async function createChat(request: FastifyRequest, reply: FastifyReply) {
 
   const id = randomUUID();
   const now = new Date().toISOString();
-  const title = parsed.data.title ?? 'Novo chat';
+  const title = parsed.data.title ?? DEFAULT_CHAT_TITLE;
   let projectId = parsed.data.projectId ?? null;
 
   if (projectId) {
@@ -175,7 +176,16 @@ export async function suggestChatTitle(request: FastifyRequest, reply: FastifyRe
   }
 
   try {
-    const title = await generateChatTitle(parsed.data.messages);
+    const firstUserMessage = parsed.data.messages.find(message => message.role === 'user');
+    if (!firstUserMessage) {
+      return reply.status(400).send({ error: 'A primeira mensagem do usuario e obrigatoria.' });
+    }
+
+    if (chat.title !== DEFAULT_CHAT_TITLE) {
+      return reply.send({ chat });
+    }
+
+    const title = await generateChatTitle([firstUserMessage]);
     const now = new Date().toISOString();
 
     await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(

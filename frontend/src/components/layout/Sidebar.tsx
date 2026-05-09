@@ -116,7 +116,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
       setProjectName('');
       setIsCreatingProject(false);
     } catch (error) {
-      setProjectError(error instanceof Error ? error.message : 'Falha ao criar projeto.');
+      setProjectError(error instanceof Error ? error.message : t(language, 'sidebar.createProjectFailed'));
     } finally {
       setIsSavingProject(false);
     }
@@ -132,7 +132,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
       setExpandedProjectIds((prev) => prev.filter((id) => id !== projectPendingDelete.id));
       setProjectPendingDelete(null);
     } catch (error) {
-      setDeleteProjectError(error instanceof Error ? error.message : 'Falha ao remover projeto.');
+      setDeleteProjectError(error instanceof Error ? error.message : t(language, 'sidebar.removeProjectFailed'));
     } finally {
       setIsDeletingProject(false);
     }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FileStack, Loader2, Trash2, Upload } from 'lucide-react';
 import { useChat } from '../../contexts/ChatContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import {
   deleteProjectSource,
   downloadProjectSource,
@@ -16,13 +18,18 @@ function formatBytes(sizeBytes: number) {
   return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatStatusLabel(source: ProjectSource) {
-  if (source.status === 'ready') return 'Pronto';
-  if (source.status === 'unsupported') return 'Nao suportado';
-  return 'Erro';
+function formatStatusLabel(
+  source: ProjectSource,
+  language: ReturnType<typeof useAuth>['settings']['language']
+) {
+  if (source.status === 'ready') return t(language, 'projectSources.ready');
+  if (source.status === 'unsupported') return t(language, 'projectSources.unsupported');
+  return t(language, 'projectSources.error');
 }
 
 export function ProjectSourcesPanel() {
+  const { settings } = useAuth();
+  const language = settings.language;
   const { currentProject, refreshWorkspace } = useChat();
   const [sources, setSources] = useState<ProjectSource[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -49,7 +56,7 @@ export function ProjectSourcesPanel() {
         }
       } catch (loadError) {
         if (active) {
-          setError(loadError instanceof Error ? loadError.message : 'Falha ao carregar fontes.');
+          setError(loadError instanceof Error ? loadError.message : t(language, 'projectSources.loadFailed'));
         }
       } finally {
         if (active) {
@@ -77,15 +84,18 @@ export function ProjectSourcesPanel() {
       setSources(prev => [...prev, ...res.sources]);
       setFeedback(
         failedCount > 0
-          ? `${res.sources.length} fonte(s) enviada(s), ${failedCount} falharam.`
-          : `${res.sources.length} fonte(s) enviada(s).`
+          ? t(language, 'projectSources.uploadSummaryPartial', {
+              successCount: res.sources.length,
+              failedCount,
+            })
+          : t(language, 'projectSources.uploadSummary', { count: res.sources.length })
       );
       if (failedCount > 0) {
         setError(res.failed.map(item => `${item.originalName}: ${item.reason}`).join(' | '));
       }
       await refreshWorkspace();
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'Falha no upload.');
+      setError(uploadError instanceof Error ? uploadError.message : t(language, 'projectSources.uploadFailed'));
     } finally {
       if (inputRef.current) {
         inputRef.current.value = '';
@@ -108,7 +118,7 @@ export function ProjectSourcesPanel() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : 'Falha ao baixar fonte.');
+      setError(downloadError instanceof Error ? downloadError.message : t(language, 'projectSources.downloadFailed'));
     }
   }
 
@@ -120,10 +130,10 @@ export function ProjectSourcesPanel() {
       setFeedback('');
       await deleteProjectSource(currentProject.id, sourceId);
       setSources(prev => prev.filter(source => source.id !== sourceId));
-      setFeedback('Fonte removida.');
+      setFeedback(t(language, 'projectSources.removed'));
       await refreshWorkspace();
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'Falha ao remover fonte.');
+      setError(deleteError instanceof Error ? deleteError.message : t(language, 'projectSources.removeFailed'));
     }
   }
 
@@ -136,7 +146,7 @@ export function ProjectSourcesPanel() {
         disabled={isUploading}
       >
         <Upload size={16} />
-        {isUploading ? 'Enviando...' : 'Adicionar fontes'}
+        {isUploading ? t(language, 'projectSources.uploading') : t(language, 'projectSources.addSources')}
       </button>
     );
   }
@@ -145,8 +155,8 @@ export function ProjectSourcesPanel() {
     return (
       <div className="project-sources-empty">
         <FileStack size={28} />
-        <h2>Sem projeto ativo</h2>
-        <p>Selecione ou crie projeto para gerenciar fontes permanentes.</p>
+        <h2>{t(language, 'projectSources.noActiveProject')}</h2>
+        <p>{t(language, 'projectSources.noActiveProjectDesc')}</p>
       </div>
     );
   }
@@ -165,9 +175,9 @@ export function ProjectSourcesPanel() {
 
       <div className="project-sources-header">
         <div>
-          <span className="project-sources-eyebrow">Sources</span>
+          <span className="project-sources-eyebrow">{t(language, 'projectSources.title')}</span>
           <h2>{currentProject.name}</h2>
-          <p>Arquivos daqui entram como contexto base em todos chats deste projeto.</p>
+          <p>{t(language, 'projectSources.description')}</p>
         </div>
       </div>
 
@@ -177,13 +187,13 @@ export function ProjectSourcesPanel() {
       {isLoading ? (
         <div className="project-sources-loading">
           <Loader2 className="animate-spin" size={24} />
-          <span>Carregando fontes...</span>
+          <span>{t(language, 'projectSources.loading')}</span>
         </div>
       ) : sources.length === 0 ? (
         <div className="project-sources-empty">
           <FileStack size={28} />
-          <h2>Nenhuma fonte ainda</h2>
-          <p>Envie documentos, planilhas, PDFs ou imagens para virar contexto persistente.</p>
+          <h2>{t(language, 'projectSources.emptyTitle')}</h2>
+          <p>{t(language, 'projectSources.emptyDescription')}</p>
           {renderUploadButton()}
         </div>
       ) : (
@@ -197,11 +207,11 @@ export function ProjectSourcesPanel() {
                     <h3>{source.originalName}</h3>
                     <p>
                       {source.mimeType} · {formatBytes(source.sizeBytes)} ·{' '}
-                      {new Date(source.createdAt).toLocaleString('pt-BR')}
+                      {new Date(source.createdAt).toLocaleString(language)}
                     </p>
                   </div>
                   <span className={`project-source-status ${source.status}`}>
-                    {formatStatusLabel(source)}
+                    {formatStatusLabel(source, language)}
                   </span>
                 </div>
 
@@ -212,7 +222,7 @@ export function ProjectSourcesPanel() {
                 <div className="project-source-actions">
                   <button type="button" onClick={() => void handleDownload(source)}>
                     <Download size={15} />
-                    Baixar
+                    {t(language, 'projectSources.download')}
                   </button>
                   <button
                     type="button"
@@ -220,7 +230,7 @@ export function ProjectSourcesPanel() {
                     onClick={() => void handleDelete(source.id)}
                   >
                     <Trash2 size={15} />
-                    Remover
+                    {t(language, 'projectSources.remove')}
                   </button>
                 </div>
               </article>

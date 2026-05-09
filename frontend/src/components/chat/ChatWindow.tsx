@@ -4,6 +4,8 @@ import { ChatMessage } from './ChatMessage.tsx';
 import { ChatInput, type PendingAttachment } from './ChatInput.tsx';
 import { ProjectSourcesPanel } from './ProjectSourcesPanel.tsx';
 import { useChat } from '../../contexts/ChatContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import {
   getChatMessages,
   type ImageSearchToolResult,
@@ -290,7 +292,7 @@ function mergeWebSources(
   });
 
   return {
-    message: next.message || current?.message || 'Fontes consultadas.',
+    message: next.message || current?.message || '',
     sources,
   };
 }
@@ -302,7 +304,7 @@ function mergeImageSearchSources(
   if (result.sources.length === 0) return current;
 
   return mergeWebSources(current, {
-    message: result.message || 'Fontes consultadas na busca por imagem.',
+    message: result.message || '',
     sources: result.sources,
   });
 }
@@ -459,7 +461,10 @@ function pendingAttachmentToChatAttachment(
 }
 
 export function ChatWindow() {
+  const { settings } = useAuth();
+  const language = settings.language;
   const {
+    chats,
     currentChatId,
     currentProject,
     currentWorkspaceTab,
@@ -482,6 +487,13 @@ export function ChatWindow() {
   const activeSendChatIdRef = useRef<string | null>(null);
   const activeStreamControllerRef = useRef<AbortController | null>(null);
   const hasActiveLocalDraftRef = useRef(false);
+
+  const canSuggestTitle = (chatId: string | null) => {
+    if (!chatId) return false;
+    const chat = chats.find(item => item.id === chatId);
+    const localizedNewChat = t(language, 'sidebar.newChat');
+    return !chat || chat.title === 'Novo chat' || chat.title === 'New chat' || chat.title === localizedNewChat;
+  };
 
   useEffect(() => {
     let isCurrent = true;
@@ -562,7 +574,7 @@ export function ChatWindow() {
       attachment => attachment.status === 'error'
     );
     if ((!trimmed && validPendingAttachments.length === 0) || isTyping) return;
-    const userContent = trimmed || 'Analise os arquivos anexados.';
+    const userContent = trimmed || t(language, 'chat.analyzeAttachments');
 
     const tempUserId = `temp-user-${Date.now()}`;
     const tempAssistantId = `temp-assistant-${Date.now()}`;
@@ -586,7 +598,7 @@ export function ChatWindow() {
 
     setMessages(prev => [...prev, optimisticUser, optimisticAssistant]);
     setIsTyping(true);
-    setActivityStatus('Preparando conversa');
+    setActivityStatus(t(language, 'chat.preparingConversation'));
     hasActiveLocalDraftRef.current = true;
 
     let activeChatId = currentChatId;
@@ -595,7 +607,7 @@ export function ChatWindow() {
 
     try {
       if (!activeChatId) {
-        const newChat = await createNewChat('Novo chat', {
+        const newChat = await createNewChat(t(language, 'sidebar.newChat'), {
           beforeSelect: chat => {
             activeSendChatIdRef.current = chat.id;
           },
@@ -610,7 +622,7 @@ export function ChatWindow() {
       );
 
       if (validPendingAttachments.length > 0) {
-        setActivityStatus('Enviando arquivos');
+        setActivityStatus(t(language, 'chat.uploadingFiles'));
         const uploadResult = await uploadAttachments(
           activeChatId,
           validPendingAttachments.map(attachment => attachment.file)
@@ -667,13 +679,15 @@ export function ChatWindow() {
         .concat(savedUserMsg)
         .map(messageToPayload);
 
-      void suggestChatTitle(activeChatId, payload)
-        .then(({ chat }) => {
-          syncChat(chat);
-        })
-        .catch(err => {
-          console.error('Failed to suggest chat title', err);
-        });
+      if (canSuggestTitle(activeChatId)) {
+        void suggestChatTitle(activeChatId, payload)
+          .then(({ chat }) => {
+            syncChat(chat);
+          })
+          .catch(err => {
+            console.error('Failed to suggest chat title', err);
+          });
+      }
 
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
@@ -866,7 +880,7 @@ export function ChatWindow() {
           setMessages(prev =>
             prev.map(m =>
               m.id === tempAssistantId
-                ? { ...m, content: `Erro: ${message}` }
+                ? { ...m, content: t(language, 'chat.errorPrefix', { message }) }
                 : m
             )
           );
@@ -878,13 +892,13 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      });
+      }, language);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
           prev.map(m =>
             m.id === tempAssistantId && m.content.trim().length === 0
-              ? { ...m, content: 'Resposta interrompida.' }
+              ? { ...m, content: t(language, 'chat.responseInterrupted') }
               : m
           )
         );
@@ -1154,7 +1168,7 @@ export function ChatWindow() {
           setMessages(prev =>
             prev.map(item =>
               item.id === messageId
-                ? { ...item, content: `Erro: ${message}` }
+                ? { ...item, content: t(language, 'chat.errorPrefix', { message }) }
                 : item
             )
           );
@@ -1166,13 +1180,13 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      });
+      }, language);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
           prev.map(message =>
             message.id === messageId
-              ? { ...message, content: finalAssistantText || 'Resposta interrompida.' }
+              ? { ...message, content: finalAssistantText || t(language, 'chat.responseInterrupted') }
               : message
           )
         );
@@ -1238,7 +1252,7 @@ export function ChatWindow() {
     let persistedEdit = false;
 
     setIsTyping(true);
-    setActivityStatus('Atualizando mensagem');
+    setActivityStatus(t(language, 'chat.updatingMessage'));
     hasActiveLocalDraftRef.current = true;
     activeSendChatIdRef.current = currentChatId;
     activeStreamControllerRef.current = streamController;
@@ -1294,13 +1308,15 @@ export function ChatWindow() {
         .filter(message => message.content.trim().length > 0)
         .map(messageToPayload);
 
-      void suggestChatTitle(currentChatId, payload)
-        .then(({ chat }) => {
-          syncChat(chat);
-        })
-        .catch(err => {
-          console.error('Failed to suggest chat title', err);
-        });
+      if (canSuggestTitle(currentChatId)) {
+        void suggestChatTitle(currentChatId, payload)
+          .then(({ chat }) => {
+            syncChat(chat);
+          })
+          .catch(err => {
+            console.error('Failed to suggest chat title', err);
+          });
+      }
 
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
@@ -1469,7 +1485,9 @@ export function ChatWindow() {
         onError: message => {
           setMessages(prev =>
             prev.map(item =>
-              item.id === tempAssistantId ? { ...item, content: `Erro: ${message}` } : item
+              item.id === tempAssistantId
+                ? { ...item, content: t(language, 'chat.errorPrefix', { message }) }
+                : item
             )
           );
           activeSendChatIdRef.current = null;
@@ -1480,13 +1498,13 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      });
+      }, language);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
           prev.map(message =>
             message.id === tempAssistantId && message.content.trim().length === 0
-              ? { ...message, content: 'Resposta interrompida.' }
+              ? { ...message, content: t(language, 'chat.responseInterrupted') }
               : message
           )
         );
@@ -1496,7 +1514,7 @@ export function ChatWindow() {
           setMessages(prev =>
             prev.map(message =>
               message.id === tempAssistantId
-                ? { ...message, content: 'Erro ao gerar nova resposta.' }
+                ? { ...message, content: t(language, 'chat.errorGeneratingNewResponse') }
                 : message
             )
           );
@@ -1542,8 +1560,8 @@ export function ChatWindow() {
             <span className="model-name">Logos</span>
           </div>
           <div className="workspace-context">
-            <span className="workspace-label">Projeto ativo</span>
-            <strong>{currentProject?.name ?? 'Sem projeto'}</strong>
+            <span className="workspace-label">{t(language, 'chat.activeProject')}</span>
+            <strong>{currentProject?.name ?? t(language, 'chat.noProject')}</strong>
           </div>
         </div>
 
@@ -1561,7 +1579,7 @@ export function ChatWindow() {
               className={currentWorkspaceTab === 'sources' ? 'active' : ''}
               onClick={() => setWorkspaceTab('sources')}
             >
-              Sources
+              {t(language, 'chat.sourcesTab')}
             </button>
           </div>
         ) : null}
@@ -1579,12 +1597,12 @@ export function ChatWindow() {
               style={{ animation: 'spin 1.5s linear infinite' }}
             />
             <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>
-              Carregando mensagens...
+              {t(language, 'chat.loadingMessages')}
             </p>
           </div>
         ) : messages.length === 0 ? (
           <div className="empty-chat">
-            <h2>Como posso ajudar você hoje?</h2>
+            <h2>{t(language, 'chat.emptyGreeting')}</h2>
           </div>
         ) : (
           <div className="messages-list">
@@ -1644,8 +1662,7 @@ export function ChatWindow() {
             />
 
             <div className="disclaimer">
-              Logos pode produzir informações imprecisas sobre pessoas, lugares
-              ou fatos.
+              {t(language, 'chat.disclaimer')}
             </div>
           </>
         ) : null}

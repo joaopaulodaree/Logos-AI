@@ -7,6 +7,8 @@ import {
   type ChangeEvent,
 } from 'react';
 import { AlertCircle, ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import './ChatInput.css';
 
 export type PendingAttachment = {
@@ -38,29 +40,33 @@ function formatFileSize(bytes: number) {
   return `${megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB`;
 }
 
-function validateFile(file: File) {
+function validateFile(file: File, language: ReturnType<typeof useAuth>['settings']['language']) {
   const extension = getFileExtension(file.name);
 
   if (DANGEROUS_EXTENSIONS.has(extension)) {
-    return 'Tipo de arquivo bloqueado por seguranca.';
+    return t(language, 'chatinput.fileBlocked');
   }
 
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
-    return `Tipo de arquivo nao permitido: ${extension || 'sem extensao'}.`;
+    return t(language, 'chatinput.fileTypeNotAllowed', {
+      extension: extension || 'no extension',
+    });
   }
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    return `Arquivo excede 10 MB (${formatFileSize(file.size)}).`;
+    return t(language, 'chatinput.fileTooLarge', { size: formatFileSize(file.size) });
   }
 
   if (file.size === 0) {
-    return 'Arquivo vazio nao e permitido.';
+    return t(language, 'chatinput.emptyFile');
   }
 
   return undefined;
 }
 
 export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -97,12 +103,12 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
             localId: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
             file,
             status: 'error',
-            error: `Limite de ${MAX_FILES} arquivos por mensagem excedido.`,
+            error: t(language, 'chatinput.fileLimitExceeded', { maxFiles: MAX_FILES }),
           });
           continue;
         }
 
-        const error = validateFile(file);
+        const error = validateFile(file, language);
         next.push({
           localId: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
           file,
@@ -179,7 +185,7 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
       onDrop={handleDrop}
     >
       {attachments.length > 0 && (
-        <div className="attachment-staging-box" aria-label="Arquivos anexados">
+        <div className="attachment-staging-box" aria-label={t(language, 'chatinput.attachedFiles')}>
           <div className="attachment-chip-list">
             {attachments.map((attachment) => (
               <div
@@ -199,8 +205,8 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
                   className="attachment-remove-button"
                   onClick={() => removeAttachment(attachment.localId)}
                   disabled={isStreaming}
-                  title="Remover arquivo"
-                  aria-label={`Remover ${attachment.file.name}`}
+                  title={t(language, 'chatinput.removeFile')}
+                  aria-label={`${t(language, 'chatinput.removeFile')} ${attachment.file.name}`}
                 >
                   <X size={14} />
                 </button>
@@ -225,8 +231,8 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
           className="attach-button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isStreaming}
-          aria-label="Adicionar arquivos"
-          title="Adicionar arquivos"
+          aria-label={t(language, 'chatinput.addFiles')}
+          title={t(language, 'chatinput.addFiles')}
         >
           <Paperclip size={19} />
         </button>
@@ -237,7 +243,9 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
           onChange={handleInput}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder={isStreaming ? 'Aguardando resposta...' : 'Digite sua mensagem...'}
+          placeholder={
+            isStreaming ? t(language, 'chatinput.waitingResponse') : t(language, 'chatinput.typeMessage')
+          }
           disabled={isStreaming}
           rows={1}
         />
@@ -245,8 +253,8 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
           className={`send-button ${isStreaming ? 'stop-button' : ''}`}
           onClick={handleSend}
           disabled={!isStreaming && !input.trim() && !hasValidAttachment}
-          aria-label={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
-          title={isStreaming ? 'Parar resposta' : 'Enviar mensagem'}
+          aria-label={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
+          title={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
         >
           {isStreaming ? <Square size={15} fill="currentColor" /> : <ArrowUp size={20} />}
         </button>

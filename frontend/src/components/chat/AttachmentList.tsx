@@ -3,6 +3,8 @@ import {
   downloadAttachment,
   type ChatAttachment,
 } from '../../services/chat.service';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import './AttachmentList.css';
 
 interface AttachmentListProps {
@@ -16,15 +18,20 @@ function formatFileSize(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function getStatusLabel(attachment: ChatAttachment) {
+function getStatusLabel(
+  attachment: ChatAttachment,
+  language: ReturnType<typeof useAuth>['settings']['language']
+) {
   if (attachment.status === 'ready' || (!attachment.status && !attachment.processingError)) {
-    return 'Pronto';
+    return t(language, 'attachment.ready');
   }
-  if (attachment.status === 'unsupported') return 'Nao suportado';
-  return attachment.processingError || 'Erro';
+  if (attachment.status === 'unsupported') return t(language, 'attachment.unsupported');
+  return attachment.processingError || t(language, 'attachment.error');
 }
 
 export function AttachmentList({ chatId, attachments }: AttachmentListProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   if (attachments.length === 0) return null;
 
   const handleDownload = async (attachment: ChatAttachment) => {
@@ -42,7 +49,7 @@ export function AttachmentList({ chatId, attachments }: AttachmentListProps) {
   };
 
   return (
-    <div className="message-attachment-list" aria-label="Arquivos anexados">
+    <div className="message-attachment-list" aria-label={t(language, 'attachment.attachedFiles')}>
       {attachments.map((attachment) => {
         const isReady =
           attachment.status === 'ready' || (!attachment.status && !attachment.processingError);
@@ -65,7 +72,7 @@ export function AttachmentList({ chatId, attachments }: AttachmentListProps) {
               <div className="message-attachment-detail">
                 <span>{attachment.extension.replace('.', '').toUpperCase()}</span>
                 <span>{formatFileSize(attachment.sizeBytes)}</span>
-                <span>{getStatusLabel(attachment)}</span>
+                <span>{getStatusLabel(attachment, language)}</span>
               </div>
             </div>
             {isReady && (
@@ -74,8 +81,8 @@ export function AttachmentList({ chatId, attachments }: AttachmentListProps) {
                 className="message-attachment-download"
                 onClick={() => void handleDownload(attachment)}
                 disabled={!chatId}
-                title="Baixar arquivo"
-                aria-label={`Baixar ${attachment.originalName}`}
+                title={t(language, 'attachment.downloadFile')}
+                aria-label={`${t(language, 'attachment.download')} ${attachment.originalName}`}
               >
                 <Download size={16} />
               </button>

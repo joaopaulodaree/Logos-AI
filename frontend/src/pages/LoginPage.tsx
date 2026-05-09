@@ -170,7 +170,7 @@ export function LoginPage() {
                 id="input-email"
                 type="email"
                 className="login-input"
-                placeholder="seu@email.com"
+                placeholder={t(language, 'login.emailPlaceholder')}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"

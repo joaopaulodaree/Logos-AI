@@ -12,6 +12,8 @@ import {
   Droplets,
 } from 'lucide-react';
 import type { WeatherToolResult } from '../../services/chat.service';
+import { useAuth } from '../../contexts/AuthContext';
+import { t } from '../../i18n';
 import './WeatherCard.css';
 
 type WeatherCardProps = {
@@ -77,10 +79,15 @@ function formatNumber(value: number) {
 }
 
 export function WeatherCard({ weather }: WeatherCardProps) {
+  const { settings } = useAuth();
+  const language = settings.language;
   const variant = getWeatherVariant(weather.conditions, weather.temperature);
 
   return (
-    <section className={`weather-card ${variant.className}`} aria-label={`Clima em ${weather.location}`}>
+    <section
+      className={`weather-card ${variant.className}`}
+      aria-label={t(language, 'weather.ariaLabel', { location: weather.location })}
+    >
       <div className="weather-card-hero">
         <div>
           <div className="weather-location">{weather.location}</div>
@@ -100,17 +107,17 @@ export function WeatherCard({ weather }: WeatherCardProps) {
       <div className="weather-metrics">
         <div className="weather-metric">
           <Thermometer size={18} />
-          <span>Sensação</span>
+          <span>{t(language, 'weather.feelsLike')}</span>
           <strong>{formatNumber(weather.feelsLike)}°C</strong>
         </div>
         <div className="weather-metric">
           <Droplets size={18} />
-          <span>Umidade</span>
+          <span>{t(language, 'weather.humidity')}</span>
           <strong>{formatNumber(weather.humidity)}%</strong>
         </div>
         <div className="weather-metric">
           <Wind size={18} />
-          <span>Ventos</span>
+          <span>{t(language, 'weather.wind')}</span>
           <strong>{formatNumber(weather.windSpeed)} km/h</strong>
         </div>
       </div>

@@ -1,4 +1,7 @@
 import { API_BASE } from '../config/api';
+import { t } from '../i18n';
+import type { UserLanguage } from '../types/settings';
+import { loadCachedSettings } from '../utils/user-preferences';
 
 export interface Chat {
   id: string;
@@ -216,6 +219,7 @@ export function getAttachmentDownloadUrl(chatId: string, attachmentId: string) {
 }
 
 export async function downloadAttachment(chatId: string, attachmentId: string): Promise<Blob> {
+  const language = loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
   const response = await fetch(getAttachmentDownloadUrl(chatId, attachmentId), {
     headers: {
@@ -225,7 +229,7 @@ export async function downloadAttachment(chatId: string, attachmentId: string): 
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || 'Erro ao baixar anexo.');
+    throw new Error(text || t(language, 'chat.downloadAttachmentFailed'));
   }
 
   return response.blob();
@@ -284,8 +288,10 @@ type StreamHandlers = {
 export async function streamAgUiChatReply(
   chatId: string,
   messages: ChatMessagePayload[],
-  handlers: StreamHandlers
+  handlers: StreamHandlers,
+  language: UserLanguage = 'pt-BR'
 ) {
+  const resolvedLanguage = language || loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
 
   const response = await fetch(`${API_BASE}/chats/${chatId}/ag-ui`, {
@@ -304,7 +310,7 @@ export async function streamAgUiChatReply(
 
   if (!response.ok || !response.body) {
     const text = await response.text();
-    throw new Error(text || "Erro ao iniciar streaming AG-UI.");
+    throw new Error(text || t(resolvedLanguage, 'chat.startStreamingFailed'));
   }
 
   const reader = response.body.getReader();
@@ -350,7 +356,7 @@ export async function streamAgUiChatReply(
 
       handlers.onStatus?.({
         type,
-        label: getStreamStatusLabel(type, toolName),
+        label: getStreamStatusLabel(type, toolName, language),
         toolName,
       });
     }
@@ -424,42 +430,44 @@ export async function streamAgUiChatReply(
   }
 }
 
-function getStreamStatusLabel(type: string, toolName?: string) {
+function getStreamStatusLabel(type: string, toolName: string | undefined, language: UserLanguage) {
+  const localizedToolName = formatToolName(toolName, language);
+
   switch (type) {
     case 'RUN_STARTED':
-      return 'Iniciando resposta';
+      return t(language, 'stream.startingReply');
     case 'TEXT_MESSAGE_START':
-      return 'Organizando contexto';
+      return t(language, 'stream.organizingContext');
     case 'TEXT_MESSAGE_CONTENT':
-      return 'Escrevendo resposta';
+      return t(language, 'stream.writingReply');
     case 'TEXT_MESSAGE_END':
-      return 'Concluindo texto';
+      return t(language, 'stream.finishingText');
     case 'TOOL_CALL_START':
-      return `Usando ${formatToolName(toolName)}`;
+      return t(language, 'stream.usingTool', { tool: localizedToolName });
     case 'TOOL_CALL_ARGS':
-      return `Preparando ${formatToolName(toolName)}`;
+      return t(language, 'stream.preparingTool', { tool: localizedToolName });
     case 'TOOL_CALL_END':
-      return `Executando ${formatToolName(toolName)}`;
+      return t(language, 'stream.executingTool', { tool: localizedToolName });
     case 'TOOL_CALL_RESULT':
-      return `Resultado recebido de ${formatToolName(toolName)}`;
+      return t(language, 'stream.toolResultReceived', { tool: localizedToolName });
     case 'RUN_FINISHED':
-      return 'Finalizando';
+      return t(language, 'stream.finishing');
     case 'RUN_ERROR':
-      return 'Erro no fluxo';
+      return t(language, 'stream.flowError');
     default:
-      return 'Processando';
+      return t(language, 'stream.processing');
   }
 }
 
-function formatToolName(toolName?: string) {
+function formatToolName(toolName: string | undefined, language: UserLanguage) {
   const labels: Record<string, string> = {
-    get_weather: 'clima',
-    get_dashboard: 'dashboard',
-    preview_metabase_query: 'consulta Metabase',
-    web_search: 'busca web',
-    web_extract: 'leitura de pagina',
-    image_search: 'busca por imagem',
+    get_weather: t(language, 'tool.weather'),
+    get_dashboard: t(language, 'tool.dashboard'),
+    preview_metabase_query: t(language, 'tool.metabaseQuery'),
+    web_search: t(language, 'tool.webSearch'),
+    web_extract: t(language, 'tool.webExtract'),
+    image_search: t(language, 'tool.imageSearch'),
   };
 
-  return toolName ? labels[toolName] ?? toolName.replace(/_/g, ' ') : 'ferramenta';
+  return toolName ? labels[toolName] ?? toolName.replace(/_/g, ' ') : t(language, 'tool.generic');
 }
