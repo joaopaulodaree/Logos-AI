@@ -88,14 +88,61 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
   const kpiBlocks = orderedBlocks.filter((block) => block.kind === 'kpi');
   const contentBlocks = orderedBlocks.filter((block) => block.kind !== 'kpi');
 
-  const handleExport = async (target: GeneratedDashboardExportTarget, fallbackLabel: string) => {
+  const handleExport = async (
+    target: GeneratedDashboardExportTarget,
+    fallbackLabel: string,
+    event?: React.MouseEvent<HTMLButtonElement>
+  ) => {
     if (!target.endpoint && (!chatId || !target.artifactId)) return;
 
-    const key = `${target.artifactId}:${target.format}`;
+    // Capture the target DOM element BEFORE any await, 
+    // because React resets event.currentTarget after the synchronous event cycle.
+    let captureEl: Element | null = null;
+    if (event && target.format === 'pdf') {
+      captureEl =
+        target.scope === 'dashboard' || !target.artifactId || target.artifactId === 'dashboard-root'
+          ? event.currentTarget.closest('.generated-artifacts-card')
+          : event.currentTarget.closest('.generated-artifacts-grid-item') || event.currentTarget.closest('.generated-artifacts-card');
+    }
+
+    const key = `${target.artifactId ?? 'dashboard'}:${target.format}`;
     setDownloadingKey(key);
     setDownloadError(null);
 
     try {
+      if (target.format === 'pdf' && captureEl) {
+        const { default: html2canvas } = await import('html2canvas');
+        const { default: jsPDF } = await import('jspdf');
+
+        const el = captureEl;
+
+        if (el) {
+          const htmlEl = el as HTMLElement;
+          htmlEl.classList.add('pdf-capture');
+          const canvas = await html2canvas(htmlEl, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: getComputedStyle(document.body).backgroundColor || '#212121',
+          });
+          htmlEl.classList.remove('pdf-capture');
+
+          const imgData = canvas.toDataURL('image/png');
+          const isLandscape = canvas.width > canvas.height;
+          
+          const pdf = new jsPDF({
+            orientation: isLandscape ? 'landscape' : 'portrait',
+            unit: 'px',
+            format: [canvas.width, canvas.height],
+          });
+
+          pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+          pdf.save(target.fileName ?? fallbackLabel);
+
+          setDownloadingKey(null);
+          return;
+        }
+      }
+
       const blob = await downloadGeneratedDashboardExport(
         chatId ?? '',
         target.artifactId ?? 'replay-static',
@@ -118,7 +165,10 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
   };
 
   return (
-    <section className={`generated-artifacts-card status-${artifact.status}`}>
+    <section 
+      id={`artifact-card-${artifact.title ?? 'dashboard'}`}
+      className={`generated-artifacts-card status-${artifact.status}`}
+    >
       <header className="generated-artifacts-card-header">
         <div className="generated-artifacts-card-title">
           <LayoutDashboard size={18} />
@@ -136,17 +186,19 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
                 downloadingKey === `${target.artifactId ?? 'dashboard'}:${target.format}`;
 
               return (
-                  <button
+                <button
                   key={exportKey}
                   type="button"
-                  className="generated-artifacts-export-btn"
-                  onClick={() =>
+                  className="generated-artifacts-export-btn primary"
+                  onClick={(e) =>
                     void handleExport(
                       target,
-                      target.fileName ?? `dashboard.${target.format}`
+                      target.fileName ?? `dashboard.${target.format}`,
+                      e
                     )
                   }
                   disabled={(!target.endpoint && (!chatId || !target.artifactId)) || isDownloading}
+                  title="Exporta um relatório de dados (formato texto)"
                 >
                   <Download size={14} />
                   <span>{isDownloading ? 'Baixando...' : getExportLabel(target)}</span>
@@ -181,6 +233,7 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
         <div className="generated-artifacts-kpis">
           {kpiBlocks.map((block) => (
             <div
+              id={`artifact-block-${block.id}`}
               key={block.id}
               className="generated-artifacts-grid-item"
               style={{
@@ -201,6 +254,7 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
       >
         {contentBlocks.map((block) => (
           <div
+            id={`artifact-block-${block.id}`}
             key={block.id}
             className={`generated-artifacts-grid-item kind-${block.kind}`}
             style={{
@@ -221,10 +275,11 @@ export function GeneratedArtifactsCard({ artifact, chatId }: GeneratedArtifactsC
                       key={exportKey}
                       type="button"
                       className="generated-artifacts-export-btn secondary"
-                      onClick={() =>
+                      onClick={(e) =>
                         void handleExport(
                           target,
-                          target.fileName ?? `${block.id}.${target.format}`
+                          target.fileName ?? `${block.id}.${target.format}`,
+                          e
                         )
                       }
                       disabled={(!target.endpoint && (!chatId || !target.artifactId)) || isDownloading}

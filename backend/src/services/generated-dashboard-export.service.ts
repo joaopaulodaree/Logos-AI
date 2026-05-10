@@ -357,6 +357,36 @@ function sanitizePdfText(value: string) {
   return value.replace(/[\u0000-\u001f]+/g, ' ').trim();
 }
 
+/**
+ * Transliterate accented/special characters to their ASCII base equivalents.
+ * Helvetica (Type1) only supports PDFDocEncoding — no full Unicode.
+ */
+function transliterateToPdfAscii(value: string): string {
+  const map: Record<string, string> = {
+    a: 'a', á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a', å: 'a',
+    A: 'A', Á: 'A', À: 'A', Â: 'A', Ã: 'A', Ä: 'A', Å: 'A',
+    e: 'e', é: 'e', è: 'e', ê: 'e', ë: 'e',
+    E: 'E', É: 'E', È: 'E', Ê: 'E', Ë: 'E',
+    i: 'i', í: 'i', ì: 'i', î: 'i', ï: 'i',
+    I: 'I', Í: 'I', Ì: 'I', Î: 'I', Ï: 'I',
+    o: 'o', ó: 'o', ò: 'o', ô: 'o', õ: 'o', ö: 'o',
+    O: 'O', Ó: 'O', Ò: 'O', Ô: 'O', Õ: 'O', Ö: 'O',
+    u: 'u', ú: 'u', ù: 'u', û: 'u', ü: 'u',
+    U: 'U', Ú: 'U', Ù: 'U', Û: 'U', Ü: 'U',
+    c: 'c', ç: 'c', C: 'C', Ç: 'C',
+    n: 'n', ñ: 'n', N: 'N', Ñ: 'N',
+    '\'': "'", '\u2018': "'", '\u2019': "'",
+    '\u201c': '"', '\u201d': '"',
+    '\u2013': '-', '\u2014': '-',
+    '\u2026': '...',
+  };
+
+  return value
+    .split('')
+    .map((char) => map[char] ?? (char.charCodeAt(0) < 128 ? char : '?'))
+    .join('');
+}
+
 function buildSimplePdf(lines: string[]) {
   const pages = paginate(lines, 42);
   const objects: string[] = [];
@@ -440,13 +470,11 @@ function buildPdfContentStream(lines: string[]) {
 }
 
 function encodePdfText(value: string) {
-  const utf16 = Buffer.from(`\uFEFF${value}`, 'utf16le');
-  const swapped = Buffer.allocUnsafe(utf16.length);
-
-  for (let index = 0; index < utf16.length; index += 2) {
-    swapped[index] = utf16[index + 1]!;
-    swapped[index + 1] = utf16[index]!;
-  }
-
-  return `<${swapped.toString('hex').toUpperCase()}>`;
+  // Emit as a plain PDF string literal using PDFDocEncoding-safe ASCII.
+  // Escape backslash, opening and closing parentheses as required by the PDF spec.
+  const ascii = transliterateToPdfAscii(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+  return `(${ascii})`;
 }

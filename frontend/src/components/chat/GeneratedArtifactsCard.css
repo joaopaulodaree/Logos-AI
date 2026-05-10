@@ -42,23 +42,49 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-primary);
-  padding: 7px 12px;
+  border-radius: 8px;
+  padding: 6px 13px;
   font-size: 0.82rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease,
+    box-shadow 0.18s ease;
+  white-space: nowrap;
 }
 
-.generated-artifacts-export-btn:hover:not(:disabled) {
+/* Primary: green accent — used for the main dashboard export button */
+.generated-artifacts-export-btn.primary {
+  background: var(--accent-color, #00b368);
+  border: 1px solid var(--accent-hover, #00874e);
+  color: #fff;
+}
+
+.generated-artifacts-export-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover, #00874e);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color, #00b368) 22%, transparent);
+}
+
+.generated-artifacts-export-btn.primary:active:not(:disabled) {
+  background: var(--accent-color2, #00874e);
+  box-shadow: none;
+}
+
+/* Secondary / ghost — used for per-block export buttons */
+.generated-artifacts-export-btn.secondary,
+.generated-artifacts-export-btn:not(.primary):not(.secondary) {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.generated-artifacts-export-btn.secondary:hover:not(:disabled),
+.generated-artifacts-export-btn:not(.primary):not(.secondary):hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .generated-artifacts-export-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -184,4 +210,17 @@
   .generated-artifacts-grid-item {
     grid-column: auto;
   }
+}
+
+.pdf-capture .generated-artifacts-export-btn,
+.pdf-capture .generated-artifacts-actions,
+.pdf-capture .generated-artifacts-block-actions {
+  display: none !important;
+}
+
+.pdf-capture {
+  background-color: var(--bg-main) !important;
+  border: none !important;
+  padding: 20px !important;
+  border-radius: 0 !important;
 }
