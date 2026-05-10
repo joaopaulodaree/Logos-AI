@@ -21,6 +21,7 @@ type DashboardIntent = {
   wantsTable: boolean;
   wantsMultipleArtifacts: boolean;
   chartType: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'combo' | null;
+  chartTypes: Array<'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'combo'>;
   tableOnly: boolean;
   chartOnly: boolean;
   topN?: number;
@@ -81,7 +82,8 @@ export async function runGenerateDashboard(
   }
 
   const { resolved } = datasetResolution;
-  const plan = buildArtifactsFromDataset(input.userRequest, resolved.dataset);
+  const effectiveUserRequest = buildEffectiveUserRequest(input.userRequest, context?.messages);
+  const plan = buildArtifactsFromDataset(effectiveUserRequest, resolved.dataset);
 
   const result: GeneratedDashboardToolResult = {
     kind: 'generated_dashboard_artifacts',
@@ -116,6 +118,56 @@ export async function runGenerateDashboard(
   return generatedDashboardToolResultSchema.parse(result);
 }
 
+function buildEffectiveUserRequest(
+  modelToolRequest: string,
+  messages?: ToolExecutionContext['messages']
+) {
+  const latestUserMessage = findLatestUserMessage(messages);
+  const originalUserRequest = latestUserMessage
+    ? extractPromptTextBeforeInlineData(latestUserMessage.content)
+    : '';
+
+  if (!originalUserRequest) return modelToolRequest;
+  if (normalizeText(modelToolRequest) === normalizeText(originalUserRequest)) {
+    return modelToolRequest;
+  }
+
+  return [
+    originalUserRequest,
+    '',
+    'Pedido estruturado pelo modelo:',
+    modelToolRequest,
+  ].join('\n');
+}
+
+function findLatestUserMessage(messages?: ToolExecutionContext['messages']) {
+  if (!messages) return undefined;
+
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user') return messages[index];
+  }
+
+  return undefined;
+}
+
+function extractPromptTextBeforeInlineData(content: string) {
+  const lines = content.split(/\r?\n/);
+  const dataStartIndex = lines.findIndex((line) => isLikelyTabularHeaderLine(line));
+
+  if (dataStartIndex <= 0) return content.trim();
+
+  return lines.slice(0, dataStartIndex).join('\n').trim();
+}
+
+function isLikelyTabularHeaderLine(line: string) {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  if (trimmed.includes('|') && trimmed.split('|').length >= 3) return true;
+  if (trimmed.includes('\t') && trimmed.split('\t').length >= 2) return true;
+  if (trimmed.includes(',') && trimmed.split(',').length >= 2) return true;
+  return false;
+}
+
 function buildArtifactsFromDataset(
   userRequest: string,
   dataset: StructuredDataset
@@ -125,23 +177,34 @@ function buildArtifactsFromDataset(
   const blocks: GeneratedDashboardToolResult['blocks'] = [];
   const errors: string[] = [];
 
-  if ((intent.wantsChart || intent.wantsDashboard) && intent.chartType === 'scatter') {
-    if (!selection.scatterMetricX || !selection.scatterMetricY) {
-      errors.push(
-        'Nao encontrei duas metricas numericas para montar o grafico de dispersao pedido.'
-      );
-    } else {
-      blocks.push(
-        buildScatterChartBlock(dataset, selection.scatterMetricX, selection.scatterMetricY)
-      );
-    }
-  } else if (intent.wantsChart || intent.wantsDashboard) {
+  if (intent.wantsChart || intent.wantsDashboard) {
     if (!selection.dimension || (!selection.metric && selection.metricAggregation !== 'count')) {
       errors.push(
         'Nao encontrei uma dimensao e uma metrica compativeis para montar um grafico confiavel.'
       );
     } else {
-      blocks.push(buildChartBlock(dataset, selection, intent.chartType, intent));
+      const chartTypes = intent.chartTypes.length > 0 ? intent.chartTypes : [intent.chartType];
+
+      for (const chartType of chartTypes) {
+        if (chartType === 'scatter') {
+          if (!selection.scatterMetricX || !selection.scatterMetricY) {
+            errors.push(
+              'Nao encontrei duas metricas numericas para montar o grafico de dispersao pedido.'
+            );
+          } else {
+            blocks.push(
+              buildScatterChartBlock(dataset, selection.scatterMetricX, selection.scatterMetricY)
+            );
+          }
+          continue;
+        }
+
+        const id =
+          chartTypes.length > 1 && chartType
+            ? `chart-${chartType}`
+            : 'chart-primary';
+        blocks.push(buildChartBlock(dataset, selection, chartType, intent, id));
+      }
     }
   }
 
@@ -202,8 +265,12 @@ function inferIntent(userRequest: string): DashboardIntent {
   const wantsDashboard = /\b(dashboard|painel|kpi|visao geral|visao executiva)\b/.test(normalized);
   const wantsTable = /\b(tabela|table|tabular|grade|grid|planilha|resumo)\b/.test(normalized);
   const wantsChart = /\b(grafico|chart|barra|barras|linha|linhas|area|pizza|pie|donut|rosca|dispersao|scatter|combo)\b/.test(normalized);
+  const wantsOneOfEachChart =
+    /\b(um grafico de cada|um de cada|cada tipo|todos os tipos|todos os graficos|todos os charts)\b/.test(normalized);
   const wantsMultipleArtifacts =
-    wantsDashboard || /\b(tambem|alem de|e uma tabela|e um grafico|e tambem)\b/.test(normalized);
+    wantsDashboard ||
+    wantsOneOfEachChart ||
+    /\b(tambem|alem de|e uma tabela|e um grafico|e tambem)\b/.test(normalized);
   const topNMatch = normalized.match(/\btop\s+(\d{1,3})\b/);
   const groupByInitialLetter =
     /\b(letra inicial|mesma letra|initial letter|same letter)\b/.test(normalized);
@@ -217,17 +284,41 @@ function inferIntent(userRequest: string): DashboardIntent {
   else if (/\b(combo)\b/.test(normalized)) chartType = 'combo';
   else if (/\b(barra|barras|bar)\b/.test(normalized)) chartType = 'bar';
 
+  const requestedChartTypes = getRequestedChartTypes(normalized);
+  const chartTypes = wantsOneOfEachChart
+    ? (['bar', 'pie', 'donut', 'line', 'area'] as const)
+    : requestedChartTypes.length > 0
+      ? requestedChartTypes
+      : chartType
+        ? [chartType]
+        : [];
+
   return {
     wantsDashboard,
     wantsChart,
     wantsTable,
     wantsMultipleArtifacts,
     chartType,
+    chartTypes: [...chartTypes],
     tableOnly: wantsTable && !wantsChart && !wantsDashboard,
     chartOnly: wantsChart && !wantsTable && !wantsDashboard,
     topN: topNMatch ? Number(topNMatch[1]) : undefined,
     groupByInitialLetter,
   };
+}
+
+function getRequestedChartTypes(normalizedRequest: string) {
+  const chartTypes: DashboardIntent['chartTypes'] = [];
+
+  if (/\b(barra|barras|bar)\b/.test(normalizedRequest)) chartTypes.push('bar');
+  if (/\b(pizza|pie)\b/.test(normalizedRequest)) chartTypes.push('pie');
+  if (/\b(donut|rosca)\b/.test(normalizedRequest)) chartTypes.push('donut');
+  if (/\b(linha|linhas|line)\b/.test(normalizedRequest)) chartTypes.push('line');
+  if (/\b(area)\b/.test(normalizedRequest)) chartTypes.push('area');
+  if (/\b(combo)\b/.test(normalizedRequest)) chartTypes.push('combo');
+  if (/\b(dispersao|scatter)\b/.test(normalizedRequest)) chartTypes.push('scatter');
+
+  return [...new Set(chartTypes)];
 }
 
 function selectColumns(dataset: StructuredDataset, userRequest: string): ColumnSelection {
@@ -274,6 +365,7 @@ function selectColumns(dataset: StructuredDataset, userRequest: string): ColumnS
   }
 
   if (requestedEntityColumn && (!matchedMetric || shouldPreferEntityCount(promptTokens))) {
+    const entityLabel = deriveEntityLabel(promptTokens, requestedEntityColumn.label);
     return {
       dimension: requestedDimension,
       metric: requestedEntityColumn,
@@ -281,7 +373,7 @@ function selectColumns(dataset: StructuredDataset, userRequest: string): ColumnS
       scatterMetricX: requestedMetric,
       scatterMetricY: secondMetric,
       metricAggregation: 'count_distinct',
-      metricLabel: requestedEntityColumn.label,
+      metricLabel: entityLabel,
       metricSourceKey: requestedEntityColumn.key,
     };
   }
@@ -306,7 +398,8 @@ function buildChartBlock(
   dataset: StructuredDataset,
   selection: ColumnSelection,
   requestedType: DashboardIntent['chartType'],
-  intent?: DashboardIntent
+  intent?: DashboardIntent,
+  blockId = 'chart-primary'
 ): GeneratedDashboardToolResult['blocks'][number] {
   const dimension = selection.dimension!;
   const metric = selection.metric;
@@ -339,7 +432,7 @@ function buildChartBlock(
   const effectiveDimensionLabel = dimensionConfig.label;
 
   return {
-    id: 'chart-primary',
+    id: blockId,
     kind: 'chart',
     title: `${metricLabel} por ${effectiveDimensionLabel}`,
     description: `Visualizacao principal baseada em ${metricLabel} agrupado por ${effectiveDimensionLabel}.`,
@@ -349,8 +442,8 @@ function buildChartBlock(
       {
         format: 'pdf',
         scope: 'block',
-        artifactId: 'chart-primary',
-        fileName: `${slugify(metricLabel)}-por-${slugify(effectiveDimensionLabel)}.pdf`,
+        artifactId: blockId,
+        fileName: `${slugify(metricLabel)}-por-${slugify(effectiveDimensionLabel)}-${chartType}.pdf`,
       },
     ],
     render: {
@@ -966,17 +1059,29 @@ function buildMatchTokens(value: string) {
 
 function extractDimensionHintTokens(value: string) {
   const normalized = normalizeText(value);
-  const match = normalized.match(/\b(?:por|per|by)\s+([a-z0-9_\s]+)/);
-  if (!match?.[1]) {
-    return new Set<string>();
+
+  // Pattern: "por/per/by <phrase>" — explicit grouping keyword
+  const byMatch = normalized.match(/\b(?:por|per|by)\s+([a-z0-9_\s]+)/);
+  if (byMatch?.[1]) {
+    const phrase = byMatch[1]
+      .split(/\b(?:com|baseado|considerando|usando|where|with|based|only|apenas)\b/)[0]
+      ?.trim() ?? '';
+    const narrowed = phrase.split(/\s+/).slice(0, 3).join(' ');
+    return buildMatchTokens(narrowed);
   }
 
-  const phrase = match[1]
-    .split(/\b(?:com|baseado|considerando|usando|where|with|based|only|apenas)\b/)[0]
-    ?.trim() ?? '';
-  const narrowed = phrase.split(/\s+/).slice(0, 3).join(' ');
+  // Pattern: "top N <noun>" — implicit grouping by the noun after the number
+  // e.g. "top 5 países", "top 10 cidades"
+  const topNMatch = normalized.match(/\btop\s+\d+\s+([a-z][a-z0-9_\s]*)/);
+  if (topNMatch?.[1]) {
+    const phrase = topNMatch[1]
+      .split(/\b(?:com|que|que|de|do|da|dos|das|mais|menos|maior|menor)\b/)[0]
+      ?.trim() ?? '';
+    const narrowed = phrase.split(/\s+/).slice(0, 2).join(' ');
+    return buildMatchTokens(narrowed);
+  }
 
-  return buildMatchTokens(narrowed);
+  return new Set<string>();
 }
 
 function pickBestColumn(
@@ -1024,13 +1129,15 @@ function scoreColumnAgainstPrompt(
 function getSemanticAliases(token: string) {
   const aliasMap: Record<string, string[]> = {
     pais: ['country', 'countries', 'nation'],
+    paises: ['country', 'countries', 'nation'],
     country: ['pais', 'paises'],
-    cliente: ['customer', 'customers', 'client', 'clients', 'name', 'nome'],
-    clientes: ['customer', 'customers', 'client', 'clients', 'name', 'nome'],
-    customer: ['cliente', 'clientes', 'name', 'nome'],
-    customers: ['cliente', 'clientes', 'name', 'nome'],
-    nome: ['name', 'customer', 'client'],
-    name: ['nome', 'customer', 'client'],
+    countries: ['pais', 'paises', 'country'],
+    cliente: ['customer', 'customers', 'client', 'clients'],
+    clientes: ['customer', 'customers', 'client', 'clients'],
+    customer: ['cliente', 'clientes'],
+    customers: ['cliente', 'clientes'],
+    nome: ['name'],
+    name: ['nome'],
     inicial: ['initial', 'letter', 'letra'],
     letra: ['letter', 'initial', 'inicial'],
     data: ['date', 'subscription'],
@@ -1049,6 +1156,19 @@ function shouldPreferEntityCount(promptTokens: Set<string>) {
   }
 
   return false;
+}
+
+/**
+ * Derives a human-friendly metric label from the prompt tokens.
+ * When the user says "clientes" and we pick Customer Id as the entity column,
+ * we want to show "Clientes" rather than "Customer Id".
+ */
+function deriveEntityLabel(promptTokens: Set<string>, fallbackLabel: string): string {
+  if (promptTokens.has('clientes') || promptTokens.has('cliente')) return 'Clientes';
+  if (promptTokens.has('customers') || promptTokens.has('customer')) return 'Customers';
+  if (promptTokens.has('usuarios') || promptTokens.has('usuario')) return 'Usuários';
+  if (promptTokens.has('users') || promptTokens.has('user')) return 'Users';
+  return fallbackLabel;
 }
 
 function transformDimensionValue(

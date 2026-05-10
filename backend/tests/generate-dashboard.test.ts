@@ -386,6 +386,116 @@ test('10k CSV fixture generates top 10 country pie from dataset context', async 
   assert.equal(result.dataset?.truncated, true);
 });
 
+test('country intent beats first name when 10k customer CSV asks by countries', async () => {
+  const csvText = loadFixture('customers-10000.csv').toString('utf8');
+
+  const result = await runGenerateDashboard(
+    {
+      userRequest:
+        'gere um grafico de barras da relacao de clientes por paises com top 10',
+    },
+    {
+      messages: [
+        {
+          id: 'msg-10k-countries',
+          role: 'user',
+          content: [
+            'Gere um grafico de barras da relacao de clientes por paises com top 10.',
+            csvText,
+          ].join('\n\n'),
+        },
+      ],
+    } as never
+  );
+
+  writeLog('chart-customers-10000-country-not-first-name', { result });
+
+  const chartBlock = result.blocks.find((block) => block.kind === 'chart');
+  assert.ok(chartBlock && chartBlock.kind === 'chart');
+  assert.match(chartBlock.render?.xAxis.label.toLowerCase() ?? '', /country|pais/);
+  assert.doesNotMatch(chartBlock.render?.xAxis.label.toLowerCase() ?? '', /first name/);
+});
+
+test('one-of-each chart request generates multiple country charts plus table', async () => {
+  const csvText = loadFixture('customers-10000.csv').toString('utf8');
+
+  const result = await runGenerateDashboard(
+    {
+      userRequest:
+        'gere um dashboard com um grafico de cada tipo da relacao de clientes por pais e tambem uma tabela top 10',
+    },
+    {
+      messages: [
+        {
+          id: 'msg-10k-each-chart',
+          role: 'user',
+          content: [
+            'Gere um dashboard com um grafico de cada tipo da relacao de clientes por pais e tambem uma tabela top 10.',
+            csvText,
+          ].join('\n\n'),
+        },
+      ],
+    } as never
+  );
+
+  writeLog('dashboard-customers-10000-one-of-each-chart', { result });
+
+  const chartBlocks = result.blocks.filter((block) => block.kind === 'chart');
+  const tableBlock = result.blocks.find((block) => block.kind === 'table');
+  const chartTypes = new Set(
+    chartBlocks.map((block) => (block.kind === 'chart' ? block.render?.chartType : undefined))
+  );
+
+  assert.ok(tableBlock && tableBlock.kind === 'table');
+  assert.ok(chartBlocks.length >= 4);
+  assert.ok(chartTypes.has('bar'));
+  assert.ok(chartTypes.has('pie'));
+  assert.ok(chartTypes.has('donut'));
+  assert.ok(chartTypes.has('line'));
+
+  for (const block of chartBlocks) {
+    assert.equal(block.kind, 'chart');
+    assert.match(block.render?.xAxis.label.toLowerCase() ?? '', /country|pais/);
+  }
+});
+
+test('dashboard generation preserves original user prompt when model tool args are narrowed', async () => {
+  const csvText = loadFixture('customers-10000.csv').toString('utf8');
+
+  const result = await runGenerateDashboard(
+    {
+      userRequest:
+        'Gere um dashboard com graficos de barras, rosca e pizza mostrando a distribuicao de clientes por pais e inclua uma tabela top 10.',
+    },
+    {
+      messages: [
+        {
+          id: 'msg-original-one-of-each',
+          role: 'user',
+          content: [
+            'Gere um dashboard com um grafico de cada tipo da relacao de clientes por pais baseado no .csv anexado. Analise o dataset inteiro, use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.',
+            csvText,
+          ].join('\n\n'),
+        },
+      ],
+    } as never
+  );
+
+  writeLog('dashboard-preserves-original-one-of-each-prompt', { result });
+
+  const chartTypes = new Set(
+    result.blocks
+      .filter((block) => block.kind === 'chart')
+      .map((block) => (block.kind === 'chart' ? block.render?.chartType : undefined))
+  );
+
+  assert.ok(chartTypes.has('bar'));
+  assert.ok(chartTypes.has('pie'));
+  assert.ok(chartTypes.has('donut'));
+  assert.ok(chartTypes.has('line'));
+  assert.ok(chartTypes.has('area'));
+});
+
 test('replay report extracts generated dashboard artifacts for frontend inspection', () => {
   const artifact = {
     kind: 'generated_dashboard_artifacts',

@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 
+import { getAiProviderConfig } from './ai-provider.config.js';
 import {
   getImageAttachmentByIdForChat,
   getImageAttachmentsForMessage,
@@ -19,8 +20,6 @@ import {
 } from '../tools/web.tools.js';
 import type { ToolExecutionContext } from '../tools/index.js';
 
-const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 const MAX_IMAGE_SEARCH_HYPOTHESES = 5;
 const MAX_IMAGE_SEARCH_QUERIES = 3;
 const MAX_IMAGE_SEARCH_RESULTS_PER_QUERY = 5;
@@ -85,22 +84,26 @@ export type ImageSearchExecutionResult = {
 };
 
 let imageSearchClient: OpenAI | null = null;
+let imageSearchClientCacheKey: string | null = null;
 
 function getImageSearchClient() {
-  const apiKey = process.env.AI_API_KEY;
+  const config = getAiProviderConfig();
+  const cacheKey = `${config.provider}:${config.baseURL}:${config.apiKey}`;
 
-  if (!apiKey) {
-    throw new Error('AI_API_KEY nao configurada.');
-  }
-
-  if (!imageSearchClient) {
+  if (!imageSearchClient || imageSearchClientCacheKey !== cacheKey) {
     imageSearchClient = new OpenAI({
-      apiKey,
-      baseURL: process.env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
+      apiKey: config.apiKey,
+      baseURL: config.baseURL,
+      defaultHeaders: config.defaultHeaders,
     });
+    imageSearchClientCacheKey = cacheKey;
   }
 
   return imageSearchClient;
+}
+
+function getImageSearchModel() {
+  return getAiProviderConfig().model;
 }
 
 function buildImageDataUrl(attachment: AttachmentRecord) {
@@ -283,7 +286,7 @@ export async function generateImageSearchPlan(
 ): Promise<ImageSearchPlan> {
   try {
     const completion = await getImageSearchClient().chat.completions.create({
-      model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
+      model: getImageSearchModel(),
       temperature: 0.2,
       messages: [
         {

@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import type { ChatCompletionToolChoiceOption } from 'openai/resources/chat/completions';
 import { executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
+import { getAiProviderConfig } from './ai-provider.config.js';
 import { getProjectContextForChat } from './projects.repository.js';
 import { getUserSettings } from './user-settings.service.js';
 
@@ -19,8 +20,6 @@ type ToolCallHandlers = {
   onToolCallResult: (toolCallId: string, content: string) => void;
 };
 
-const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 const TOOL_USE_GUIDANCE = [
   'Use tools only when they materially improve the answer.',
   '- Always answer in the same natural language used by the user in their latest message, unless the user explicitly asks you to translate or switch languages.',
@@ -74,23 +73,27 @@ const TOOL_USE_GUIDANCE = [
   '- If Metabase API key or site URL is missing, tell the user to open Configuracoes > Conectores and add their Metabase API key there.',
 ].join('\n');
 
-let groqClient: OpenAI | null = null;
+let aiClient: OpenAI | null = null;
+let aiClientCacheKey: string | null = null;
 
-function getGroqClient() {
-  const apiKey = process.env.AI_API_KEY;
+function getAiClient() {
+  const config = getAiProviderConfig();
+  const cacheKey = `${config.provider}:${config.baseURL}:${config.apiKey}`;
 
-  if (!apiKey) {
-    throw new Error('AI_API_KEY não configurada.');
-  }
-
-  if (!groqClient) {
-    groqClient = new OpenAI({
-      apiKey,
-      baseURL: process.env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
+  if (!aiClient || aiClientCacheKey !== cacheKey) {
+    aiClient = new OpenAI({
+      apiKey: config.apiKey,
+      baseURL: config.baseURL,
+      defaultHeaders: config.defaultHeaders,
     });
+    aiClientCacheKey = cacheKey;
   }
 
-  return groqClient;
+  return aiClient;
+}
+
+function getAiModel() {
+  return getAiProviderConfig().model;
 }
 
 export async function streamAgentReplyWithTools(
@@ -162,8 +165,8 @@ export async function streamAgentReplyWithTools(
       : 'auto';
     forceGenerateDashboardOnNextCompletion = false;
 
-    const stream = await getGroqClient().chat.completions.create({
-      model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
+    const stream = await getAiClient().chat.completions.create({
+      model: getAiModel(),
       messages: modelMessages,
       tools: modelTools,
       tool_choice: toolChoice,
@@ -342,8 +345,8 @@ function sanitizeGeneratedTitle(rawTitle: string) {
 }
 
 export async function generateChatTitle(messages: ChatMessage[]) {
-  const completion = await getGroqClient().chat.completions.create({
-    model: process.env.AI_MODEL || DEFAULT_GROQ_MODEL,
+  const completion = await getAiClient().chat.completions.create({
+    model: getAiModel(),
     temperature: 0.2,
     messages: [
       {

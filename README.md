@@ -149,9 +149,13 @@ http://localhost:5173
 
 ```env
 PORT=3001
+AI_PROVIDER=groq
 AI_API_KEY=your_api_key_here
-AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
+GROQ_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
+# Para usar OpenRouter:
+# AI_PROVIDER=openrouter
+# OPENROUTER_API_KEY=your_openrouter_key_here
+# OPENROUTER_MODEL=google/gemma-3-12b-it
 JWT_SECRET=your-production-jwt-secret
 ```
 

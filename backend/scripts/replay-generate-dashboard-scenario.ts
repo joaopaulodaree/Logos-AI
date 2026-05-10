@@ -119,6 +119,7 @@ function getScenarioFiles() {
     'inline-name-initial-bar.json',
     'inline-name-initial-bar-retry.json',
     'attached-10000-top-10-country-pie.json',
+    'attached-10000-one-of-each-country-dashboard.json',
   ]
     .map((file) => path.join(scenariosDir, file));
 }
