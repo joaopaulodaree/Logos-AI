@@ -6,7 +6,7 @@ export const browserTool = createTool({
   id: "open_browser",
   description: "Open a URL in the default web browser",
   inputSchema: z.object({
-    url: z.url().describe("The URL to open"),
+    url: z.string().url().describe("The URL to open"),
   }),
   outputSchema: z.object({
     success: z.boolean(),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
@@ -51,7 +52,7 @@ const staticTools = [
 
 export const availableTools = staticTools as ToolDefinition[];
 export const modelTools: ChatCompletionTool[] = availableTools.map((tool) => {
-  const schema = z.toJSONSchema(tool.inputSchema as z.ZodTypeAny);
+  const schema = zodToJsonSchema(tool.inputSchema as z.ZodTypeAny);
   delete schema.$schema;
 
   return {
