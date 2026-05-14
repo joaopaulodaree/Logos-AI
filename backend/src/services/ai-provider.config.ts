@@ -16,7 +16,7 @@ const DEFAULT_OPENROUTER_MODEL = 'qwen/qwen3.5-9b';
 const DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1';
 const DEFAULT_OLLAMA_MODEL = 'llama3.1:8b';
 
-function readAiProvider(value: string | undefined): AiProvider {
+export function readAiProvider(value: string | undefined): AiProvider {
   const normalized = value?.trim().toLowerCase();
 
   if (!normalized) return 'groq';
@@ -39,9 +39,10 @@ function readApiKey(provider: AiProvider, env: NodeJS.ProcessEnv) {
 }
 
 export function getAiProviderConfig(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  preferredProvider?: AiProvider
 ): AiProviderConfig {
-  const provider = readAiProvider(env.AI_PROVIDER);
+  const provider = preferredProvider ?? readAiProvider(env.AI_PROVIDER);
   const apiKey = readApiKey(provider, env);
 
   if (!apiKey) {
@@ -82,4 +83,11 @@ export function getAiProviderConfig(
     baseURL: env.GROQ_BASE_URL || env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
     model: env.GROQ_MODEL || env.AI_MODEL || DEFAULT_GROQ_MODEL,
   };
+}
+
+export function getAvailableAiProviders(env: NodeJS.ProcessEnv = process.env): AiProvider[] {
+  const providers: AiProvider[] = ['ollama'];
+  if (env.GROQ_API_KEY || env.AI_API_KEY) providers.push('groq');
+  if (env.OPENROUTER_API_KEY || env.AI_API_KEY) providers.push('openrouter');
+  return [...new Set(providers)];
 }

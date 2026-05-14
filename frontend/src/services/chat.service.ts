@@ -1,6 +1,7 @@
 import { API_BASE } from '../config/api';
 import { t } from '../i18n';
 import type { UserLanguage } from '../types/settings';
+import type { AiProvider } from '../types/settings';
 import { loadCachedSettings } from '../utils/user-preferences';
 
 export interface Chat {
@@ -756,7 +757,8 @@ export async function streamAgUiChatReply(
   chatId: string,
   messages: ChatMessagePayload[],
   handlers: StreamHandlers,
-  language: UserLanguage = 'pt-BR'
+  language: UserLanguage = 'pt-BR',
+  aiProvider?: AiProvider
 ) {
   const resolvedLanguage = language || loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
@@ -770,6 +772,7 @@ export async function streamAgUiChatReply(
     },
     body: JSON.stringify({
       threadId: chatId,
+      aiProvider,
       messages,
     }),
     signal: handlers.signal,

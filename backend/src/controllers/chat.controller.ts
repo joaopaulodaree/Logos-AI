@@ -23,6 +23,8 @@ import {
   persistGeneratedDashboardArtifacts,
 } from '../services/generated-dashboard-persistence.service.js';
 import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
+import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
+import { getUserSettings } from '../services/user-settings.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -679,6 +681,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
     threadId: z.string().optional(),
     runId: z.string().optional(),
     parentRunId: z.string().optional(),
+    aiProvider: z.string().optional(),
     messages: z.array(agUiMessageSchema).min(1),
   });
 
@@ -713,6 +716,23 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
   const runId = parsed.data.runId ?? randomUUID();
   const assistantMessageId = randomUUID();
   const abortController = new AbortController();
+  const userSettings = await getUserSettings(user.id);
+  const availableProviders = getAvailableAiProviders();
+  const requestedProvider = parsed.data.aiProvider
+    ? (() => {
+        try {
+          return readAiProvider(parsed.data.aiProvider);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+  const selectedAiProvider: AiProvider =
+    (requestedProvider && availableProviders.includes(requestedProvider)
+      ? requestedProvider
+      : availableProviders.includes(userSettings.aiProvider)
+        ? userSettings.aiProvider
+        : availableProviders[0]) as AiProvider;
 
   reply.raw.on('close', () => {
     abortController.abort();
@@ -777,7 +797,12 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
           });
         },
       },
-      { chatId, userId: user.id, signal: abortController.signal }
+      {
+        chatId,
+        userId: user.id,
+        signal: abortController.signal,
+        aiProvider: selectedAiProvider,
+      }
     );
 
     abortController.signal.throwIfAborted();

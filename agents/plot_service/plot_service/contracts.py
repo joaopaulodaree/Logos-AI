@@ -69,6 +69,7 @@ class PlotRunRequest(AliasedModel):
     request_id: str
     chat_id: str
     user_id: str
+    ai_provider: str | None = None
     locale: str = "pt-BR"
     prompt: str
     conversation_context: list[AgentMessage] = Field(default_factory=list)

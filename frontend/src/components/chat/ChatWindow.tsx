@@ -6,6 +6,7 @@ import { ProjectSourcesPanel } from './ProjectSourcesPanel.tsx';
 import { useChat } from '../../contexts/ChatContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
+import { getAiProviders, patchSettings } from '../../services/settings.service';
 import {
   parsePlotImageToolResult,
   persistGeneratedDashboardArtifacts,
@@ -29,6 +30,7 @@ import {
   type WebSourcesToolResult,
   type WeatherToolResult,
 } from '../../services/chat.service';
+import type { AiProvider } from '../../types/settings';
 import './ChatWindow.css';
 
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
@@ -486,6 +488,12 @@ function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+function formatProviderLabel(provider: AiProvider) {
+  if (provider === 'groq') return 'Groq';
+  if (provider === 'openrouter') return 'OpenRouter';
+  return 'Ollama';
+}
+
 function messageToPayload(message: Message) {
   return {
     id: message.id,
@@ -514,7 +522,7 @@ function pendingAttachmentToChatAttachment(
 }
 
 export function ChatWindow() {
-  const { settings } = useAuth();
+  const { settings, setSettings } = useAuth();
   const language = settings.language;
   const {
     chats,
@@ -538,6 +546,8 @@ export function ChatWindow() {
   const [activityStatus, setActivityStatus] = useState<string | null>(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
+  const [providerOptions, setProviderOptions] = useState<AiProvider[]>(['groq', 'openrouter', 'ollama']);
+  const [selectedProvider, setSelectedProvider] = useState<AiProvider>(settings.aiProvider);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeSendChatIdRef = useRef<string | null>(null);
@@ -549,6 +559,35 @@ export function ChatWindow() {
     const chat = chats.find(item => item.id === chatId);
     const localizedNewChat = t(language, 'sidebar.newChat');
     return !chat || chat.title === 'Novo chat' || chat.title === 'New chat' || chat.title === localizedNewChat;
+  };
+
+  useEffect(() => {
+    setSelectedProvider(settings.aiProvider);
+  }, [settings.aiProvider]);
+
+  useEffect(() => {
+    let active = true;
+    void getAiProviders()
+      .then((response) => {
+        if (!active) return;
+        setProviderOptions(response.providers.length > 0 ? response.providers : ['ollama']);
+      })
+      .catch(() => {
+        if (!active) return;
+        setProviderOptions(['groq', 'openrouter', 'ollama']);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleProviderChange = (provider: AiProvider) => {
+    setSelectedProvider(provider);
+    void patchSettings({ aiProvider: provider })
+      .then((response) => setSettings(response.settings))
+      .catch((error) => {
+        console.error('Failed to save AI provider preference', error);
+      });
   };
 
   useEffect(() => {
@@ -1019,7 +1058,7 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      }, language);
+      }, language, selectedProvider);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
@@ -1385,7 +1424,7 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      }, language);
+      }, language, selectedProvider);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
@@ -1784,7 +1823,7 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      }, language);
+      }, language, selectedProvider);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
@@ -1846,6 +1885,7 @@ export function ChatWindow() {
         <div className="chat-header-main">
           <div className="model-selector">
             <span className="model-name">Logos</span>
+            <span className="provider-badge">{formatProviderLabel(selectedProvider)}</span>
           </div>
           <div className="workspace-context">
             <span className="workspace-label">{t(language, 'chat.activeProject')}</span>
@@ -1949,6 +1989,9 @@ export function ChatWindow() {
               onSend={handleSendMessage}
               onStop={handleStopGeneration}
               isStreaming={isTyping || Boolean(regeneratingMessageId)}
+              selectedProvider={selectedProvider}
+              providerOptions={providerOptions}
+              onProviderChange={handleProviderChange}
             />
 
             <div className="disclaimer">

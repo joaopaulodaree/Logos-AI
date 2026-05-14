@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import type { ChatCompletionToolChoiceOption } from 'openai/resources/chat/completions';
 import { executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
-import { getAiProviderConfig } from './ai-provider.config.js';
+import { getAiProviderConfig, type AiProvider } from './ai-provider.config.js';
 import { getProjectContextForChat } from './projects.repository.js';
 import { getUserSettings } from './user-settings.service.js';
 
@@ -83,8 +83,8 @@ const TOOL_USE_GUIDANCE = [
 let aiClient: OpenAI | null = null;
 let aiClientCacheKey: string | null = null;
 
-function getAiClient() {
-  const config = getAiProviderConfig();
+function getAiClient(preferredProvider?: AiProvider) {
+  const config = getAiProviderConfig(process.env, preferredProvider);
   const cacheKey = `${config.provider}:${config.baseURL}:${config.apiKey}`;
 
   if (!aiClient || aiClientCacheKey !== cacheKey) {
@@ -100,13 +100,17 @@ function getAiClient() {
 }
 
 function getAiModel() {
-  return getAiProviderConfig().model;
+  return getAiProviderConfig(process.env).model;
+}
+
+function getAiModelForProvider(preferredProvider?: AiProvider) {
+  return getAiProviderConfig(process.env, preferredProvider).model;
 }
 
 export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
   handlers: ToolCallHandlers,
-  context?: { chatId?: string; userId?: string; signal?: AbortSignal }
+  context?: { chatId?: string; userId?: string; signal?: AbortSignal; aiProvider?: AiProvider }
 ) {
   const userSettings = context?.userId ? await getUserSettings(context.userId) : null;
   const enrichedMessages = await enrichMessagesWithAttachments(messages, context);
@@ -173,7 +177,7 @@ export async function streamAgentReplyWithTools(
     forcedToolNameOnNextCompletion = null;
 
     const stream = await getAiClient().chat.completions.create({
-      model: getAiModel(),
+      model: getAiModelForProvider(context?.aiProvider),
       messages: modelMessages,
       tools: modelTools,
       tool_choice: toolChoice,

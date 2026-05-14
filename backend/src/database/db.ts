@@ -162,6 +162,7 @@ export async function initializeDatabase() {
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         theme TEXT NOT NULL DEFAULT 'dark',
         language TEXT NOT NULL DEFAULT 'pt-BR',
+        ai_provider TEXT NOT NULL DEFAULT 'groq',
         instructions TEXT NOT NULL DEFAULT '',
         updated_at TIMESTAMPTZ NOT NULL
       );
@@ -187,6 +188,11 @@ export async function initializeDatabase() {
     await db.query(`
       ALTER TABLE user_settings
       ADD COLUMN IF NOT EXISTS instructions TEXT NOT NULL DEFAULT '';
+    `);
+
+    await db.query(`
+      ALTER TABLE user_settings
+      ADD COLUMN IF NOT EXISTS ai_provider TEXT NOT NULL DEFAULT 'groq';
     `);
 
     await db.query(`

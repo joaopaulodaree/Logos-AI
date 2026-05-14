@@ -72,6 +72,20 @@
   color: var(--text-primary);
 }
 
+.provider-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--accent-color2) 12%, var(--bg-element));
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
 .workspace-context {
   display: flex;
   flex-direction: column;
@@ -261,6 +275,11 @@
 
   .model-name {
     font-size: 14px;
+  }
+
+  .provider-badge {
+    font-size: 10px;
+    padding: 3px 7px;
   }
 
   .workspace-tabs {

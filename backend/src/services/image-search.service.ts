@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 
-import { getAiProviderConfig } from './ai-provider.config.js';
+import { getAiProviderConfig, type AiProvider } from './ai-provider.config.js';
 import {
   getImageAttachmentByIdForChat,
   getImageAttachmentsForMessage,
@@ -86,8 +86,8 @@ export type ImageSearchExecutionResult = {
 let imageSearchClient: OpenAI | null = null;
 let imageSearchClientCacheKey: string | null = null;
 
-function getImageSearchClient() {
-  const config = getAiProviderConfig();
+function getImageSearchClient(preferredProvider?: AiProvider) {
+  const config = getAiProviderConfig(process.env, preferredProvider);
   const cacheKey = `${config.provider}:${config.baseURL}:${config.apiKey}`;
 
   if (!imageSearchClient || imageSearchClientCacheKey !== cacheKey) {
@@ -102,8 +102,8 @@ function getImageSearchClient() {
   return imageSearchClient;
 }
 
-function getImageSearchModel() {
-  return getAiProviderConfig().model;
+function getImageSearchModel(preferredProvider?: AiProvider) {
+  return getAiProviderConfig(process.env, preferredProvider).model;
 }
 
 function buildImageDataUrl(attachment: AttachmentRecord) {
@@ -282,11 +282,12 @@ export async function resolveImageSearchTarget(
 export async function generateImageSearchPlan(
   target: ResolvedImageSearchTarget,
   userQuestion: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  preferredProvider?: AiProvider
 ): Promise<ImageSearchPlan> {
   try {
-    const completion = await getImageSearchClient().chat.completions.create({
-      model: getImageSearchModel(),
+    const completion = await getImageSearchClient(preferredProvider).chat.completions.create({
+      model: getImageSearchModel(preferredProvider),
       temperature: 0.2,
       messages: [
         {
@@ -493,7 +494,8 @@ export async function runImageSearch(
     const plan = await generateImageSearchPlan(
       resolvedTarget,
       normalizedInput.userQuestion,
-      context?.signal
+      context?.signal,
+      context?.aiProvider
     );
     const evidence = await collectImageSearchEvidence(
       plan,

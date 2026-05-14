@@ -74,6 +74,7 @@ export async function runGeneratePlot(
     request_id: requestId,
     chat_id: chatId,
     user_id: userId,
+    ai_provider: context?.aiProvider,
     locale: 'pt-BR',
     prompt: input.userRequest,
     conversation_context: buildConversationContext(context?.messages),

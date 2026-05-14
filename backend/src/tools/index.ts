@@ -16,10 +16,12 @@ import {
   metabaseQueryPreviewTool,
   searchMetabaseTool,
 } from './dashboard.tools.js';
+import type { AiProvider } from '../services/ai-provider.config.js';
 
 export type ToolExecutionContext = {
   chatId?: string;
   userId?: string;
+  aiProvider?: AiProvider;
   signal?: AbortSignal;
   messages?: Array<{
     id?: string;

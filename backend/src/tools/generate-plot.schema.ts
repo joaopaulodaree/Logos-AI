@@ -106,6 +106,7 @@ export const plotAgentRequestSchema = z.object({
   request_id: z.string().min(1),
   chat_id: z.string().min(1),
   user_id: z.string().min(1),
+  ai_provider: z.enum(['groq', 'openrouter', 'ollama']).optional(),
   locale: z.string().min(1).default('pt-BR'),
   prompt: z.string().min(1),
   conversation_context: z.array(plotAgentMessageSchema).default([]),

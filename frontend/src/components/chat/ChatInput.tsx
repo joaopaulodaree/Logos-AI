@@ -1,15 +1,17 @@
 import {
   useState,
   useRef,
+  useEffect,
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
   type ChangeEvent,
 } from 'react';
-import { AlertCircle, ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
 import './ChatInput.css';
+import type { AiProvider } from '../../types/settings';
 
 export type PendingAttachment = {
   localId: string;
@@ -22,6 +24,9 @@ interface ChatInputProps {
   onSend: (message: string, files: PendingAttachment[]) => void;
   onStop?: () => void;
   isStreaming?: boolean;
+  selectedProvider: AiProvider;
+  providerOptions: AiProvider[];
+  onProviderChange: (provider: AiProvider) => void;
 }
 
 const MAX_FILES = 5;
@@ -29,6 +34,12 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = ['.txt', '.md', '.pdf', '.png', '.jpg', '.jpeg', '.csv', '.xlsx'];
 const DANGEROUS_EXTENSIONS = new Set(['.exe', '.bat', '.sh', '.js', '.msi', '.dll', '.zip']);
 const ACCEPT_ATTRIBUTE = ACCEPTED_EXTENSIONS.join(',');
+
+const PROVIDER_LABELS: Record<AiProvider, string> = {
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+  ollama: 'Ollama',
+};
 
 function getFileExtension(filename: string) {
   const dotIndex = filename.lastIndexOf('.');
@@ -64,14 +75,37 @@ function validateFile(file: File, language: ReturnType<typeof useAuth>['settings
   return undefined;
 }
 
-export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProps) {
+export function ChatInput({
+  onSend,
+  onStop,
+  isStreaming = false,
+  selectedProvider,
+  providerOptions,
+  onProviderChange,
+}: ChatInputProps) {
   const { settings } = useAuth();
   const language = settings.language;
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [isProviderMenuOpen, setIsProviderMenuOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const providerMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!providerMenuRef.current) return;
+      if (!providerMenuRef.current.contains(event.target as Node)) {
+        setIsProviderMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, []);
 
   const handleSend = () => {
     if (isStreaming) {
@@ -85,6 +119,7 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
       onSend(input, attachments);
       setInput('');
       setAttachments([]);
+      setIsProviderMenuOpen(false);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
@@ -236,6 +271,41 @@ export function ChatInput({ onSend, onStop, isStreaming = false }: ChatInputProp
         >
           <Paperclip size={19} />
         </button>
+        <div className="provider-menu" ref={providerMenuRef}>
+          <button
+            type="button"
+            className="provider-button"
+            disabled={isStreaming}
+            aria-haspopup="menu"
+            aria-expanded={isProviderMenuOpen}
+            onClick={() => setIsProviderMenuOpen((current) => !current)}
+          >
+            <span className="provider-button-label">{PROVIDER_LABELS[selectedProvider]}</span>
+            <ChevronDown size={14} className={isProviderMenuOpen ? 'open' : ''} />
+          </button>
+          {isProviderMenuOpen ? (
+            <div className="provider-options" role="menu" aria-label="Selecionar provedor de IA">
+              {providerOptions.map((provider) => {
+                const active = provider === selectedProvider;
+                return (
+                  <button
+                    key={provider}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    className={`provider-option ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      onProviderChange(provider);
+                      setIsProviderMenuOpen(false);
+                    }}
+                  >
+                    {PROVIDER_LABELS[provider]}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
         <textarea
           ref={textareaRef}
           className="chat-textarea"

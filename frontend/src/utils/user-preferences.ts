@@ -26,6 +26,7 @@ export function loadCachedSettings(): UserSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      aiProvider: parsed.aiProvider ?? DEFAULT_SETTINGS.aiProvider,
       instructions: parsed.instructions ?? '',
       updatedAt: parsed.updatedAt ?? '',
     };

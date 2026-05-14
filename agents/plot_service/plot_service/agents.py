@@ -112,6 +112,7 @@ def build_bounded_task_context(request: PlotRunRequest) -> str:
     attachments = "\n".join(attachment_lines) if attachment_lines else "- none"
     return (
         f"request_id: {request.request_id}\n"
+        f"ai_provider: {request.ai_provider or 'default'}\n"
         f"locale: {request.locale}\n"
         f"prompt:\n{prompt}\n\n"
         f"attachments:\n{attachments}\n\n"

@@ -3,7 +3,12 @@ import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
-import { DEFAULT_LANGUAGE, DEFAULT_THEME, getUserSettings } from '../services/user-settings.service.js';
+import {
+  DEFAULT_AI_PROVIDER,
+  DEFAULT_LANGUAGE,
+  DEFAULT_THEME,
+  getUserSettings,
+} from '../services/user-settings.service.js';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
@@ -52,8 +57,8 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
 
   // Create default settings for user
   await db.prepare(
-    'INSERT INTO user_settings (user_id, theme, language, instructions, updated_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(id, DEFAULT_THEME, DEFAULT_LANGUAGE, '', now);
+    'INSERT INTO user_settings (user_id, theme, language, ai_provider, instructions, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, DEFAULT_THEME, DEFAULT_LANGUAGE, DEFAULT_AI_PROVIDER, '', now);
 
   const settings = await getUserSettings(id);
 

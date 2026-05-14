@@ -6,10 +6,16 @@ export async function getSettings(): Promise<{ settings: UserSettings }> {
 }
 
 export async function patchSettings(
-  input: Partial<Pick<UserSettings, 'theme' | 'language' | 'instructions'>>
+  input: Partial<Pick<UserSettings, 'theme' | 'language' | 'aiProvider' | 'instructions'>>
 ) {
   return apiFetch<{ settings: UserSettings }>('/settings', {
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+export async function getAiProviders() {
+  return apiFetch<{ providers: Array<UserSettings['aiProvider']>; defaultProvider: UserSettings['aiProvider'] }>(
+    '/settings/ai/providers'
+  );
 }

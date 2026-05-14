@@ -4,9 +4,11 @@ import {
   ALLOWED_LANGUAGES,
   ALLOWED_THEMES,
   MAX_INSTRUCTIONS_LENGTH,
+  DEFAULT_AI_PROVIDER,
   getUserSettings,
   updateUserSettings,
 } from '../services/user-settings.service.js';
+import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -14,6 +16,15 @@ const settingsSchema = z
   .object({
     theme: z.enum(ALLOWED_THEMES).optional(),
     language: z.enum(ALLOWED_LANGUAGES).optional(),
+    aiProvider: z.custom<AiProvider>((value) => {
+      if (typeof value !== 'string') return false;
+      try {
+        readAiProvider(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }).optional(),
     instructions: z.string().max(MAX_INSTRUCTIONS_LENGTH).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
@@ -49,4 +60,15 @@ export async function patchSettings(request: FastifyRequest, reply: FastifyReply
 
   const settings = await updateUserSettings(user.id, parsed.data);
   return reply.send({ settings });
+}
+
+export async function getAiProviders(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const configured = getAvailableAiProviders();
+  return reply.send({
+    providers: configured,
+    defaultProvider: DEFAULT_AI_PROVIDER,
+  });
 }
