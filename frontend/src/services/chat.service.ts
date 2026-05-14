@@ -263,6 +263,52 @@ export type GeneratedDashboardToolResult = {
   blocks: GeneratedDashboardBlock[];
 };
 
+export type PlotChartType = 'bar' | 'line' | 'scatter' | 'pie' | 'donut' | 'histogram';
+
+export type PlotDatasetSummary = {
+  sourceType: 'message_text' | 'attachment' | 'conversation_context';
+  attachmentId?: string;
+  attachmentName?: string;
+  rowCount?: number;
+  columnCount?: number;
+};
+
+export type PlotImageToolResult = {
+  kind: 'plot_image';
+  version: '1';
+  status: 'ready' | 'error';
+  message: string;
+  title?: string;
+  artifactId?: string;
+  image?: {
+    mimeType: 'image/png';
+    width: number;
+    height: number;
+    sizeBytes: number;
+    endpoint: string;
+  };
+  plot?: {
+    chartType: PlotChartType;
+    x?: string;
+    y?: string;
+    series?: string[];
+    rationale?: string;
+  };
+  dataset?: PlotDatasetSummary;
+  error?: {
+    code:
+      | 'NO_DATA'
+      | 'AMBIGUOUS_DATA'
+      | 'UNSUPPORTED_DATA'
+      | 'PLOT_FAILED'
+      | 'AGENT_UNAVAILABLE'
+      | 'VALIDATION_FAILED';
+    cause: string;
+    recoverable: boolean;
+    clarificationPrompt?: string;
+  };
+};
+
 export type PersistGeneratedDashboardArtifactsResponse = {
   payload: GeneratedDashboardToolResult;
   artifacts: Array<{
@@ -516,6 +562,144 @@ export async function downloadGeneratedDashboardExport(
   }
 
   return response.blob();
+}
+
+export function getPlotArtifactImageUrl(
+  chatId: string,
+  artifactId: string,
+  endpoint?: string
+) {
+  if (endpoint?.startsWith('http://') || endpoint?.startsWith('https://')) {
+    return endpoint;
+  }
+
+  return endpoint
+    ? `${API_BASE}${endpoint}`
+    : `${API_BASE}/chats/${chatId}/plot-artifacts/${artifactId}/image`;
+}
+
+export function parsePlotImageToolResult(content: string): PlotImageToolResult | null {
+  try {
+    const value = JSON.parse(content) as Partial<PlotImageToolResult>;
+
+    if (
+      value.kind !== 'plot_image' ||
+      value.version !== '1' ||
+      (value.status !== 'ready' && value.status !== 'error') ||
+      typeof value.message !== 'string'
+    ) {
+      return null;
+    }
+
+    if (value.status === 'ready') {
+      if (
+        typeof value.title !== 'string' ||
+        typeof value.artifactId !== 'string' ||
+        !value.image ||
+        value.image.mimeType !== 'image/png' ||
+        typeof value.image.width !== 'number' ||
+        typeof value.image.height !== 'number' ||
+        typeof value.image.sizeBytes !== 'number' ||
+        typeof value.image.endpoint !== 'string' ||
+        !value.plot ||
+        !isPlotChartType(value.plot.chartType)
+      ) {
+        return null;
+      }
+
+      return {
+        kind: value.kind,
+        version: value.version,
+        status: value.status,
+        message: value.message,
+        title: value.title,
+        artifactId: value.artifactId,
+        image: value.image,
+        plot: {
+          chartType: value.plot.chartType,
+          x: typeof value.plot.x === 'string' ? value.plot.x : undefined,
+          y: typeof value.plot.y === 'string' ? value.plot.y : undefined,
+          series: Array.isArray(value.plot.series)
+            ? value.plot.series.filter((item): item is string => typeof item === 'string')
+            : undefined,
+          rationale: typeof value.plot.rationale === 'string' ? value.plot.rationale : undefined,
+        },
+        dataset: parsePlotDatasetSummary(value.dataset),
+      };
+    }
+
+    if (
+      !value.error ||
+      !isPlotErrorCode(value.error.code) ||
+      typeof value.error.cause !== 'string' ||
+      typeof value.error.recoverable !== 'boolean'
+    ) {
+      return null;
+    }
+
+    return {
+      kind: value.kind,
+      version: value.version,
+      status: value.status,
+      message: value.message,
+      error: {
+        code: value.error.code,
+        cause: value.error.cause,
+        recoverable: value.error.recoverable,
+        clarificationPrompt:
+          typeof value.error.clarificationPrompt === 'string'
+            ? value.error.clarificationPrompt
+            : undefined,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isPlotChartType(value: unknown): value is PlotChartType {
+  return (
+    value === 'bar' ||
+    value === 'line' ||
+    value === 'scatter' ||
+    value === 'pie' ||
+    value === 'donut' ||
+    value === 'histogram'
+  );
+}
+
+function isPlotErrorCode(value: unknown): value is NonNullable<PlotImageToolResult['error']>['code'] {
+  return (
+    value === 'NO_DATA' ||
+    value === 'AMBIGUOUS_DATA' ||
+    value === 'UNSUPPORTED_DATA' ||
+    value === 'PLOT_FAILED' ||
+    value === 'AGENT_UNAVAILABLE' ||
+    value === 'VALIDATION_FAILED'
+  );
+}
+
+function parsePlotDatasetSummary(value: unknown): PlotDatasetSummary | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const dataset = value as Partial<PlotDatasetSummary>;
+
+  if (
+    dataset.sourceType !== 'message_text' &&
+    dataset.sourceType !== 'attachment' &&
+    dataset.sourceType !== 'conversation_context'
+  ) {
+    return undefined;
+  }
+
+  return {
+    sourceType: dataset.sourceType,
+    attachmentId:
+      typeof dataset.attachmentId === 'string' ? dataset.attachmentId : undefined,
+    attachmentName:
+      typeof dataset.attachmentName === 'string' ? dataset.attachmentName : undefined,
+    rowCount: typeof dataset.rowCount === 'number' ? dataset.rowCount : undefined,
+    columnCount: typeof dataset.columnCount === 'number' ? dataset.columnCount : undefined,
+  };
 }
 
 export async function saveMessage(

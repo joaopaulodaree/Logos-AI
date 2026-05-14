@@ -6,12 +6,13 @@ Este guia foi escrito para uma execucao local do projeto em uma maquina nova, co
 
 ## Visao geral
 
-O repositorio tem dois projetos Node separados:
+O repositorio tem dois projetos Node separados e um servico Python para geracao de graficos:
 
 ```text
 TCC/
-  backend/    API Fastify + TypeScript + PostgreSQL
-  frontend/   React + TypeScript + Vite
+  backend/              API Fastify + TypeScript + PostgreSQL
+  frontend/             React + TypeScript + Vite
+  agents/plot_service/  Servico Python FastAPI para graficos
   docker-compose.yml
   README.md
 ```
@@ -20,6 +21,7 @@ Servicos locais usados:
 
 - Frontend: http://localhost:5173
 - Backend: http://localhost:3001
+- Plot agent Python: http://localhost:8000
 - PostgreSQL: localhost:5432
 
 ## Pre-requisitos
@@ -29,16 +31,19 @@ Instale antes de rodar:
 - Git.
 - Node.js compativel com o projeto. Recomendado: Node 24.x. Minimo aceito pelas dependencias atuais: Node 20.19.0, Node 22.13.0 ou superior.
 - npm, instalado junto com o Node.
+- Python 3.11 ou superior, com `venv` e `pip`.
 - Docker Desktop, para subir o PostgreSQL local via `docker compose`.
 - Uma chave de IA para conversar com o modelo:
   - Groq, recomendado para a configuracao padrao; ou
-  - OpenRouter, se preferir usar outro provedor.
+  - OpenRouter, se preferir usar outro provedor; ou
+  - Ollama local, se preferir rodar modelo local.
 
 Para conferir as versoes:
 
 ```bash
 node -v
 npm -v
+python3 --version
 docker --version
 docker compose version
 ```
@@ -86,6 +91,7 @@ No Windows PowerShell:
 ```powershell
 Copy-Item backend\.env.example backend\.env
 Copy-Item frontend\.env.example frontend\.env
+Copy-Item agents\plot_service\.env.example agents\plot_service\.env
 ```
 
 No Linux/macOS/Git Bash:
@@ -93,6 +99,7 @@ No Linux/macOS/Git Bash:
 ```bash
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
+cp agents/plot_service/.env.example agents/plot_service/.env
 ```
 
 Depois, abra `backend/.env` e preencha pelo menos a chave do provedor de IA.
@@ -119,9 +126,24 @@ OPENROUTER_MODEL=qwen/qwen3.5-9b
 
 As variaveis de Metabase e busca web sao opcionais. O chat principal funciona sem elas, mas as ferramentas de Metabase e busca externa so funcionam quando suas chaves forem preenchidas.
 
+O backend chama o servico Python de graficos em `PLOT_AGENT_BASE_URL`. O valor padrao local e `http://localhost:8000`, igual ao comando recomendado neste guia.
+
+### Opcao com Ollama local
+
+No `backend/.env`, altere:
+
+```env
+AI_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+OLLAMA_MODEL=llama3.1:8b
+OLLAMA_API_KEY=ollama
+```
+
+`OLLAMA_API_KEY` e opcional em termos do servidor Ollama, mas o SDK OpenAI compativel do backend espera um valor; mantenha `ollama`.
+
 ## 4. Instalar dependencias
 
-O backend e o frontend possuem `package.json` separados. Rode os comandos nos dois diretorios.
+O backend e o frontend possuem `package.json` separados. O plot agent Python usa `requirements.txt`. Rode os comandos nos tres diretorios.
 
 Backend:
 
@@ -137,10 +159,28 @@ cd ../frontend
 npm install
 ```
 
+Plot agent Python:
+
+```bash
+cd ../agents/plot_service
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+No Windows PowerShell, ative o ambiente Python com:
+
+```powershell
+cd ..\agents\plot_service
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
 Volte para a raiz se quiser:
 
 ```bash
-cd ..
+cd ../..
 ```
 
 ## 5. Rodar o backend
@@ -176,7 +216,29 @@ Resposta esperada:
 { "status": "ok" }
 ```
 
-## 6. Rodar o frontend
+## 6. Rodar o plot agent Python
+
+Em outro terminal, dentro de `agents/plot_service/`, com a virtualenv ativa:
+
+```bash
+uvicorn app:app --host 0.0.0.0 --port 8000
+```
+
+Para testar rapidamente:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Resposta esperada:
+
+```json
+{ "status": "ok" }
+```
+
+No MVP, o `docker-compose.yml` sobe apenas o PostgreSQL. O plot agent Python continua manual e precisa ficar rodando em um terminal separado para a ferramenta de graficos do backend funcionar.
+
+## 7. Rodar o frontend
 
 Em outro terminal, dentro de `frontend/`:
 
@@ -192,7 +254,7 @@ http://localhost:5173
 
 Abra essa URL no navegador. Se o backend tambem estiver rodando, a aplicacao conseguira cadastrar usuario, autenticar e conversar com a IA.
 
-## 7. Primeiro uso da aplicacao
+## 8. Primeiro uso da aplicacao
 
 1. Acesse http://localhost:5173.
 2. Crie uma conta na tela de cadastro.
@@ -218,8 +280,8 @@ Obrigatorias para a execucao local basica:
 - `PORT`: porta do backend. Padrao local: `3001`.
 - `DATABASE_URL`: conexao com PostgreSQL.
 - `JWT_SECRET`: segredo usado para assinar tokens de login.
-- `AI_PROVIDER`: `groq` ou `openrouter`.
-- `GROQ_API_KEY`, `OPENROUTER_API_KEY` ou `AI_API_KEY`: chave do provedor de IA escolhido.
+- `AI_PROVIDER`: `groq`, `openrouter` ou `ollama`.
+- `GROQ_API_KEY`, `OPENROUTER_API_KEY` ou `AI_API_KEY`: chave do provedor de IA remoto escolhido.
 
 Opcionais:
 
@@ -227,9 +289,12 @@ Opcionais:
 - `AI_BASE_URL` e `AI_MODEL`: sobrescrevem URL/modelo de forma generica.
 - `GROQ_BASE_URL` e `GROQ_MODEL`: sobrescrevem configuracao da Groq.
 - `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`: configuracoes especificas do OpenRouter.
+- `OLLAMA_API_KEY`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`: configuracoes do Ollama local.
 - `METABASE_SITE_URL`, `METABASE_API_KEY`, `METABASE_SECRET_KEY`, `METABASE_EMBED_EXP_SECONDS`: integracao com Metabase.
 - `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`: busca web via Brave ou Tavily.
 - `WEB_FETCH_TIMEOUT_MS`, `WEB_EXTRACT_MAX_CHARS`, `WEB_EXTRACT_MAX_BYTES`, `WEB_USER_AGENT`: limites e identificacao da ferramenta de extracao web.
+- `PLOT_AGENT_BASE_URL`: URL base do servico Python de graficos. Padrao local: `http://localhost:8000`.
+- `PLOT_AGENT_TIMEOUT_MS`: timeout das chamadas do backend para o plot agent. Padrao local: `30000`.
 - `GENERATED_DASHBOARD_ARTIFACT_TTL_HOURS`: tempo de vida, em horas, para artefatos temporarios de dashboard.
 
 ### Frontend: `frontend/.env`
@@ -239,6 +304,17 @@ VITE_API_URL=http://localhost:3001
 ```
 
 Essa URL deve apontar para o backend. Se mudar a porta do backend, ajuste tambem o frontend.
+
+### Plot agent Python: `agents/plot_service/.env`
+
+As variaveis completas estao em `agents/plot_service/.env.example`.
+
+- `PLOT_AGENT_HOST` e `PLOT_AGENT_PORT`: host e porta usados ao iniciar o Uvicorn manualmente.
+- `PLOT_AGENT_PROVIDER`: provedor de modelo planejado para o cliente do agente.
+- `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`: configuracao OpenAI ou endpoint compativel.
+- `GROQ_API_KEY`, `GROQ_BASE_URL`, `GROQ_MODEL`: configuracao Groq.
+- `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`: configuracao OpenRouter.
+- `OLLAMA_API_KEY`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`: configuracao Ollama local (OpenAI compativel).
 
 ## Scripts uteis
 
@@ -307,8 +383,32 @@ Confirme se `AI_PROVIDER` corresponde a chave preenchida:
 
 - `AI_PROVIDER=groq` usa `GROQ_API_KEY` ou `AI_API_KEY`.
 - `AI_PROVIDER=openrouter` usa `OPENROUTER_API_KEY` ou `AI_API_KEY`.
+- `AI_PROVIDER=ollama` usa `OLLAMA_BASE_URL` + `OLLAMA_MODEL`. `OLLAMA_API_KEY` pode ficar como `ollama`.
 
 Depois de alterar `.env`, reinicie o backend.
+
+### Ollama local nao responde
+
+Suba servidor Ollama:
+
+```bash
+ollama serve
+```
+
+Em outro terminal, baixe modelo escolhido:
+
+```bash
+ollama pull llama3.1:8b
+```
+
+Teste endpoint compativel:
+
+```bash
+curl http://127.0.0.1:11434/api/tags
+curl http://127.0.0.1:11434/v1/models
+```
+
+Se ambos responderem, reinicie backend e teste chat novamente.
 
 ### Erro de CORS no navegador
 
@@ -339,4 +439,3 @@ Com PostgreSQL, backend e frontend rodando:
 
 Joao Paulo Souza Dare da Silva  
 Sistemas de Informacao - UFLA
-

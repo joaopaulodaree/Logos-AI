@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import {
   createChat,
   deleteChat,
+  displayPlotArtifactImage,
   downloadGeneratedDashboardArtifactExport,
   downloadChatAttachment,
   getChatMessages,
@@ -28,6 +29,7 @@ export async function chatRoutes(app: FastifyInstance) {
     '/chats/:chatId/generated-dashboard-artifacts/:artifactId/exports/:format',
     downloadGeneratedDashboardArtifactExport
   );
+  app.get('/chats/:chatId/plot-artifacts/:artifactId/image', displayPlotArtifactImage);
   app.get('/chats/:chatId/messages', getChatMessages);
   app.post('/chats/:chatId/messages', saveMessage);
   app.patch('/chats/:chatId/messages/:messageId', updateAssistantMessage);

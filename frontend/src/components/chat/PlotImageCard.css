@@ -1,0 +1,112 @@
+.plot-image-card {
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: var(--card-bg, rgba(255, 255, 255, 0.04));
+  overflow: hidden;
+}
+
+.plot-image-card-header {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.plot-image-card-title {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.plot-image-card-title h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.plot-image-card-title p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.plot-image-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.plot-image-meta span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.plot-image-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-height: min(68vh, 720px);
+  margin-top: 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.plot-image-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.plot-image-loading,
+.plot-image-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 160px;
+  padding: 16px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.plot-image-load-error {
+  color: var(--text-primary);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.plot-image-clarification {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 184, 77, 0.08);
+  border: 1px solid rgba(255, 184, 77, 0.2);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.plot-image-card.status-error {
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+@media (max-width: 640px) {
+  .plot-image-card {
+    padding: 12px;
+  }
+
+  .plot-image-frame {
+    max-height: 58vh;
+  }
+}

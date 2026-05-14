@@ -7,6 +7,7 @@ import { useChat } from '../../contexts/ChatContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
 import {
+  parsePlotImageToolResult,
   persistGeneratedDashboardArtifacts,
   getChatMessages,
   type ImageSearchToolResult,
@@ -21,6 +22,7 @@ import {
   type GeneratedDashboardToolResult,
   type MetabaseQueryToolResult,
   type Message,
+  type PlotImageToolResult,
   type WebExtractToolResult,
   type WebSearchToolResult,
   type WebSource,
@@ -32,6 +34,7 @@ import './ChatWindow.css';
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
 type DashboardCardsByMessageId = Record<string, DashboardToolResult | undefined>;
 type GeneratedDashboardCardsByMessageId = Record<string, GeneratedDashboardToolResult | undefined>;
+type PlotImageCardsByMessageId = Record<string, PlotImageToolResult | undefined>;
 type QueryCardsByMessageId = Record<string, MetabaseQueryToolResult | undefined>;
 type WebSourcesCardsByMessageId = Record<string, WebSourcesToolResult | undefined>;
 
@@ -425,6 +428,7 @@ function collectRenderableToolResults(
   const weather = toolResults.find((tool) => tool.name === 'get_weather');
   const dashboard = toolResults.find((tool) => tool.name === 'get_dashboard');
   const generatedDashboard = toolResults.find((tool) => tool.name === 'generate_dashboard');
+  const plotImage = toolResults.find((tool) => tool.name === 'generate_plot');
   const query = toolResults.find((tool) => tool.name === 'preview_metabase_query');
   const webSources = toolResults.reduce<WebSourcesToolResult | undefined>((current, tool) => {
     if (tool.name === 'web_search') {
@@ -463,6 +467,7 @@ function collectRenderableToolResults(
     generatedDashboard: generatedDashboard
       ? parseGeneratedDashboardToolResult(generatedDashboard.content) ?? undefined
       : undefined,
+    plotImage: plotImage ? parsePlotImageToolResult(plotImage.content) ?? undefined : undefined,
     query: query ? parseMetabaseQueryToolResult(query.content) ?? undefined : undefined,
     webSources,
   };
@@ -526,6 +531,7 @@ export function ChatWindow() {
   const [dashboardCards, setDashboardCards] = useState<DashboardCardsByMessageId>({});
   const [generatedDashboardCards, setGeneratedDashboardCards] =
     useState<GeneratedDashboardCardsByMessageId>({});
+  const [plotImageCards, setPlotImageCards] = useState<PlotImageCardsByMessageId>({});
   const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
   const [webSourcesCards, setWebSourcesCards] = useState<WebSourcesCardsByMessageId>({});
   const [isTyping, setIsTyping] = useState(false);
@@ -573,6 +579,7 @@ export function ChatWindow() {
           const nextWeatherCards: WeatherCardsByMessageId = {};
           const nextDashboardCards: DashboardCardsByMessageId = {};
           const nextGeneratedDashboardCards: GeneratedDashboardCardsByMessageId = {};
+          const nextPlotImageCards: PlotImageCardsByMessageId = {};
           const nextQueryCards: QueryCardsByMessageId = {};
           const nextWebSourcesCards: WebSourcesCardsByMessageId = {};
 
@@ -580,12 +587,13 @@ export function ChatWindow() {
             if (message.role !== 'assistant') continue;
 
             const { toolResults } = extractPersistedToolResults(message.content);
-            const { weather, dashboard, generatedDashboard, query, webSources } =
+            const { weather, dashboard, generatedDashboard, plotImage, query, webSources } =
               collectRenderableToolResults(toolResults);
 
             if (weather) nextWeatherCards[message.id] = weather;
             if (dashboard) nextDashboardCards[message.id] = dashboard;
             if (generatedDashboard) nextGeneratedDashboardCards[message.id] = generatedDashboard;
+            if (plotImage) nextPlotImageCards[message.id] = plotImage;
             if (query) nextQueryCards[message.id] = query;
             if (webSources) nextWebSourcesCards[message.id] = webSources;
           }
@@ -594,6 +602,7 @@ export function ChatWindow() {
           setWeatherCards(nextWeatherCards);
           setDashboardCards(nextDashboardCards);
           setGeneratedDashboardCards(nextGeneratedDashboardCards);
+          setPlotImageCards(nextPlotImageCards);
           setQueryCards(nextQueryCards);
           setWebSourcesCards(nextWebSourcesCards);
         }
@@ -747,6 +756,7 @@ export function ChatWindow() {
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
       let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
+      let plotImageForAssistant: PlotImageToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
@@ -870,6 +880,19 @@ export function ChatWindow() {
             return;
           }
 
+          if (tool.name === 'generate_plot') {
+            const plotImage = parsePlotImageToolResult(tool.content);
+            if (!plotImage) return;
+
+            plotImageForAssistant = plotImage;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setPlotImageCards(prev => ({
+              ...prev,
+              [tempAssistantId]: plotImage,
+            }));
+            return;
+          }
+
           if (tool.name === 'image_search') {
             const imageSearch = parseImageSearchToolResult(tool.content);
             if (!imageSearch || !imageSearch.success) return;
@@ -937,6 +960,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[tempAssistantId];
                 next[savedAssistant.id] = generatedDashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (plotImageForAssistant) {
+              setPlotImageCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = plotImageForAssistant;
                 return next;
               });
             }
@@ -1034,12 +1066,14 @@ export function ChatWindow() {
       const previousWeather = weatherCards[messageId];
       const previousDashboard = dashboardCards[messageId];
       const previousGeneratedDashboard = generatedDashboardCards[messageId];
+      const previousPlotImage = plotImageCards[messageId];
       const previousQuery = queryCards[messageId];
       const previousWebSources = webSourcesCards[messageId];
       let finalAssistantText = '';
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
       let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
+      let plotImageForAssistant: PlotImageToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
@@ -1067,6 +1101,11 @@ export function ChatWindow() {
       return next;
     });
     setGeneratedDashboardCards(prev => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+    setPlotImageCards(prev => {
       const next = { ...prev };
       delete next[messageId];
       return next;
@@ -1203,6 +1242,19 @@ export function ChatWindow() {
             return;
           }
 
+          if (tool.name === 'generate_plot') {
+            const plotImage = parsePlotImageToolResult(tool.content);
+            if (!plotImage) return;
+
+            plotImageForAssistant = plotImage;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setPlotImageCards(prev => ({
+              ...prev,
+              [messageId]: plotImage,
+            }));
+            return;
+          }
+
           if (tool.name === 'image_search') {
             const imageSearch = parseImageSearchToolResult(tool.content);
             if (!imageSearch || !imageSearch.success) return;
@@ -1267,6 +1319,15 @@ export function ChatWindow() {
                 const next = { ...prev };
                 delete next[messageId];
                 next[updatedAssistant.id] = generatedDashboardForAssistant;
+                return next;
+              });
+            }
+
+            if (updatedAssistant.id !== messageId && plotImageForAssistant) {
+              setPlotImageCards(prev => {
+                const next = { ...prev };
+                delete next[messageId];
+                next[updatedAssistant.id] = plotImageForAssistant;
                 return next;
               });
             }
@@ -1364,6 +1425,10 @@ export function ChatWindow() {
         ...prev,
         [messageId]: previousGeneratedDashboard,
       }));
+      setPlotImageCards(prev => ({
+        ...prev,
+        [messageId]: previousPlotImage,
+      }));
       setQueryCards(prev => ({
         ...prev,
         [messageId]: previousQuery,
@@ -1395,6 +1460,7 @@ export function ChatWindow() {
     const previousWeatherCards = weatherCards;
     const previousDashboardCards = dashboardCards;
     const previousGeneratedDashboardCards = generatedDashboardCards;
+    const previousPlotImageCards = plotImageCards;
     const previousQueryCards = queryCards;
     const previousWebSourcesCards = webSourcesCards;
     const streamController = new AbortController();
@@ -1445,6 +1511,11 @@ export function ChatWindow() {
         removedMessageIds.forEach(id => delete next[id]);
         return next;
       });
+      setPlotImageCards(prev => {
+        const next = { ...prev };
+        removedMessageIds.forEach(id => delete next[id]);
+        return next;
+      });
       setQueryCards(prev => {
         const next = { ...prev };
         removedMessageIds.forEach(id => delete next[id]);
@@ -1476,6 +1547,7 @@ export function ChatWindow() {
       let weatherForAssistant: WeatherToolResult | undefined;
       let dashboardForAssistant: DashboardToolResult | undefined;
       let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
+      let plotImageForAssistant: PlotImageToolResult | undefined;
       let queryForAssistant: MetabaseQueryToolResult | undefined;
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
@@ -1544,6 +1616,16 @@ export function ChatWindow() {
                   console.error('Failed to persist edited dashboard artifacts', err);
                 })
             );
+            return;
+          }
+
+          if (tool.name === 'generate_plot') {
+            const plotImage = parsePlotImageToolResult(tool.content);
+            if (!plotImage) return;
+
+            plotImageForAssistant = plotImage;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setPlotImageCards(prev => ({ ...prev, [tempAssistantId]: plotImage }));
             return;
           }
 
@@ -1648,6 +1730,15 @@ export function ChatWindow() {
               });
             }
 
+            if (plotImageForAssistant) {
+              setPlotImageCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = plotImageForAssistant;
+                return next;
+              });
+            }
+
             if (queryForAssistant) {
               setQueryCards(prev => {
                 const next = { ...prev };
@@ -1718,6 +1809,7 @@ export function ChatWindow() {
           setWeatherCards(previousWeatherCards);
           setDashboardCards(previousDashboardCards);
           setGeneratedDashboardCards(previousGeneratedDashboardCards);
+          setPlotImageCards(previousPlotImageCards);
           setQueryCards(previousQueryCards);
           setWebSourcesCards(previousWebSourcesCards);
         }
@@ -1812,6 +1904,7 @@ export function ChatWindow() {
                 weather={weatherCards[msg.id]}
                 dashboard={dashboardCards[msg.id]}
                 generatedDashboard={generatedDashboardCards[msg.id]}
+                plotImage={plotImageCards[msg.id]}
                 query={queryCards[msg.id]}
                 webSources={webSourcesCards[msg.id]}
                 canRegenerate={

@@ -142,6 +142,22 @@ export async function initializeDatabase() {
         expires_at TIMESTAMPTZ NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS plot_artifacts (
+        id TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+        tool_call_id TEXT,
+        mime_type TEXT NOT NULL CHECK(mime_type = 'image/png'),
+        file_name TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        content BYTEA NOT NULL,
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS user_settings (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         theme TEXT NOT NULL DEFAULT 'dark',
@@ -189,6 +205,8 @@ export async function initializeDatabase() {
         ON generated_dashboard_artifacts(chat_id, user_id);
       CREATE INDEX IF NOT EXISTS idx_generated_dashboard_artifacts_expires_at
         ON generated_dashboard_artifacts(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_plot_artifacts_chat_user
+        ON plot_artifacts(chat_id, user_id);
       CREATE INDEX IF NOT EXISTS idx_project_sources_project_id ON project_sources(project_id);
       CREATE INDEX IF NOT EXISTS idx_project_sources_user_id ON project_sources(user_id);
       CREATE INDEX IF NOT EXISTS idx_message_attachments_attachment_id ON message_attachments(attachment_id);

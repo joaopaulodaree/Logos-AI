@@ -1,4 +1,4 @@
-export type AiProvider = 'groq' | 'openrouter';
+export type AiProvider = 'groq' | 'openrouter' | 'ollama';
 
 type AiProviderConfig = {
   provider: AiProvider;
@@ -13,19 +13,26 @@ const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 
 const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 const DEFAULT_OPENROUTER_MODEL = 'qwen/qwen3.5-9b';
+const DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1';
+const DEFAULT_OLLAMA_MODEL = 'llama3.1:8b';
 
 function readAiProvider(value: string | undefined): AiProvider {
   const normalized = value?.trim().toLowerCase();
 
   if (!normalized) return 'groq';
-  if (normalized === 'groq' || normalized === 'openrouter') return normalized;
+  if (normalized === 'groq' || normalized === 'openrouter' || normalized === 'ollama') {
+    return normalized;
+  }
 
-  throw new Error('AI_PROVIDER deve ser "groq" ou "openrouter".');
+  throw new Error('AI_PROVIDER deve ser "groq", "openrouter" ou "ollama".');
 }
 
 function readApiKey(provider: AiProvider, env: NodeJS.ProcessEnv) {
   if (provider === 'openrouter') {
     return env.OPENROUTER_API_KEY || env.AI_API_KEY;
+  }
+  if (provider === 'ollama') {
+    return env.OLLAMA_API_KEY || env.AI_API_KEY || 'ollama';
   }
 
   return env.GROQ_API_KEY || env.AI_API_KEY;
@@ -41,7 +48,9 @@ export function getAiProviderConfig(
     throw new Error(
       provider === 'openrouter'
         ? 'OPENROUTER_API_KEY ou AI_API_KEY nao configurada.'
-        : 'GROQ_API_KEY ou AI_API_KEY nao configurada.'
+        : provider === 'groq'
+          ? 'GROQ_API_KEY ou AI_API_KEY nao configurada.'
+          : 'OLLAMA_API_KEY opcionalmente pode ser definida, mas nao foi possivel montar cliente.'
     );
   }
 
@@ -55,6 +64,15 @@ export function getAiProviderConfig(
         ...(env.OPENROUTER_SITE_URL ? { 'HTTP-Referer': env.OPENROUTER_SITE_URL } : {}),
         ...(env.OPENROUTER_APP_NAME ? { 'X-Title': env.OPENROUTER_APP_NAME } : {}),
       },
+    };
+  }
+
+  if (provider === 'ollama') {
+    return {
+      provider,
+      apiKey,
+      baseURL: env.OLLAMA_BASE_URL || env.AI_BASE_URL || DEFAULT_OLLAMA_BASE_URL,
+      model: env.OLLAMA_MODEL || env.AI_MODEL || DEFAULT_OLLAMA_MODEL,
     };
   }
 

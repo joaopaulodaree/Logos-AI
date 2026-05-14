@@ -14,6 +14,7 @@ import { Bot, Check, Copy, Pencil, RotateCcw, X } from 'lucide-react';
 import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
 import { GeneratedArtifactsCard } from './GeneratedArtifactsCard';
+import { PlotImageCard } from './PlotImageCard';
 import { MetabaseQueryCard } from './MetabaseQueryCard';
 import { WebSourcesCard } from './WebSourcesCard';
 import { AttachmentList } from './AttachmentList';
@@ -24,6 +25,7 @@ import type {
   DashboardToolResult,
   GeneratedDashboardToolResult,
   MetabaseQueryToolResult,
+  PlotImageToolResult,
   WebSourcesToolResult,
   WeatherToolResult,
 } from '../../services/chat.service';
@@ -36,6 +38,7 @@ interface ChatMessageProps {
   weather?: WeatherToolResult;
   dashboard?: DashboardToolResult;
   generatedDashboard?: GeneratedDashboardToolResult;
+  plotImage?: PlotImageToolResult;
   query?: MetabaseQueryToolResult;
   webSources?: WebSourcesToolResult;
   canRegenerate?: boolean;
@@ -136,6 +139,7 @@ export function ChatMessage({
   weather,
   dashboard,
   generatedDashboard,
+  plotImage,
   query,
   webSources,
   canRegenerate = false,
@@ -156,6 +160,7 @@ export function ChatMessage({
     !weather &&
     !dashboard &&
     !generatedDashboard &&
+    !plotImage &&
     !query &&
     !webSources;
   const markdownContent = normalizeMarkdown(content);
@@ -280,6 +285,7 @@ export function ChatMessage({
                   chatId={chatId}
                 />
               )}
+              {plotImage && <PlotImageCard plotImage={plotImage} chatId={chatId} />}
               {query && <MetabaseQueryCard query={query} />}
               {webSources && <WebSourcesCard webSources={webSources} />}
 

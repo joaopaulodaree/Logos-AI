@@ -49,7 +49,7 @@ const TOOL_USE_GUIDANCE = [
   '- Keep web answers grounded in tool results. Separate source-backed facts from your own reasoning when needed.',
   '',
   'Generate dashboard tool:',
-  '- Use generate_dashboard when the user asks to build, analyze, summarize, or visualize user-provided tabular data as a dashboard, chart, graph, KPI view, or table.',
+  '- Use generate_dashboard when the user asks to build, analyze, summarize, or visualize user-provided tabular data as a dashboard, multi-chart report, KPI view, or table.',
   '- Treat pasted CSV, JSON arrays, markdown tables, TSV, and other clearly tabular text in the latest user message as valid user-provided data.',
   '- Treat user-uploaded tabular attachments in the current chat as valid user-provided data.',
   '- When the user provides analyzable data and asks for a table, summary table, ranking, totals, or grouped breakdown, call generate_dashboard instead of answering with a plain-text or Markdown table.',
@@ -59,6 +59,13 @@ const TOOL_USE_GUIDANCE = [
   '- If the user asks for multiple visual artifacts in one response, prefer a single generate_dashboard call that requests all of them together.',
   '- After generate_dashboard succeeds, keep narrative short and do not duplicate the artifact contents as a second plain-text table unless the user explicitly asks for prose transcription.',
   '- If the available data is ambiguous across multiple files or sheets and reliable execution depends on clarification, ask a short follow-up question instead of guessing.',
+  '',
+  'Generate plot tool:',
+  '- Use generate_plot when the user asks for one single static PNG plot/chart/graph from user-provided tabular data.',
+  '- Prefer generate_plot over generate_dashboard for requests like one bar, line, scatter, pie/donut, or histogram image.',
+  '- Do not use generate_plot for dashboards, tables, KPI views, multi-chart reports, rankings, grouped breakdowns, or requests for several artifacts; use generate_dashboard for those.',
+  '- If the user asks for a plot but no analyzable data is present in the latest message, attachments, or chat context, ask for data instead of calling generate_plot.',
+  '- Pass the user plot intent as provided, including chart type, columns, language, and target attachment hints.',
   '',
   'Metabase tools:',
   '- Use Metabase tools only to read and show data.',
@@ -151,19 +158,19 @@ export async function streamAgentReplyWithTools(
     ...(projectSystemMessage ? [projectSystemMessage] : []),
     ...enrichedMessages,
   ];
-  let forceGenerateDashboardOnNextCompletion = shouldForceGenerateDashboardTool(messages);
+  let forcedToolNameOnNextCompletion = getForcedVisualizationTool(messages);
 
   while (true) {
     context?.signal?.throwIfAborted();
-    const toolChoice = forceGenerateDashboardOnNextCompletion
+    const toolChoice = forcedToolNameOnNextCompletion
       ? ({
           type: 'function',
           function: {
-            name: 'generate_dashboard',
+            name: forcedToolNameOnNextCompletion,
           },
         } satisfies ChatCompletionToolChoiceOption)
       : 'auto';
-    forceGenerateDashboardOnNextCompletion = false;
+    forcedToolNameOnNextCompletion = null;
 
     const stream = await getAiClient().chat.completions.create({
       model: getAiModel(),
@@ -285,28 +292,60 @@ export async function streamAgentReplyWithTools(
 }
 
 export function shouldForceGenerateDashboardTool(messages: ChatMessage[]) {
+  return getForcedVisualizationTool(messages) === 'generate_dashboard';
+}
+
+export function shouldForceGeneratePlotTool(messages: ChatMessage[]) {
+  return getForcedVisualizationTool(messages) === 'generate_plot';
+}
+
+function getForcedVisualizationTool(messages: ChatMessage[]): 'generate_dashboard' | 'generate_plot' | null {
   const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user');
-  if (!latestUserMessage) return false;
+  if (!latestUserMessage) return null;
 
   const latestContent = normalizeForToolRouting(latestUserMessage.content);
-  const asksForGeneratedDashboard =
-    /\b(dashboard|painel|grafico|graficos|chart|charts|barra|barras|linha|linhas|pizza|pie|donut|rosca|tabela|table|kpi|visualizacao|visualizar)\b/.test(
-      latestContent
-    );
+  const asksForVisualization =
+    /\b(dashboard|painel|grafico|graficos|graph|graphs|plot|plots|chart|charts|barra|barras|linha|linhas|scatter|dispersao|histograma|histogram|pizza|pie|donut|rosca|tabela|table|kpi|visualizacao|visualizar)\b/.test(latestContent);
 
-  if (!asksForGeneratedDashboard) return false;
+  if (!asksForVisualization) return null;
 
+  if (!hasRoutableTabularData(messages, latestUserMessage, latestContent)) return null;
+
+  if (asksForDashboardArtifact(latestContent)) return 'generate_dashboard';
+  if (asksForSingleStaticPlot(latestContent)) return 'generate_plot';
+
+  return 'generate_dashboard';
+}
+
+function hasRoutableTabularData(
+  messages: ChatMessage[],
+  latestUserMessage: ChatMessage,
+  latestContent: string
+) {
   if (hasInlineTabularData(latestUserMessage.content)) return true;
 
-  const mentionsTabularAttachment =
+  if (
     /\b(csv|xlsx|xls|planilha|arquivo anexado|anexo|anexado|attached file|spreadsheet)\b/.test(
       latestContent
-    );
-
-  if (mentionsTabularAttachment) return true;
+    )
+  ) {
+    return true;
+  }
 
   return messages.some(
     (message) => message.role === 'user' && message !== latestUserMessage && hasInlineTabularData(message.content)
+  );
+}
+
+function asksForDashboardArtifact(latestContent: string) {
+  return /\b(dashboard|painel|tabela|table|kpi|ranking|rankings|total|totais|summary|resumo|analise|analise|breakdown|agrupado|agrupamento|multiplos|multiplas|varios|varias|graficos|charts|plots|graphs)\b/.test(
+    latestContent
+  );
+}
+
+function asksForSingleStaticPlot(latestContent: string) {
+  return /\b(grafico|graph|plot|chart|barra|barras|linha|linhas|scatter|dispersao|histograma|histogram|pizza|pie|donut|rosca|visualizacao|visualizar)\b/.test(
+    latestContent
   );
 }
 

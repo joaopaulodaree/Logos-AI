@@ -22,6 +22,7 @@ import {
   getGeneratedDashboardArtifactForExport,
   persistGeneratedDashboardArtifacts,
 } from '../services/generated-dashboard-persistence.service.js';
+import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -453,6 +454,28 @@ export async function downloadGeneratedDashboardArtifactExport(
       error: 'Nao foi possivel gerar a exportacao solicitada para este artefato.',
     });
   }
+}
+
+// GET /chats/:chatId/plot-artifacts/:artifactId/image — display generated plot PNG
+export async function displayPlotArtifactImage(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { chatId, artifactId } = request.params as {
+    chatId: string;
+    artifactId: string;
+  };
+
+  const artifact = await getPlotArtifactForDisplay(chatId, user.id, artifactId);
+
+  if (!artifact) {
+    return reply.status(404).send({ error: 'Grafico nao encontrado.' });
+  }
+
+  return reply
+    .header('Content-Type', artifact.mimeType)
+    .header('Content-Length', String(artifact.sizeBytes))
+    .send(artifact.content);
 }
 
 // GET /chats/:chatId/messages — get messages from a chat

@@ -5,6 +5,7 @@ import { weatherTool } from './weather.tools.js';
 import { browserTool } from './browser.tools.js';
 import { imageSearchTool } from './image-search.tool.js';
 import { generateDashboardTool } from './generate-dashboard.tool.js';
+import { generatePlotTool } from './generate-plot.tool.js';
 import { webExtractTool, webSearchTool } from './web.tools.js';
 import {
   getCardTool,
@@ -39,6 +40,7 @@ const staticTools = [
   browserTool,
   imageSearchTool,
   generateDashboardTool,
+  generatePlotTool,
   webSearchTool,
   webExtractTool,
   searchMetabaseTool,
