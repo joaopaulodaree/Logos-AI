@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from enum import Enum
+from typing import Literal
+
+from pydantic import Field
+
+from coordinator.contracts import CoordinatorAiConfig, CoordinatorAttachment
+from plot.contracts import AliasedModel
+
+
+class AgUiEventType(str, Enum):
+    RUN_STARTED = "RUN_STARTED"
+    TEXT_MESSAGE_START = "TEXT_MESSAGE_START"
+    TEXT_MESSAGE_CONTENT = "TEXT_MESSAGE_CONTENT"
+    TEXT_MESSAGE_END = "TEXT_MESSAGE_END"
+    TOOL_CALL_START = "TOOL_CALL_START"
+    TOOL_CALL_ARGS = "TOOL_CALL_ARGS"
+    TOOL_CALL_END = "TOOL_CALL_END"
+    TOOL_CALL_RESULT = "TOOL_CALL_RESULT"
+    RUN_FINISHED = "RUN_FINISHED"
+    RUN_ERROR = "RUN_ERROR"
+
+
+class ChatEnrichedMessage(AliasedModel):
+    id: str | None = None
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str
+    attachments: list[CoordinatorAttachment] = Field(default_factory=list)
+
+
+class ChatContext(AliasedModel):
+    chat_id: str = Field(alias="chatId")
+    user_id: str = Field(alias="userId")
+    locale: str = "pt-BR"
+    project_context: str | None = Field(default=None, alias="projectContext")
+    user_instructions: str | None = Field(default=None, alias="userInstructions")
+    messages: list[ChatEnrichedMessage] = Field(default_factory=list)
+
+
+class ChatAgentRunRequest(AliasedModel):
+    request_id: str = Field(alias="requestId")
+    thread_id: str = Field(alias="threadId")
+    run_id: str = Field(alias="runId")
+    context: ChatContext
+    ai_provider: str | None = Field(default=None, alias="aiProvider")
+    ai_config: CoordinatorAiConfig | None = Field(default=None, alias="aiConfig")

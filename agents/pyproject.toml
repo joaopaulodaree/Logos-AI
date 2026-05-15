@@ -28,5 +28,7 @@ testpaths = [
   "browser/tests",
   "image_search/tests",
   "plot/tests",
+  "coordinator/tests",
+  "chat/tests",
 ]
 pythonpath = ["."]

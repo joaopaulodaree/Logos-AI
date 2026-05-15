@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-05-15T00:00:00Z
-**Current Work:** User AI Provider & Model Settings — bug de provider corrigido e nova aba "Modelos" nas configurações implementada. Configs de API key/modelo/URL base persistem por usuário no banco.
+**Current Work:** Coordinator Agent — agente orquestrador Python unificado para todas as tools. Resolve NO_DATA no generate_plot, web_search sem API key, e propagação de ai_provider. Spec em `.specs/features/coordinator-agent/`.
 
 ---
 
@@ -83,6 +83,27 @@
 **Reason:** A verificação bloqueava usuários de selecionar um provider que não tivesse env var configurada no servidor — mas agora o usuário pode suprir a API key via `user_ai_configs`. O erro real ocorre no momento do chat, com mensagem clara, se as credenciais não estiverem disponíveis.
 **Trade-off:** Usuário pode salvar um provider sem credenciais configuradas e só descobre o problema ao enviar uma mensagem.
 **Impact:** Fluxo de configuração da aba "Modelos" funciona para todos os 3 providers sem depender de env vars do servidor.
+
+### AD-017: Coordinator Agent como ponto de entrada unificado para tools Python (2026-05-15)
+
+**Decision:** Novo módulo `agents/coordinator/` com endpoint `/agents/coordinator/run` que aceita `CoordinatorRunRequest` padronizado para todas as tools. Coordinator usa LLM para interpretar intenção do usuário, formatar inputs para os especialistas, e propagar `ai_provider` + `ai_config` do usuário.
+**Reason:** Tools individuais falhavam: `generate_plot` → NO_DATA (dados não chegavam formatados), `web_search` → sem resultados (sem API key + sem fallback), `ai_provider` do usuário não propagava ao Python.
+**Trade-off:** Adiciona uma chamada LLM extra por invocação de tool (latência ~100-500ms). Mitigado por `tool_params` que permite bypass do LLM quando o TypeScript já tem dados formatados.
+**Impact:** TypeScript tools passam a chamar `/agents/coordinator/run` em vez de endpoints individuais. Endpoints especialistas permanecem inalterados (retrocompatível).
+
+### AD-019: Agente central de chat migrado para Python — TypeScript vira proxy fino (2026-05-15)
+
+**Decision:** O agente central de chat (`streamAgentReplyWithTools` em `ai.service.ts`) é migrado para Python em `agents/chat/agent.py`. Usa `AsyncOpenAI` diretamente com loop de streaming, idêntico ao TypeScript atual. TypeScript (`chat.controller.ts`) vira proxy fino: valida auth, faz DB reads, monta `ChatAgentRunRequest`, encaminha para `/agents/chat/run` e proxy-stream a resposta SSE — interceptando `TOOL_CALL_RESULT` de `generate_plot` para chamar `persistPlotArtifact`.
+**Reason:** Toda lógica de IA fica em Python (coordinator + especialistas + agente central), eliminando a divisão de responsabilidade de IA entre TypeScript e Python. Mesmo padrão de framework em toda a cadeia.
+**Trade-off:** TypeScript continua necessário para auth (JWT) e persistência (BD). Python não tem acesso ao banco. `generate_dashboard` e Metabase permanecem no TypeScript (AD-009).
+**Impact:** `streamAgentReplyWithTools` removida do TypeScript. Novo `agents/chat/`. Novo `backend/src/services/chat-proxy.service.ts`. `modelTools` TypeScript reduzido às tools remanescentes.
+
+### AD-018: DuckDuckGo descartado — web_search requer API key explícita (2026-05-15)
+
+**Decision:** DuckDuckGo como fallback gratuito de busca web foi removido do escopo do Coordinator Agent. `web_search` requer `BRAVE_SEARCH_API_KEY` ou `TAVILY_API_KEY` configurada; sem chave, retorna erro explícito.
+**Reason:** Usuário optou por não adicionar dependência extra (`duckduckgo-search`). Web search sem API key é tratado como requisito de configuração, não como fallback silencioso.
+**Trade-off:** Sem API key configurada, `web_search` falha com erro claro em vez de degradar graciosamente.
+**Impact:** Nenhuma alteração em `web/service.py` para DuckDuckGo. Usuários precisam configurar BRAVE_SEARCH_API_KEY ou TAVILY_API_KEY no `.env` do serviço Python para usar busca web.
 
 ### AD-008: Centralize Python environment/dependency files at `agents/` level (2026-05-14)
 
