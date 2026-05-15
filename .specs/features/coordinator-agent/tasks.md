@@ -9,10 +9,10 @@
 | T3 | `agents/coordinator/agent.py` — LLM formatter + roteamento | `[x]` | pytest coordinator/ ✅ |
 | T4 | Endpoint `/agents/coordinator/run` em `app.py` | `[x]` | pytest (todos 79) ✅ |
 | T5 | `agents/chat/contracts.py` + AG-UI event types | `[x]` | pytest chat/tests/test_contracts.py ✅ |
-| T6 | `agents/chat/agent.py` — loop de streaming AG-UI | `[ ]` | pytest chat/ |
-| T7 | Endpoint `/agents/chat/run` SSE em `app.py` | `[ ]` | pytest (todos 79+) |
-| T8 | TypeScript proxy fino + interceptor `generate_plot` | `[ ]` | npm test (backend) |
-| T9 | Atualizar STATE.md + MEMORY.md | `[ ]` | — |
+| T6 | `agents/chat/agent.py` — loop de streaming AG-UI | `[x]` | pytest chat/tests ✅ |
+| T7 | Endpoint `/agents/chat/run` SSE em `app.py` | `[x]` | pytest coordinator/chat app tests ✅ |
+| T8 | TypeScript proxy fino + interceptor `generate_plot` | `[x]` | npm test + npx tsc --noEmit ✅ |
+| T9 | Atualizar STATE.md + MEMORY.md | `[x]` | STATE.md atualizado; MEMORY.md não existe no repo |
 
 ---
 

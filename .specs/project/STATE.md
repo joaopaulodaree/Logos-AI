@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-15T23:59:00Z
-**Current Work:** Coordinator Agent — T1–T5 concluídos (79/79 testes passando, commitados em `feature/coordinator-agent`). Próximas tasks: T6 (`agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI), T7 (endpoint SSE), T8 (TypeScript proxy fino). Spec em `.specs/features/coordinator-agent/`.
+**Last Updated:** 2026-05-16T00:40:00Z
+**Current Work:** Coordinator Agent — T1–T9 concluídos em `feature/coordinator-agent`. Chat central migrado para Python (`agents/chat/agent.py`), endpoint SSE `/agents/chat/run` ativo e backend TypeScript convertido em proxy fino com interceptor de `generate_plot` para persistência de artefato.
 
 ---
 
@@ -152,8 +152,8 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** 79/79 passando (`agents/` com venv ativo — inclui T1–T5 coordinator agent).
-**Status dos testes backend:** `web-tools-wave1.test.ts` atualizado para novo comportamento sem flags.
+**Status dos testes Python:** `chat/tests` 9/9 passando; `coordinator/tests/test_app.py` + `chat/tests/test_app.py` 3/3 passando (ambos em 2026-05-16).
+**Status dos testes backend:** `npm test` 39/39 passando + `npx tsc --noEmit` passando (2026-05-16).
 
 ---
 
@@ -225,10 +225,10 @@
 - [x] T3: `agents/coordinator/agent.py` — `run_coordinator()` com LLM formatter (AsyncOpenAI) + roteamento para 6 especialistas + fallback determinístico.
 - [x] T4: Endpoint `POST /agents/coordinator/run` em `app.py`.
 - [x] T5: `agents/chat/contracts.py` — AgUiEventType (10 valores), ChatAgentRunRequest, ChatContext, ChatEnrichedMessage.
-- [ ] T6: `agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI. **PRÓXIMA TAREFA.**
-- [ ] T7: Endpoint `POST /agents/chat/run` SSE em `app.py`.
-- [ ] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
-- [ ] T9: Atualizar STATE.md final + MEMORY.md após T8.
+- [x] T6: `agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI.
+- [x] T7: Endpoint `POST /agents/chat/run` SSE em `app.py`.
+- [x] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
+- [x] T9: Atualizar STATE.md final + MEMORY.md após T8. (`MEMORY.md` não existe no repositório atual.)
 
 ## Preferences
 

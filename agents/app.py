@@ -6,11 +6,14 @@ import time
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 
 from browser.contracts import BrowserRunRequest, BrowserRunResponse
 from browser.service import run_browser_operation
 from coordinator.agent import run_coordinator
 from coordinator.contracts import CoordinatorRunRequest, CoordinatorRunResponse
+from chat.agent import stream_chat_reply
+from chat.contracts import ChatAgentRunRequest
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
 from plot.agent import run_plot_request
@@ -185,3 +188,12 @@ async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
     except Exception:
         logger.exception("coordinator_run_unhandled_exception request_id=%s", request.request_id)
         return {"success": False, "message": "Coordinator service temporarily unavailable."}
+
+
+@app.post("/agents/chat/run")
+async def run_chat(request: ChatAgentRunRequest) -> StreamingResponse:
+    return StreamingResponse(
+        stream_chat_reply(request),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )

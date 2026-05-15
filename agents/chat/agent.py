@@ -1,0 +1,269 @@
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncGenerator
+
+from openai import AsyncOpenAI
+
+from chat.contracts import AgUiEventType, ChatAgentRunRequest
+from coordinator.agent import run_coordinator
+from coordinator.contracts import CoordinatorContext, CoordinatorRunRequest
+from shared.ai_provider_config import UserAiConfigOverride, get_ai_provider_config_with_override
+
+CHAT_TOOL_DEFINITIONS: list[dict] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_plot",
+            "description": "Generate one static PNG plot from tabular data in the current chat.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "userRequest": {"type": "string"},
+                    "targetAttachmentId": {"type": "string"},
+                },
+                "required": ["userRequest"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the public web for current or external information.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "count": {"type": "number"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_extract",
+            "description": "Extract readable text from one public HTTP(S) URL.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string"}, "maxChars": {"type": "number"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "image_search",
+            "description": "Search the web using an attached image context.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "userQuestion": {"type": "string"},
+                    "targetAttachmentId": {"type": "string"},
+                    "targetMessageId": {"type": "string"},
+                    "hints": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["userQuestion"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Get current weather for a location.",
+            "parameters": {
+                "type": "object",
+                "properties": {"location": {"type": "string"}},
+                "required": ["location"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "open_browser",
+            "description": "Open a URL in the default browser.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+        },
+    },
+]
+
+TOOL_USE_GUIDANCE = "Use tools only when they materially improve the answer."
+
+
+def _sse_event(event_type: str, **kwargs) -> str:
+    payload = {"type": event_type, **kwargs}
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
+    model_messages: list[dict] = [{"role": "system", "content": TOOL_USE_GUIDANCE}]
+    if request.context.user_instructions:
+        model_messages.append({"role": "system", "content": request.context.user_instructions})
+    if request.context.project_context:
+        model_messages.append({"role": "system", "content": request.context.project_context})
+
+    for message in request.context.messages:
+        model_messages.append({"role": message.role, "content": message.content})
+    return model_messages
+
+
+def _map_tool_name_to_coordinator(tool_name: str) -> str:
+    return tool_name
+
+
+async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str, None]:
+    assistant_message_id = f"assistant-{request.run_id}"
+    try:
+        override = (
+            UserAiConfigOverride(
+                api_key=request.ai_config.api_key,
+                model=request.ai_config.model,
+                base_url=request.ai_config.base_url,
+            )
+            if request.ai_config
+            else None
+        )
+        config = get_ai_provider_config_with_override(request.ai_provider, override)
+        client = AsyncOpenAI(api_key=config.api_key, base_url=config.base_url)
+        model_messages = _build_model_messages(request)
+
+        yield _sse_event(AgUiEventType.RUN_STARTED.value, threadId=request.thread_id, runId=request.run_id)
+        yield _sse_event(AgUiEventType.TEXT_MESSAGE_START.value, messageId=assistant_message_id, role="assistant")
+
+        while True:
+            stream = await client.chat.completions.create(
+                model=config.model,
+                messages=model_messages,
+                tools=CHAT_TOOL_DEFINITIONS,
+                tool_choice="auto",
+                temperature=0.7,
+                stream=True,
+            )
+
+            content_parts: list[str] = []
+            tool_calls_by_index: dict[int, dict] = {}
+
+            async for chunk in stream:
+                choice = (chunk.choices or [None])[0]
+                if not choice:
+                    continue
+                delta = choice.delta
+                if not delta:
+                    continue
+                if delta.content:
+                    content_parts.append(delta.content)
+                    yield _sse_event(
+                        AgUiEventType.TEXT_MESSAGE_CONTENT.value,
+                        messageId=assistant_message_id,
+                        delta=delta.content,
+                    )
+
+                for delta_tool_call in delta.tool_calls or []:
+                    index = delta_tool_call.index or 0
+                    current = tool_calls_by_index.get(index) or {
+                        "id": "",
+                        "name": "",
+                        "arguments": "",
+                        "emitted_start": False,
+                    }
+                    current["id"] = delta_tool_call.id or current["id"]
+                    current["name"] = delta_tool_call.function.name or current["name"]
+                    args_delta = delta_tool_call.function.arguments or ""
+                    if args_delta:
+                        current["arguments"] += args_delta
+                    if current["id"] and current["name"] and not current["emitted_start"]:
+                        current["emitted_start"] = True
+                        yield _sse_event(
+                            AgUiEventType.TOOL_CALL_START.value,
+                            toolCallId=current["id"],
+                            toolCallName=current["name"],
+                            parentMessageId=assistant_message_id,
+                        )
+                    if current["id"] and args_delta:
+                        yield _sse_event(
+                            AgUiEventType.TOOL_CALL_ARGS.value,
+                            toolCallId=current["id"],
+                            delta=args_delta,
+                        )
+                    tool_calls_by_index[index] = current
+
+            if not tool_calls_by_index:
+                break
+
+            completed_tool_calls = [tool_calls_by_index[i] for i in sorted(tool_calls_by_index.keys())]
+            model_messages.append(
+                {
+                    "role": "assistant",
+                    "content": "".join(content_parts) or None,
+                    "tool_calls": [
+                        {
+                            "id": tool_call["id"],
+                            "type": "function",
+                            "function": {
+                                "name": tool_call["name"],
+                                "arguments": tool_call["arguments"],
+                            },
+                        }
+                        for tool_call in completed_tool_calls
+                    ],
+                }
+            )
+
+            for tool_call in completed_tool_calls:
+                yield _sse_event(AgUiEventType.TOOL_CALL_END.value, toolCallId=tool_call["id"])
+                try:
+                    parsed_args = json.loads(tool_call["arguments"] or "{}")
+                except json.JSONDecodeError:
+                    parsed_args = {}
+
+                coordinator_request = CoordinatorRunRequest(
+                    request_id=request.request_id,
+                    tool=_map_tool_name_to_coordinator(tool_call["name"]),
+                    user_message=request.context.messages[-1].content if request.context.messages else "",
+                    context=CoordinatorContext.model_validate(
+                        {
+                            "chatId": request.context.chat_id,
+                            "userId": request.context.user_id,
+                            "locale": request.context.locale,
+                            "messages": [
+                                {"id": m.id, "role": m.role, "content": m.content}
+                                for m in request.context.messages
+                            ],
+                            "attachments": [
+                                attachment.model_dump(by_alias=True)
+                                for message in request.context.messages
+                                for attachment in message.attachments
+                            ],
+                        }
+                    ),
+                    ai_provider=request.ai_provider,
+                    ai_config=request.ai_config,
+                    tool_params=parsed_args,
+                )
+                tool_result = await run_coordinator(coordinator_request)
+                tool_content = json.dumps(tool_result, ensure_ascii=False)
+                yield _sse_event(
+                    AgUiEventType.TOOL_CALL_RESULT.value,
+                    messageId=f"tool-{tool_call['id']}",
+                    toolCallId=tool_call["id"],
+                    role="tool",
+                    content=tool_content,
+                )
+                model_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call["id"],
+                        "content": tool_content,
+                    }
+                )
+
+        yield _sse_event(AgUiEventType.TEXT_MESSAGE_END.value, messageId=assistant_message_id)
+        yield _sse_event(AgUiEventType.RUN_FINISHED.value, threadId=request.thread_id, runId=request.run_id)
+    except Exception as exc:
+        yield _sse_event(AgUiEventType.RUN_ERROR.value, message=str(exc))
