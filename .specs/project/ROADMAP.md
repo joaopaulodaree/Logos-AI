@@ -1,0 +1,94 @@
+# Roadmap
+
+**Current Milestone:** Multiagent Plot Vertical Slice
+**Status:** In Progress
+**Last Completed:** User AI Provider & Model Settings (2026-05-15)
+
+---
+
+## Multiagent Plot Vertical Slice
+
+**Goal:** Prove the target architecture with one real Python Microsoft Agent Framework specialist that generates a PNG plot and returns it inline to the existing chat.
+**Target:** Feature accepted when a user can ask for a plot from pasted or attached data, see PNG inline, reload the chat, and still see the plot.
+
+### Features
+
+**Plot-agent-tool** - IN PROGRESS
+
+- Add Python Microsoft Agent Framework service with Supervisor and PlotAgent roles.
+- Expose HTTP boundary between TypeScript backend and Python agent service.
+- Accept mixed data sources: latest prompt text plus eligible chat attachments.
+- Auto-detect common plot types from prompt and data.
+- Generate one PNG plot and persist it in the conversation database.
+- Render PNG inline in the React chat history.
+- Return structured errors and clarification prompts when data is missing or ambiguous.
+
+---
+
+## Agent Migration Foundation
+
+**Goal:** Create repeatable contracts and infrastructure so future tools can move from TypeScript/Mastra to Python specialist agents.
+
+### Features
+
+**Agent Gateway Contract** - PLANNED
+
+- Define shared request/response envelopes for agent calls.
+- Normalize auth context, chat context, attachments and artifacts across agents.
+- Add consistent timeout, retry and structured error behavior.
+
+**Specialist Tool Migration** - PLANNED
+
+- Migrate additional tools one at a time after plot-agent validation.
+- Keep Supervisor responsible for final chat rendering and user-facing language.
+- Preserve existing frontend artifact rendering patterns where possible.
+
+**Agents Specialist Restructure** - COMPLETED
+
+- Reorganizar `agents/plot_service/` (monolito) em pacotes por especialista.
+- Cada especialista tem sua pasta: `web/`, `weather/`, `browser/`, `image_search/`, `plot/`, `shared/`.
+- Single FastAPI `app.py` no topo agrega todas as rotas.
+- 40/40 testes passando na nova estrutura.
+
+**Tools Multiagent Migration** - COMPLETED
+
+- Plan migration of remaining non-Metabase TypeScript tools to specialist agents.
+- Keep `generate_dashboard` out of this migration cycle (deferred).
+- Keep Metabase tools out of this migration cycle (deferred).
+- Define inter-agent communication through Microsoft Agent Framework orchestration.
+- Use AG-UI integration only for tools requiring interactive state/approval/progress UX.
+- Centralize Python runtime/dependencies in `agents/` and keep agent subfolders focused on code.
+
+**Wave Status (2026-05-14 — migração TypeScript removida):**
+- Wave 1 (`web_search` + `web_extract`): ✅ Completa + **TypeScript removido** — tool delega diretamente ao Python sem flags.
+- Wave 2 (`image_search`): ✅ Completa + **TypeScript removido** — `image-search.service.ts` simplificado para só resolver target no BD e delegar ao Python.
+- Wave 3 (`browser_tool`): ✅ Completa + **TypeScript removido** — stub Python (valida URL) é o único caminho.
+- Wave 4 (`get_weather`): ✅ Completa + **TypeScript removido** — tool delega diretamente ao Python.
+- Plot agent: ✅ LLM via MAF `OpenAIChatClient` ativo quando API key configurada; fallback determinístico sem chave.
+- **`generate_dashboard` / Metabase tools:** permanecem em TypeScript (excluídos da migração — AD-009).
+
+---
+
+## Platform & UX Foundation
+
+**Goal:** Tornar o Logos AI mais configurável e utilizável por múltiplos usuários com ambientes distintos.
+
+### Features
+
+**User AI Provider & Model Settings** - COMPLETED (2026-05-15)
+
+- Bug fix: `getAiClient()` passava sem provider — client HTTP sempre apontava para o provider do `.env` mesmo quando outro estava selecionado. Corrigido propagando `preferredProvider` e `userAiConfig` em toda a cadeia.
+- Nova tabela `user_ai_configs` (per-user, per-provider): `api_key`, `model`, `base_url`.
+- Config do usuário tem prioridade sobre variáveis de ambiente. Fallback para env vars quando config do usuário não está presente.
+- Novos endpoints: `GET /settings/ai/configs`, `PUT /settings/ai/configs/:provider`, `DELETE /settings/ai/configs/:provider`.
+- Nova aba **"Modelos"** nas configurações: seletor de provider ativo (radio cards), campos de API key, modelo e URL base. Salvar grava simultaneamente o provider ativo e as credenciais do provider.
+- Validação de provider em `updateUserSettings` liberada para aceitar qualquer provider válido, independente de env vars.
+
+---
+
+## Future Considerations
+
+- Use object storage if PNG/database payload size becomes a problem.
+- Add richer plot editing or regenerate-with-changes flow.
+- Add Microsoft Agent Framework workflow checkpointing if multi-turn specialist work needs resumability.
+- Add OpenTelemetry spans across backend gateway and Python agent service.

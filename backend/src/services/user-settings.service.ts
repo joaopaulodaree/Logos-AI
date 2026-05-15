@@ -1,5 +1,5 @@
 import { db } from '../database/db.js';
-import { getAvailableAiProviders, readAiProvider, type AiProvider } from './ai-provider.config.js';
+import { readAiProvider, type AiProvider } from './ai-provider.config.js';
 
 export const ALLOWED_THEMES = ['system', 'light', 'dark'] as const;
 export const ALLOWED_LANGUAGES = ['pt-BR', 'en-US'] as const;
@@ -96,10 +96,7 @@ export async function updateUserSettings(
   const current = await ensureUserSettings(userId);
   const nextTheme = normalizeTheme(updates.theme ?? current.theme);
   const nextLanguage = normalizeLanguage(updates.language ?? current.language);
-  const requestedProvider = updates.aiProvider ?? current.aiProvider;
-  const nextAiProvider = getAvailableAiProviders().includes(requestedProvider)
-    ? requestedProvider
-    : DEFAULT_AI_PROVIDER;
+  const nextAiProvider = updates.aiProvider ?? current.aiProvider;
   const nextInstructions = normalizeInstructions(updates.instructions ?? current.instructions);
   const now = new Date().toISOString();
 

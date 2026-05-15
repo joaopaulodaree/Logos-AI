@@ -1,0 +1,733 @@
+{
+  "generatedAt": "2026-05-15T00:15:18.187Z",
+  "payload": {
+    "result": {
+      "kind": "generated_dashboard_artifacts",
+      "version": "1",
+      "status": "ready",
+      "message": "Artefatos gerados com sucesso a partir dos dados fornecidos.",
+      "title": "Dashboard de mensagem atual",
+      "summary": "10001 linhas e 2 colunas analisadas. 7 artefato(s) principal(is) montado(s). Um trecho tabular foi extraido do texto maior para montar o dataset.",
+      "dataset": {
+        "id": "msg-original-one-of-each",
+        "sourceType": "message_text",
+        "attachmentName": "mensagem atual",
+        "rowCount": 10001,
+        "columnCount": 2,
+        "truncated": true
+      },
+      "layout": {
+        "mode": "grid",
+        "columns": 12,
+        "rowHeight": 120,
+        "gap": 16
+      },
+      "exports": [
+        {
+          "format": "pdf",
+          "scope": "dashboard",
+          "artifactId": "dashboard-root",
+          "fileName": "dashboard.pdf",
+          "targetBlockIds": [
+            "kpi-row-count",
+            "chart-bar",
+            "chart-pie",
+            "chart-donut",
+            "chart-line",
+            "chart-area",
+            "table-primary"
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "id": "dashboard-root",
+          "kind": "dashboard",
+          "title": "Dashboard gerado",
+          "description": "Composicao principal dos artefatos desta analise.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 1
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "dashboard",
+              "artifactId": "dashboard-root",
+              "fileName": "dashboard.pdf",
+              "targetBlockIds": [
+                "kpi-row-count",
+                "chart-bar",
+                "chart-pie",
+                "chart-donut",
+                "chart-line",
+                "chart-area",
+                "table-primary"
+              ]
+            }
+          ],
+          "render": {
+            "layout": {
+              "mode": "grid",
+              "columns": 12,
+              "rowHeight": 120,
+              "gap": 16
+            },
+            "blockIds": [
+              "kpi-row-count",
+              "chart-bar",
+              "chart-pie",
+              "chart-donut",
+              "chart-line",
+              "chart-area",
+              "table-primary"
+            ],
+            "filters": [],
+            "narrative": "Dashboard montado automaticamente a partir do pedido do usuario e do dataset identificado."
+          }
+        },
+        {
+          "id": "kpi-row-count",
+          "kind": "kpi",
+          "title": "Linhas analisadas",
+          "description": "Quantidade total de registros considerados nesta analise.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 2,
+            "h": 2
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "render": {
+            "metric": {
+              "key": "row_count",
+              "label": "Linhas",
+              "aggregation": "count"
+            },
+            "value": 10001
+          }
+        },
+        {
+          "id": "chart-bar",
+          "kind": "chart",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Visualizacao principal baseada em Quantidade de registros agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-bar",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10-bar.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "bar",
+            "xAxis": {
+              "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+              "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "__row_count__",
+              "label": "Quantidade de registros",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "aggregation": "count"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-pie",
+          "kind": "chart",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Visualizacao principal baseada em Quantidade de registros agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-pie",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10-pie.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "pie",
+            "xAxis": {
+              "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+              "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "__row_count__",
+              "label": "Quantidade de registros",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "aggregation": "count"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-donut",
+          "kind": "chart",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Visualizacao principal baseada em Quantidade de registros agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-donut",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10-donut.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "donut",
+            "xAxis": {
+              "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+              "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "__row_count__",
+              "label": "Quantidade de registros",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "aggregation": "count"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-line",
+          "kind": "chart",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Visualizacao principal baseada em Quantidade de registros agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-line",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10-line.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "line",
+            "xAxis": {
+              "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+              "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "__row_count__",
+              "label": "Quantidade de registros",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "aggregation": "count"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-area",
+          "kind": "chart",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Visualizacao principal baseada em Quantidade de registros agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-area",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10-area.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "area",
+            "xAxis": {
+              "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+              "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "__row_count__",
+              "label": "Quantidade de registros",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "aggregation": "count"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "table-primary",
+          "kind": "table",
+          "title": "Quantidade de registros por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+          "description": "Resumo tabular agrupado por use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10..",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 12,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "xlsx",
+              "scope": "block",
+              "artifactId": "table-primary",
+              "fileName": "quantidade-de-registros-por-use-apenas-os-top-10-paises-com-mais-clientes-nos-graficos-e-tambem-gere-uma-tabela-top-10.xlsx"
+            }
+          ],
+          "render": {
+            "columns": [
+              {
+                "key": "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10",
+                "label": "use apenas os top 10 paises com mais clientes nos graficos e tambem gere uma tabela top 10.",
+                "type": "string",
+                "sortable": true
+              },
+              {
+                "key": "__row_count__",
+                "label": "Quantidade de registros",
+                "type": "number",
+                "sortable": true
+              }
+            ],
+            "rows": [
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "Customer Id",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "EB54EF1154C3A78",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "10dAcafEBbA5FcA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "67DAB15Ebe4BE4a",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "6d350C5E5eDB4EE",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "5820deAdCF23EFe",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "E1CDEaC63fDd5aA",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "3e1187fCcebC8d2",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "47C5cEE243c9A7b",
+                "__row_count__": 1
+              },
+              {
+                "use_apenas_os_top_10_paises_com_mais_clientes_nos_graficos_e_tambem_gere_uma_tabela_top_10": "cacaD68a5e4BF4b",
+                "__row_count__": 1
+              }
+            ],
+            "defaultSort": {
+              "column": "__row_count__",
+              "direction": "desc"
+            },
+            "filters": [],
+            "summary": "Mostrando 10 grupo(s) agregados a partir de 10001 linhas.",
+            "emptyState": "Nenhum grupo disponivel para exibir."
+          }
+        }
+      ]
+    }
+  }
+}

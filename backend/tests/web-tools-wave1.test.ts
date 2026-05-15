@@ -4,35 +4,18 @@ import assert from 'node:assert/strict';
 import { webSearchTool } from '../src/tools/web.tools.js';
 
 const originalFetch = globalThis.fetch;
-const originalAgentEnabled = process.env.AGENT_WEB_ENABLED;
-const originalFallback = process.env.AGENT_WEB_FALLBACK_LEGACY;
 const originalBaseUrl = process.env.WEB_AGENT_BASE_URL;
-const originalBraveKey = process.env.BRAVE_SEARCH_API_KEY;
-const originalProvider = process.env.WEB_SEARCH_PROVIDER;
 
 function restoreEnv() {
   globalThis.fetch = originalFetch;
 
-  if (originalAgentEnabled === undefined) delete process.env.AGENT_WEB_ENABLED;
-  else process.env.AGENT_WEB_ENABLED = originalAgentEnabled;
-
-  if (originalFallback === undefined) delete process.env.AGENT_WEB_FALLBACK_LEGACY;
-  else process.env.AGENT_WEB_FALLBACK_LEGACY = originalFallback;
-
   if (originalBaseUrl === undefined) delete process.env.WEB_AGENT_BASE_URL;
   else process.env.WEB_AGENT_BASE_URL = originalBaseUrl;
-
-  if (originalBraveKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
-  else process.env.BRAVE_SEARCH_API_KEY = originalBraveKey;
-
-  if (originalProvider === undefined) delete process.env.WEB_SEARCH_PROVIDER;
-  else process.env.WEB_SEARCH_PROVIDER = originalProvider;
 }
 
 test.afterEach(restoreEnv);
 
-test('web_search uses agent response when AGENT_WEB_ENABLED=true', async () => {
-  process.env.AGENT_WEB_ENABLED = 'true';
+test('web_search chama o agente Python e retorna a resposta', async () => {
   process.env.WEB_AGENT_BASE_URL = 'http://web-agent.test';
 
   globalThis.fetch = (async () =>
@@ -62,29 +45,7 @@ test('web_search uses agent response when AGENT_WEB_ENABLED=true', async () => {
   assert.equal(output?.results.length, 1);
 });
 
-test('web_search falls back to legacy when agent payload is invalid and fallback enabled', async () => {
-  process.env.AGENT_WEB_ENABLED = 'true';
-  process.env.AGENT_WEB_FALLBACK_LEGACY = 'true';
-  process.env.WEB_AGENT_BASE_URL = 'http://web-agent.test';
-  process.env.WEB_SEARCH_PROVIDER = 'brave';
-  delete process.env.BRAVE_SEARCH_API_KEY;
-
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ invalid: true }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
-
-  const output = await webSearchTool.execute?.({ query: 'openai', count: 1 }, {} as never);
-
-  assert.equal(output?.success, false);
-  assert.match(output?.message ?? '', /BRAVE_SEARCH_API_KEY nao configurada/i);
-  assert.equal(output?.query, 'openai');
-});
-
-test('web_search does not fallback when fallback is disabled', async () => {
-  process.env.AGENT_WEB_ENABLED = 'true';
-  process.env.AGENT_WEB_FALLBACK_LEGACY = 'false';
+test('web_search retorna erro quando agente retorna payload invalido', async () => {
   process.env.WEB_AGENT_BASE_URL = 'http://web-agent.test';
 
   globalThis.fetch = (async () =>
@@ -96,7 +57,19 @@ test('web_search does not fallback when fallback is disabled', async () => {
   const output = await webSearchTool.execute?.({ query: 'openai', count: 1 }, {} as never);
 
   assert.equal(output?.success, false);
-  assert.match(output?.message ?? '', /fallback legado desativado/i);
+  assert.match(output?.message ?? '', /indisponivel/i);
   assert.equal(output?.results.length, 0);
 });
 
+test('web_search retorna erro quando agente esta inacessivel', async () => {
+  process.env.WEB_AGENT_BASE_URL = 'http://web-agent.test';
+
+  globalThis.fetch = (async () => {
+    throw new TypeError('fetch failed');
+  }) as typeof fetch;
+
+  const output = await webSearchTool.execute?.({ query: 'openai', count: 1 }, {} as never);
+
+  assert.equal(output?.success, false);
+  assert.ok(typeof output?.message === 'string' && output.message.length > 0);
+});

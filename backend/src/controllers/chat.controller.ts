@@ -25,6 +25,7 @@ import {
 import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
 import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 import { getUserSettings } from '../services/user-settings.service.js';
+import { getUserAiConfig } from '../services/user-ai-config.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -733,6 +734,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
       : availableProviders.includes(userSettings.aiProvider)
         ? userSettings.aiProvider
         : availableProviders[0]) as AiProvider;
+  const userAiConfig = await getUserAiConfig(user.id, selectedAiProvider);
 
   reply.raw.on('close', () => {
     abortController.abort();
@@ -802,6 +804,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         userId: user.id,
         signal: abortController.signal,
         aiProvider: selectedAiProvider,
+        userAiConfig: userAiConfig ?? undefined,
       }
     );
 

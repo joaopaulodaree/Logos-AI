@@ -1,10 +1,12 @@
 import OpenAI from 'openai';
+import { z } from 'zod';
 import type { ChatCompletionToolChoiceOption } from 'openai/resources/chat/completions';
-import { executeTool, modelTools } from '../tools/index.js';
+import { availableTools, executeTool, modelTools } from '../tools/index.js';
 import { enrichMessagesWithAttachments } from './attachment-context.service.js';
-import { getAiProviderConfig, type AiProvider } from './ai-provider.config.js';
+import { getAiProviderConfig, type AiProvider, type UserAiConfigOverride } from './ai-provider.config.js';
 import { getProjectContextForChat } from './projects.repository.js';
 import { getUserSettings } from './user-settings.service.js';
+import { repairToolArgs } from './repair-tool-args.js';
 
 type ChatMessage = {
   id?: string;
@@ -83,8 +85,8 @@ const TOOL_USE_GUIDANCE = [
 let aiClient: OpenAI | null = null;
 let aiClientCacheKey: string | null = null;
 
-function getAiClient(preferredProvider?: AiProvider) {
-  const config = getAiProviderConfig(process.env, preferredProvider);
+function getAiClient(preferredProvider?: AiProvider, userConfig?: UserAiConfigOverride) {
+  const config = getAiProviderConfig(process.env, preferredProvider, userConfig);
   const cacheKey = `${config.provider}:${config.baseURL}:${config.apiKey}`;
 
   if (!aiClient || aiClientCacheKey !== cacheKey) {
@@ -103,14 +105,39 @@ function getAiModel() {
   return getAiProviderConfig(process.env).model;
 }
 
-function getAiModelForProvider(preferredProvider?: AiProvider) {
-  return getAiProviderConfig(process.env, preferredProvider).model;
+function getAiModelForProvider(preferredProvider?: AiProvider, userConfig?: UserAiConfigOverride) {
+  return getAiProviderConfig(process.env, preferredProvider, userConfig).model;
+}
+
+async function maybeRepairToolArgs(
+  toolName: string,
+  rawArgs: string,
+  preferredProvider?: AiProvider,
+  signal?: AbortSignal,
+  userConfig?: UserAiConfigOverride
+): Promise<string | null> {
+  const tool = availableTools.find((t) => t.id === toolName);
+  if (!tool?.inputSchema) return null;
+
+  const schema = tool.inputSchema as z.ZodTypeAny;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawArgs || '{}');
+  } catch {
+    return null;
+  }
+
+  const validation = schema.safeParse(parsed);
+  if (validation.success) return null;
+
+  return repairToolArgs(toolName, rawArgs, schema, preferredProvider, signal, userConfig);
 }
 
 export async function streamAgentReplyWithTools(
   messages: ChatMessage[],
   handlers: ToolCallHandlers,
-  context?: { chatId?: string; userId?: string; signal?: AbortSignal; aiProvider?: AiProvider }
+  context?: { chatId?: string; userId?: string; signal?: AbortSignal; aiProvider?: AiProvider; userAiConfig?: UserAiConfigOverride }
 ) {
   const userSettings = context?.userId ? await getUserSettings(context.userId) : null;
   const enrichedMessages = await enrichMessagesWithAttachments(messages, context);
@@ -176,8 +203,8 @@ export async function streamAgentReplyWithTools(
       : 'auto';
     forcedToolNameOnNextCompletion = null;
 
-    const stream = await getAiClient().chat.completions.create({
-      model: getAiModelForProvider(context?.aiProvider),
+    const stream = await getAiClient(context?.aiProvider, context?.userAiConfig).chat.completions.create({
+      model: getAiModelForProvider(context?.aiProvider, context?.userAiConfig),
       messages: modelMessages,
       tools: modelTools,
       tool_choice: toolChoice,
@@ -278,10 +305,20 @@ export async function streamAgentReplyWithTools(
 
     for (const toolCall of completedToolCalls) {
       context?.signal?.throwIfAborted();
-      const result = await executeTool(toolCall.name, toolCall.arguments, {
-        ...context,
-        messages,
-      });
+
+      const repairedArgs = await maybeRepairToolArgs(
+        toolCall.name,
+        toolCall.arguments,
+        context?.aiProvider,
+        context?.signal,
+        context?.userAiConfig
+      );
+
+      const result = await executeTool(
+        toolCall.name,
+        repairedArgs ?? toolCall.arguments,
+        { ...context, messages }
+      );
       context?.signal?.throwIfAborted();
       const content = JSON.stringify(result);
 

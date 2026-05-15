@@ -9,6 +9,11 @@ import {
   updateUserSettings,
 } from '../services/user-settings.service.js';
 import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
+import {
+  listUserAiConfigs,
+  upsertUserAiConfig,
+  deleteUserAiConfig,
+} from '../services/user-ai-config.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -71,4 +76,63 @@ export async function getAiProviders(request: FastifyRequest, reply: FastifyRepl
     providers: configured,
     defaultProvider: DEFAULT_AI_PROVIDER,
   });
+}
+
+const aiConfigSchema = z.object({
+  apiKey: z.string().optional(),
+  model: z.string().optional(),
+  baseUrl: z.string().optional(),
+});
+
+export async function getAiConfigs(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const configs = await listUserAiConfigs(user.id);
+  return reply.send({ configs });
+}
+
+export async function putAiConfig(
+  request: FastifyRequest<{ Params: { provider: string } }>,
+  reply: FastifyReply
+) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  let provider: AiProvider;
+  try {
+    provider = readAiProvider(request.params.provider);
+  } catch {
+    return reply.status(400).send({ error: 'Provider invalido. Use groq, openrouter ou ollama.' });
+  }
+
+  const parsed = aiConfigSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Dados invalidos.' });
+  }
+
+  const config = await upsertUserAiConfig(user.id, provider, {
+    apiKey: parsed.data.apiKey?.trim() || null,
+    model: parsed.data.model?.trim() || null,
+    baseUrl: parsed.data.baseUrl?.trim() || null,
+  });
+  return reply.send({ config });
+}
+
+export async function deleteAiConfig(
+  request: FastifyRequest<{ Params: { provider: string } }>,
+  reply: FastifyReply
+) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  let provider: AiProvider;
+  try {
+    provider = readAiProvider(request.params.provider);
+  } catch {
+    return reply.status(400).send({ error: 'Provider invalido. Use groq, openrouter ou ollama.' });
+  }
+
+  await deleteUserAiConfig(user.id, provider);
+  return reply.send({ ok: true });
 }

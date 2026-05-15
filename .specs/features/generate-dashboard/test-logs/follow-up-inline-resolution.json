@@ -1,0 +1,144 @@
+{
+  "generatedAt": "2026-05-15T00:15:16.134Z",
+  "payload": {
+    "parsedPreviousInline": {
+      "status": "ready",
+      "dataset": {
+        "sourceType": "message_text",
+        "name": "previous-inline-fixture",
+        "rowCount": 2,
+        "materializedRowCount": 2,
+        "columnCount": 3,
+        "truncatedRows": false,
+        "truncatedColumns": false,
+        "sampled": false,
+        "columns": [
+          {
+            "key": "pais",
+            "label": "pais",
+            "index": 0,
+            "sourceName": "pais",
+            "type": "string",
+            "nullCount": 0,
+            "nonNullCount": 2,
+            "distinctSample": [
+              "Brasil",
+              "Chile"
+            ]
+          },
+          {
+            "key": "clientes",
+            "label": "clientes",
+            "index": 1,
+            "sourceName": "clientes",
+            "type": "number",
+            "nullCount": 0,
+            "nonNullCount": 2,
+            "distinctSample": [
+              12,
+              8
+            ]
+          },
+          {
+            "key": "receita",
+            "label": "receita",
+            "index": 2,
+            "sourceName": "receita",
+            "type": "number",
+            "nullCount": 0,
+            "nonNullCount": 2,
+            "distinctSample": [
+              1000,
+              700
+            ]
+          }
+        ],
+        "rows": [
+          {
+            "pais": "Brasil",
+            "clientes": 12,
+            "receita": 1000
+          },
+          {
+            "pais": "Chile",
+            "clientes": 8,
+            "receita": 700
+          }
+        ],
+        "warnings": []
+      }
+    },
+    "resolution": {
+      "status": "resolved",
+      "resolved": {
+        "sourceType": "message_text",
+        "origin": "conversation_history",
+        "messageId": "u1",
+        "dataset": {
+          "sourceType": "message_text",
+          "name": "mensagem anterior",
+          "rowCount": 2,
+          "materializedRowCount": 2,
+          "columnCount": 3,
+          "truncatedRows": false,
+          "truncatedColumns": false,
+          "sampled": false,
+          "columns": [
+            {
+              "key": "pais",
+              "label": "pais",
+              "index": 0,
+              "sourceName": "pais",
+              "type": "string",
+              "nullCount": 0,
+              "nonNullCount": 2,
+              "distinctSample": [
+                "Brasil",
+                "Chile"
+              ]
+            },
+            {
+              "key": "clientes",
+              "label": "clientes",
+              "index": 1,
+              "sourceName": "clientes",
+              "type": "number",
+              "nullCount": 0,
+              "nonNullCount": 2,
+              "distinctSample": [
+                12,
+                8
+              ]
+            },
+            {
+              "key": "receita",
+              "label": "receita",
+              "index": 2,
+              "sourceName": "receita",
+              "type": "number",
+              "nullCount": 0,
+              "nonNullCount": 2,
+              "distinctSample": [
+                1000,
+                700
+              ]
+            }
+          ],
+          "rows": [
+            {
+              "pais": "Brasil",
+              "clientes": 12,
+              "receita": 1000
+            },
+            {
+              "pais": "Chile",
+              "clientes": 8,
+              "receita": 700
+            }
+          ],
+          "warnings": []
+        }
+      }
+    }
+  }
+}

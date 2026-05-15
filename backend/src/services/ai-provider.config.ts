@@ -38,12 +38,20 @@ function readApiKey(provider: AiProvider, env: NodeJS.ProcessEnv) {
   return env.GROQ_API_KEY || env.AI_API_KEY;
 }
 
+export type UserAiConfigOverride = {
+  apiKey?: string | null;
+  model?: string | null;
+  baseUrl?: string | null;
+};
+
 export function getAiProviderConfig(
   env: NodeJS.ProcessEnv = process.env,
-  preferredProvider?: AiProvider
+  preferredProvider?: AiProvider,
+  userConfig?: UserAiConfigOverride
 ): AiProviderConfig {
   const provider = preferredProvider ?? readAiProvider(env.AI_PROVIDER);
-  const apiKey = readApiKey(provider, env);
+  const envApiKey = readApiKey(provider, env);
+  const apiKey = userConfig?.apiKey || envApiKey;
 
   if (!apiKey) {
     throw new Error(
@@ -59,8 +67,8 @@ export function getAiProviderConfig(
     return {
       provider,
       apiKey,
-      baseURL: env.OPENROUTER_BASE_URL || env.AI_BASE_URL || DEFAULT_OPENROUTER_BASE_URL,
-      model: env.OPENROUTER_MODEL || env.AI_MODEL || DEFAULT_OPENROUTER_MODEL,
+      baseURL: userConfig?.baseUrl || env.OPENROUTER_BASE_URL || env.AI_BASE_URL || DEFAULT_OPENROUTER_BASE_URL,
+      model: userConfig?.model || env.OPENROUTER_MODEL || env.AI_MODEL || DEFAULT_OPENROUTER_MODEL,
       defaultHeaders: {
         ...(env.OPENROUTER_SITE_URL ? { 'HTTP-Referer': env.OPENROUTER_SITE_URL } : {}),
         ...(env.OPENROUTER_APP_NAME ? { 'X-Title': env.OPENROUTER_APP_NAME } : {}),
@@ -72,16 +80,16 @@ export function getAiProviderConfig(
     return {
       provider,
       apiKey,
-      baseURL: env.OLLAMA_BASE_URL || env.AI_BASE_URL || DEFAULT_OLLAMA_BASE_URL,
-      model: env.OLLAMA_MODEL || env.AI_MODEL || DEFAULT_OLLAMA_MODEL,
+      baseURL: userConfig?.baseUrl || env.OLLAMA_BASE_URL || env.AI_BASE_URL || DEFAULT_OLLAMA_BASE_URL,
+      model: userConfig?.model || env.OLLAMA_MODEL || env.AI_MODEL || DEFAULT_OLLAMA_MODEL,
     };
   }
 
   return {
     provider,
     apiKey,
-    baseURL: env.GROQ_BASE_URL || env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
-    model: env.GROQ_MODEL || env.AI_MODEL || DEFAULT_GROQ_MODEL,
+    baseURL: userConfig?.baseUrl || env.GROQ_BASE_URL || env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
+    model: userConfig?.model || env.GROQ_MODEL || env.AI_MODEL || DEFAULT_GROQ_MODEL,
   };
 }
 

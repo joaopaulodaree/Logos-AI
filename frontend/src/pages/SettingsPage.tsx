@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bot,
   Check,
   Globe,
   KeyRound,
@@ -27,11 +28,11 @@ import {
   saveMetabaseConnector,
   type MetabaseConnector,
 } from '../services/connectors.service';
-import { patchSettings } from '../services/settings.service';
-import type { UserLanguage, UserTheme } from '../types/settings';
+import { getAiConfigs, patchSettings, putAiConfig, type UserAiConfig } from '../services/settings.service';
+import type { AiProvider, UserLanguage, UserTheme } from '../types/settings';
 import './SettingsPage.css';
 
-type TabKey = 'general' | 'instructions' | 'account' | 'connectors';
+type TabKey = 'general' | 'instructions' | 'account' | 'connectors' | 'ai';
 
 const themeOptions: Array<{ value: UserTheme; labelKey: 'settings.themeSystem' | 'settings.themeLight' | 'settings.themeDark'; icon: typeof Monitor }> = [
   { value: 'system', labelKey: 'settings.themeSystem', icon: Monitor },
@@ -48,8 +49,14 @@ function isConnected(connector?: MetabaseConnector | null) {
   return Boolean(connector?.config?.siteUrl && connector?.config?.apiKey && connector?.config?.secretKey);
 }
 
+const AI_PROVIDERS: Array<{ value: AiProvider; label: string }> = [
+  { value: 'ollama', label: 'Ollama' },
+  { value: 'groq', label: 'Groq' },
+  { value: 'openrouter', label: 'OpenRouter' },
+];
+
 function normalizeTab(tab: string | null): TabKey {
-  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors'
+  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai'
     ? tab
     : 'general';
 }
@@ -88,6 +95,15 @@ export function SettingsPage() {
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
+  const [aiConfigs, setAiConfigs] = useState<Record<AiProvider, UserAiConfig | null>>({ ollama: null, groq: null, openrouter: null });
+  const [selectedAiProvider, setSelectedAiProvider] = useState<AiProvider>(settings.aiProvider);
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [aiModel, setAiModel] = useState('');
+  const [aiBaseUrl, setAiBaseUrl] = useState('');
+  const [isSavingAiConfig, setIsSavingAiConfig] = useState(false);
+  const [aiConfigStatusMsg, setAiConfigStatusMsg] = useState('');
+  const [aiConfigErrorMsg, setAiConfigErrorMsg] = useState('');
+
   useEffect(() => {
     setTab(normalizeTab(searchParams.get('tab')));
   }, [searchParams]);
@@ -97,6 +113,24 @@ export function SettingsPage() {
     setLanguageValue(settings.language);
     setInstructionsValue(settings.instructions);
   }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    getAiConfigs()
+      .then((res) => {
+        if (!active) return;
+        const map: Record<AiProvider, UserAiConfig | null> = { ollama: null, groq: null, openrouter: null };
+        for (const c of res.configs) map[c.provider] = c;
+        setAiConfigs(map);
+        const provider = settings.aiProvider;
+        setSelectedAiProvider(provider);
+        setAiApiKey(map[provider]?.apiKey ?? '');
+        setAiModel(map[provider]?.model ?? '');
+        setAiBaseUrl(map[provider]?.baseUrl ?? '');
+      })
+      .catch(() => setAiConfigErrorMsg(t(language, 'settings.loadAiConfigFailed')));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -243,6 +277,40 @@ export function SettingsPage() {
     }
   }
 
+  function handleAiProviderChange(provider: AiProvider) {
+    setSelectedAiProvider(provider);
+    setAiApiKey(aiConfigs[provider]?.apiKey ?? '');
+    setAiModel(aiConfigs[provider]?.model ?? '');
+    setAiBaseUrl(aiConfigs[provider]?.baseUrl ?? '');
+    setAiConfigStatusMsg('');
+    setAiConfigErrorMsg('');
+  }
+
+  async function handleSaveAiConfig(event: FormEvent) {
+    event.preventDefault();
+    setAiConfigErrorMsg('');
+    setAiConfigStatusMsg('');
+    setIsSavingAiConfig(true);
+
+    try {
+      const [configRes, settingsRes] = await Promise.all([
+        putAiConfig(selectedAiProvider, {
+          apiKey: aiApiKey.trim() || undefined,
+          model: aiModel.trim() || undefined,
+          baseUrl: aiBaseUrl.trim() || undefined,
+        }),
+        patchSettings({ aiProvider: selectedAiProvider }),
+      ]);
+      setAiConfigs((prev) => ({ ...prev, [selectedAiProvider]: configRes.config }));
+      setSettings(settingsRes.settings);
+      setAiConfigStatusMsg(t(language, 'settings.aiConfigSaved'));
+    } catch (error) {
+      setAiConfigErrorMsg(error instanceof Error ? error.message : t(language, 'settings.saveAiConfigFailed'));
+    } finally {
+      setIsSavingAiConfig(false);
+    }
+  }
+
   async function handleDeleteAccount(event: FormEvent) {
     event.preventDefault();
     setAccountErrorMsg('');
@@ -306,6 +374,13 @@ export function SettingsPage() {
             >
               <PlugZap size={16} />
               {t(language, 'settings.connectors')}
+            </button>
+            <button
+              className={`settings-nav-item ${tab === 'ai' ? 'active' : ''}`}
+              onClick={() => switchTab('ai')}
+            >
+              <Bot size={16} />
+              {t(language, 'settings.aiModels')}
             </button>
           </aside>
 
@@ -569,7 +644,7 @@ export function SettingsPage() {
                   </form>
                 </div>
               </div>
-            ) : (
+            ) : tab === 'connectors' ? (
               <div className="settings-stack">
                 <div className="settings-card">
                   <div className="settings-card-header">
@@ -653,6 +728,99 @@ export function SettingsPage() {
                     <strong>{t(language, 'settings.moreConnectorsSoon')}</strong>
                   </div>
                 </div>
+              </div>
+            ) : (
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <div>
+                    <h2>{t(language, 'settings.aiModelsTitle')}</h2>
+                    <p>{t(language, 'settings.aiModelsDesc')}</p>
+                  </div>
+                </div>
+
+                <form className="settings-form" onSubmit={handleSaveAiConfig}>
+                  <label className="settings-field">
+                    <span>{t(language, 'settings.aiProvider')}</span>
+                    <p className="settings-helper" style={{ marginTop: 0 }}>{t(language, 'settings.aiProviderDesc')}</p>
+                    <div className="settings-choice-grid" role="radiogroup" aria-label={t(language, 'settings.aiProvider')}>
+                      {AI_PROVIDERS.map((option) => {
+                        const active = selectedAiProvider === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={`settings-choice-card ${active ? 'active' : ''}`}
+                            onClick={() => handleAiProviderChange(option.value)}
+                          >
+                            <span className="settings-choice-copy">
+                              <strong>{option.label}</strong>
+                            </span>
+                            {active ? (
+                              <span className="settings-choice-check">
+                                <Check size={14} />
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </label>
+
+                  {selectedAiProvider === 'ollama' ? (
+                    <p className="settings-helper">{t(language, 'settings.aiOllamaNote')}</p>
+                  ) : (
+                    <label className="settings-field">
+                      <span>{t(language, 'settings.aiApiKey')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          placeholder={t(language, 'settings.aiApiKeyPlaceholder')}
+                          value={aiApiKey}
+                          onChange={(event) => setAiApiKey(event.target.value)}
+                        />
+                      </div>
+                    </label>
+                  )}
+
+                  <label className="settings-field">
+                    <span>{t(language, 'settings.aiModel')}</span>
+                    <div className="connector-input-wrap">
+                      <Bot size={15} />
+                      <input
+                        type="text"
+                        placeholder={t(language, 'settings.aiModelPlaceholder')}
+                        value={aiModel}
+                        onChange={(event) => setAiModel(event.target.value)}
+                      />
+                    </div>
+                  </label>
+
+                  <label className="settings-field">
+                    <span>{t(language, 'settings.aiBaseUrl')}</span>
+                    <div className="connector-input-wrap">
+                      <Link2 size={15} />
+                      <input
+                        type="text"
+                        placeholder={t(language, 'settings.aiBaseUrlPlaceholder')}
+                        value={aiBaseUrl}
+                        onChange={(event) => setAiBaseUrl(event.target.value)}
+                      />
+                    </div>
+                  </label>
+
+                  <div className="connector-actions">
+                    <button type="submit" className="connector-save-btn" disabled={isSavingAiConfig}>
+                      <Save size={16} />
+                      {isSavingAiConfig ? t(language, 'settings.saving') : t(language, 'settings.saveAiConfig')}
+                    </button>
+                  </div>
+                </form>
+
+                {aiConfigStatusMsg ? <p className="settings-feedback success">{aiConfigStatusMsg}</p> : null}
+                {aiConfigErrorMsg ? <p className="settings-feedback error">{aiConfigErrorMsg}</p> : null}
               </div>
             )}
           </section>

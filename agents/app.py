@@ -5,6 +5,7 @@ import time
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from browser.contracts import BrowserRunRequest, BrowserRunResponse
 from browser.service import run_browser_operation
@@ -120,10 +121,17 @@ async def run_web(request: WebRunRequest) -> dict:
     response_model_exclude_none=True,
 )
 async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResponse:
-    output = await run_image_search_agent(
-        request.input.userQuestion, request.input.hints, request.input.target
-    )
-    return ImageSearchRunResponse(output=output)
+    try:
+        output = await run_image_search_agent(
+            request.input.userQuestion, request.input.hints, request.input.target
+        )
+        return ImageSearchRunResponse(output=output)
+    except Exception:
+        logger.exception("image_search_run_unhandled_exception request_id=%s", request.request_id)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Serviço de busca por imagem temporariamente indisponível."},
+        )
 
 
 @app.post(
@@ -133,8 +141,15 @@ async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResp
     response_model_exclude_none=True,
 )
 async def run_browser(request: BrowserRunRequest) -> BrowserRunResponse:
-    output = run_browser_operation(request.input.url)
-    return BrowserRunResponse(output=output)
+    try:
+        output = run_browser_operation(request.input.url)
+        return BrowserRunResponse(output=output)
+    except Exception:
+        logger.exception("browser_run_unhandled_exception request_id=%s", request.request_id)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Serviço de browser temporariamente indisponível."},
+        )
 
 
 @app.post(
@@ -144,5 +159,18 @@ async def run_browser(request: BrowserRunRequest) -> BrowserRunResponse:
     response_model_exclude_none=True,
 )
 async def run_weather(request: WeatherRunRequest) -> WeatherRunResponse:
-    output = await run_weather_operation(request.input.location)
-    return WeatherRunResponse(output=output)
+    try:
+        output = await run_weather_operation(request.input.location)
+        return WeatherRunResponse(output=output)
+    except ValueError as exc:
+        logger.warning("weather_run_location_not_found request_id=%s error=%s", request.request_id, exc)
+        return JSONResponse(
+            status_code=404,
+            content={"error": str(exc)},
+        )
+    except Exception:
+        logger.exception("weather_run_unhandled_exception request_id=%s", request.request_id)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Serviço de clima temporariamente indisponível."},
+        )

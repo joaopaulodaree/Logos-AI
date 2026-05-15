@@ -1,0 +1,763 @@
+{
+  "generatedAt": "2026-05-15T00:15:17.630Z",
+  "payload": {
+    "result": {
+      "kind": "generated_dashboard_artifacts",
+      "version": "1",
+      "status": "ready",
+      "message": "Artefatos gerados com sucesso a partir dos dados fornecidos.",
+      "title": "Dashboard de mensagem atual",
+      "summary": "10000 linhas e 12 colunas analisadas. 8 artefato(s) principal(is) montado(s). Um trecho tabular foi extraido do texto maior para montar o dataset.",
+      "dataset": {
+        "id": "msg-10k-each-chart",
+        "sourceType": "message_text",
+        "attachmentName": "mensagem atual",
+        "rowCount": 10000,
+        "columnCount": 12,
+        "truncated": true
+      },
+      "layout": {
+        "mode": "grid",
+        "columns": 12,
+        "rowHeight": 120,
+        "gap": 16
+      },
+      "exports": [
+        {
+          "format": "pdf",
+          "scope": "dashboard",
+          "artifactId": "dashboard-root",
+          "fileName": "dashboard.pdf",
+          "targetBlockIds": [
+            "kpi-row-count",
+            "kpi-primary-metric",
+            "chart-bar",
+            "chart-pie",
+            "chart-donut",
+            "chart-line",
+            "chart-area",
+            "table-primary"
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "id": "dashboard-root",
+          "kind": "dashboard",
+          "title": "Dashboard gerado",
+          "description": "Composicao principal dos artefatos desta analise.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 1
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "dashboard",
+              "artifactId": "dashboard-root",
+              "fileName": "dashboard.pdf",
+              "targetBlockIds": [
+                "kpi-row-count",
+                "kpi-primary-metric",
+                "chart-bar",
+                "chart-pie",
+                "chart-donut",
+                "chart-line",
+                "chart-area",
+                "table-primary"
+              ]
+            }
+          ],
+          "render": {
+            "layout": {
+              "mode": "grid",
+              "columns": 12,
+              "rowHeight": 120,
+              "gap": 16
+            },
+            "blockIds": [
+              "kpi-row-count",
+              "kpi-primary-metric",
+              "chart-bar",
+              "chart-pie",
+              "chart-donut",
+              "chart-line",
+              "chart-area",
+              "table-primary"
+            ],
+            "filters": [],
+            "narrative": "Dashboard montado automaticamente a partir do pedido do usuario e do dataset identificado."
+          }
+        },
+        {
+          "id": "kpi-row-count",
+          "kind": "kpi",
+          "title": "Linhas analisadas",
+          "description": "Quantidade total de registros considerados nesta analise.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 2,
+            "h": 2
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "render": {
+            "metric": {
+              "key": "row_count",
+              "label": "Linhas",
+              "aggregation": "count"
+            },
+            "value": 10000
+          }
+        },
+        {
+          "id": "kpi-primary-metric",
+          "kind": "kpi",
+          "title": "Clientes",
+          "description": "Quantidade distinta observada para Clientes.",
+          "layout": {
+            "x": 2,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "render": {
+            "metric": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "aggregation": "count_distinct"
+            },
+            "value": 5000
+          }
+        },
+        {
+          "id": "chart-bar",
+          "kind": "chart",
+          "title": "Clientes por Country",
+          "description": "Visualizacao principal baseada em Clientes agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-bar",
+              "fileName": "clientes-por-country-bar.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "bar",
+            "xAxis": {
+              "key": "country",
+              "label": "Country",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "customer_id",
+                "label": "Clientes"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "aggregation": "count_distinct"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "country": "Korea",
+                "customer_id": 46
+              },
+              {
+                "country": "Congo",
+                "customer_id": 43
+              },
+              {
+                "country": "Central African Republic",
+                "customer_id": 32
+              },
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Fiji",
+                "customer_id": 31
+              },
+              {
+                "country": "Malawi",
+                "customer_id": 30
+              },
+              {
+                "country": "Turkey",
+                "customer_id": 30
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Seychelles",
+                "customer_id": 29
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-pie",
+          "kind": "chart",
+          "title": "Clientes por Country",
+          "description": "Visualizacao principal baseada em Clientes agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-pie",
+              "fileName": "clientes-por-country-pie.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "pie",
+            "xAxis": {
+              "key": "country",
+              "label": "Country",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "customer_id",
+                "label": "Clientes"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "aggregation": "count_distinct"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "country": "Korea",
+                "customer_id": 46
+              },
+              {
+                "country": "Congo",
+                "customer_id": 43
+              },
+              {
+                "country": "Central African Republic",
+                "customer_id": 32
+              },
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Fiji",
+                "customer_id": 31
+              },
+              {
+                "country": "Malawi",
+                "customer_id": 30
+              },
+              {
+                "country": "Turkey",
+                "customer_id": 30
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Seychelles",
+                "customer_id": 29
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-donut",
+          "kind": "chart",
+          "title": "Clientes por Country",
+          "description": "Visualizacao principal baseada em Clientes agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-donut",
+              "fileName": "clientes-por-country-donut.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "donut",
+            "xAxis": {
+              "key": "country",
+              "label": "Country",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "customer_id",
+                "label": "Clientes"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "aggregation": "count_distinct"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "country": "Korea",
+                "customer_id": 46
+              },
+              {
+                "country": "Congo",
+                "customer_id": 43
+              },
+              {
+                "country": "Central African Republic",
+                "customer_id": 32
+              },
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Fiji",
+                "customer_id": 31
+              },
+              {
+                "country": "Malawi",
+                "customer_id": 30
+              },
+              {
+                "country": "Turkey",
+                "customer_id": 30
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Seychelles",
+                "customer_id": 29
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-line",
+          "kind": "chart",
+          "title": "Clientes por Country",
+          "description": "Visualizacao principal baseada em Clientes agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-line",
+              "fileName": "clientes-por-country-line.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "line",
+            "xAxis": {
+              "key": "country",
+              "label": "Country",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "customer_id",
+                "label": "Clientes"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "aggregation": "count_distinct"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Nepal",
+                "customer_id": 28
+              },
+              {
+                "country": "Northern Mariana Islands",
+                "customer_id": 24
+              },
+              {
+                "country": "Macao",
+                "customer_id": 23
+              },
+              {
+                "country": "Senegal",
+                "customer_id": 22
+              },
+              {
+                "country": "Uzbekistan",
+                "customer_id": 22
+              },
+              {
+                "country": "Falkland Islands (Malvinas)",
+                "customer_id": 23
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Ukraine",
+                "customer_id": 22
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "chart-area",
+          "kind": "chart",
+          "title": "Clientes por Country",
+          "description": "Visualizacao principal baseada em Clientes agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "pdf",
+              "scope": "block",
+              "artifactId": "chart-area",
+              "fileName": "clientes-por-country-area.pdf"
+            }
+          ],
+          "render": {
+            "chartType": "area",
+            "xAxis": {
+              "key": "country",
+              "label": "Country",
+              "type": "category"
+            },
+            "yAxis": {
+              "key": "customer_id",
+              "label": "Clientes",
+              "type": "number"
+            },
+            "series": [
+              {
+                "key": "customer_id",
+                "label": "Clientes"
+              }
+            ],
+            "dimensions": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string"
+              }
+            ],
+            "metrics": [
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "aggregation": "count_distinct"
+              }
+            ],
+            "filters": [],
+            "data": [
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Nepal",
+                "customer_id": 28
+              },
+              {
+                "country": "Northern Mariana Islands",
+                "customer_id": 24
+              },
+              {
+                "country": "Macao",
+                "customer_id": 23
+              },
+              {
+                "country": "Senegal",
+                "customer_id": 22
+              },
+              {
+                "country": "Uzbekistan",
+                "customer_id": 22
+              },
+              {
+                "country": "Falkland Islands (Malvinas)",
+                "customer_id": 23
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Ukraine",
+                "customer_id": 22
+              }
+            ],
+            "emptyState": "Nao ha dados suficientes para renderizar este grafico."
+          }
+        },
+        {
+          "id": "table-primary",
+          "kind": "table",
+          "title": "Clientes por Country",
+          "description": "Resumo tabular agrupado por Country.",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 12,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 5000,
+            "rowCount": 5000,
+            "sampled": true
+          },
+          "exports": [
+            {
+              "format": "xlsx",
+              "scope": "block",
+              "artifactId": "table-primary",
+              "fileName": "clientes-por-country.xlsx"
+            }
+          ],
+          "render": {
+            "columns": [
+              {
+                "key": "country",
+                "label": "Country",
+                "type": "string",
+                "sortable": true
+              },
+              {
+                "key": "customer_id",
+                "label": "Clientes",
+                "type": "number",
+                "sortable": true
+              }
+            ],
+            "rows": [
+              {
+                "country": "Korea",
+                "customer_id": 46
+              },
+              {
+                "country": "Congo",
+                "customer_id": 43
+              },
+              {
+                "country": "Central African Republic",
+                "customer_id": 32
+              },
+              {
+                "country": "Norway",
+                "customer_id": 31
+              },
+              {
+                "country": "Fiji",
+                "customer_id": 31
+              },
+              {
+                "country": "Malawi",
+                "customer_id": 30
+              },
+              {
+                "country": "Turkey",
+                "customer_id": 30
+              },
+              {
+                "country": "Andorra",
+                "customer_id": 29
+              },
+              {
+                "country": "Zimbabwe",
+                "customer_id": 29
+              },
+              {
+                "country": "Seychelles",
+                "customer_id": 29
+              }
+            ],
+            "defaultSort": {
+              "column": "customer_id",
+              "direction": "desc"
+            },
+            "filters": [],
+            "summary": "Mostrando 10 grupo(s) agregados a partir de 10000 linhas.",
+            "emptyState": "Nenhum grupo disponivel para exibir."
+          }
+        }
+      ]
+    }
+  }
+}

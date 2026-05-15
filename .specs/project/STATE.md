@@ -1,0 +1,205 @@
+# State
+
+**Last Updated:** 2026-05-15T00:00:00Z
+**Current Work:** User AI Provider & Model Settings — bug de provider corrigido e nova aba "Modelos" nas configurações implementada. Configs de API key/modelo/URL base persistem por usuário no banco.
+
+---
+
+## Recent Decisions (Last 60 days)
+
+### AD-001: Use Python Microsoft Agent Framework for new specialist agents (2026-05-13)
+
+**Decision:** New specialist agents will be implemented in Python with Microsoft Agent Framework.
+**Reason:** User wants migration toward a multiagent architecture and chose Python for new agents.
+**Trade-off:** Adds cross-language service boundary beside the existing Node/TypeScript backend.
+**Impact:** Backend needs an HTTP gateway/client for Python agents.
+
+### AD-002: Use HTTP between TypeScript backend and Python agents (2026-05-13)
+
+**Decision:** TypeScript backend will call the Python agent service over HTTP.
+**Reason:** Backend and agents run in different languages; HTTP is simple to deploy, test and replace later.
+**Trade-off:** Adds network failure modes and serialization contract work.
+**Impact:** Feature spec requires structured request/response schema, timeouts and structured errors.
+
+### AD-003: Use agent-as-tool pattern for first plot vertical slice (2026-05-13)
+
+**Decision:** The Supervisor remains responsible for the final chat response and delegates plot generation to PlotAgent as a specialist agent/tool.
+**Reason:** This matches current product behavior: one main assistant owns user conversation while tools return renderable artifacts.
+**Trade-off:** This is not a full handoff workflow where specialists own the whole conversation.
+**Impact:** PlotAgent receives scoped context and returns a closed artifact envelope to Supervisor/backend.
+
+### AD-004: Persist generated PNG in conversation database for MVP (2026-05-13)
+
+**Decision:** Plot PNG must be stored in the user's conversation data in PostgreSQL.
+**Reason:** User explicitly requested persistence in the conversation database and inline display after reload.
+**Trade-off:** Database payload size may grow if plots are large or frequent.
+**Impact:** Spec requires size limits, artifact table or compatible persistence path, and authenticated download/display endpoint.
+
+### AD-005: Use structured plot planning with deterministic renderer for MVP (2026-05-13)
+
+**Decision:** PlotAgent will infer a structured `PlotSpec`; Python renderer will generate PNG with `pandas` and `matplotlib`.
+**Reason:** This keeps the multiagent behavior real while making PNG generation testable and safer than arbitrary code execution.
+**Trade-off:** Less flexible than free-form model-generated Python plotting code.
+**Impact:** Tasks include planner, renderer and contracts instead of a dynamic code sandbox.
+
+### AD-006: Store plot output in dedicated `plot_artifacts` table (2026-05-13)
+
+**Decision:** Use a dedicated PostgreSQL table for generated plot PNGs.
+**Reason:** Generated plots are conversation-owned artifacts, not user uploads, and need a private inline display endpoint.
+**Trade-off:** Adds one table and repository instead of reusing attachments directly.
+**Impact:** Backend tasks include schema, repository and authenticated image endpoint.
+
+### AD-007: Inter-agent communication defaults to MAF orchestration, not direct specialist HTTP mesh (2026-05-14)
+
+**Decision:** Specialist-to-specialist collaboration will be modeled through Microsoft Agent Framework orchestration/workflows. Direct HTTP calls between specialists are not the default path.
+**Reason:** Reduces coupling and keeps retries/timeouts/tracing centralized.
+**Trade-off:** Adds orchestration layer complexity early.
+**Impact:** Agent gateway contract can stay stable while specialist internals evolve.
+
+### AD-014: Remover implementações TypeScript legadas — tools delegam sempre ao Python (2026-05-14)
+
+**Decision:** As implementações TypeScript de `web_search/extract` (Brave/Tavily), `get_weather` (Open-Meteo), `open_browser` (package `open`) e `image_search` (OpenAI vision + web TypeScript) foram completamente removidas. As tools e o image-search service agora delegam diretamente aos agentes Python sem flags de feature (`AGENT_*_ENABLED`) nem lógica de fallback legado.
+**Reason:** Feature flags com default `false` tornavam os agentes Python inativos por padrão; o agente principal de chat usava a implementação TypeScript mais antiga e performava pior em buscas. Com a migração completa confirmada (40/40 testes Python passando, paridade funcional verificada), manter dois caminhos paralelos só adicionava complexidade.
+**Trade-off:** Sem fallback TypeScript — se o serviço Python (`uvicorn app:app --port 8000`) não estiver rodando, as tools retornam erro claro em vez de degradação silenciosa.
+**Impact:** `weather.tools.ts`, `browser.tools.ts`, `web.tools.ts` e `image-search.service.ts` drasticamente simplificados. Testes `web-tools-wave1.test.ts` atualizados.
+
+### AD-013: Reorganizar agents/ em pacotes por especialista — Opção A (2026-05-15)
+
+**Decision:** Cada especialista Python tem sua própria pasta package dentro de `agents/`: `web/`, `weather/`, `browser/`, `image_search/`, `plot/`, `shared/`. Um único `app.py` no topo agrega todas as rotas. `pythonpath = ["."]` no `pyproject.toml`.
+**Reason:** `plot_service/` era um monolito com todos os especialistas misturados, violando o princípio de responsabilidade única e dificultando navegação e evolução independente.
+**Trade-off:** Opção A (single app, pacotes separados) vs Opção B (serviços separados). A escolhida é mais simples de operar (um processo, uma porta) mantendo separação de responsabilidade.
+**Impact:** `plot_service/` deletado. Entry point uvicorn: `app:app`. Imports atualizados de `from plot_service.X` para `from X` (novo pythonpath).
+
+### AD-015: Configs de AI provider armazenadas por usuário no banco (2026-05-15)
+
+**Decision:** API key, modelo e URL base de cada provider são guardados em `user_ai_configs` (uma linha por usuário+provider). Esses valores sobrescrevem as variáveis de ambiente na cadeia de chamada ao LLM.
+**Reason:** Múltiplos usuários precisam de chaves/modelos distintos sem ter de editar o `.env` do servidor. O padrão espelha a tabela `connectors` já existente.
+**Trade-off:** API keys ficam em texto plano no PostgreSQL (sem criptografia adicional além da segurança do banco).
+**Impact:** `ai-provider.config.ts` recebe `UserAiConfigOverride`; `chat.controller` busca a config antes de iniciar o stream; todos os caminhos de chamada ao LLM (incluindo `repair-tool-args`) propagam o override.
+
+### AD-016: Validação de provider em `updateUserSettings` aceita qualquer nome válido (2026-05-15)
+
+**Decision:** Removida a verificação `getAvailableAiProviders().includes(provider)` em `updateUserSettings`. Agora qualquer valor válido ('groq' | 'openrouter' | 'ollama') é aceito.
+**Reason:** A verificação bloqueava usuários de selecionar um provider que não tivesse env var configurada no servidor — mas agora o usuário pode suprir a API key via `user_ai_configs`. O erro real ocorre no momento do chat, com mensagem clara, se as credenciais não estiverem disponíveis.
+**Trade-off:** Usuário pode salvar um provider sem credenciais configuradas e só descobre o problema ao enviar uma mensagem.
+**Impact:** Fluxo de configuração da aba "Modelos" funciona para todos os 3 providers sem depender de env vars do servidor.
+
+### AD-008: Centralize Python environment/dependency files at `agents/` level (2026-05-14)
+
+**Decision:** `.venv`, `requirements.txt` and `pyproject.toml` move from `agents/plot_service` to `agents/`.
+**Reason:** Future multiagent setup needs one shared Python runtime/dependency management base.
+**Trade-off:** Agent-local setup commands change; docs need updates.
+**Impact:** Agent subfolders keep code/tests/env-sensitive files, while runtime/tooling is shared.
+
+### AD-009: Exclude Metabase tools from current migration waves (2026-05-14)
+
+**Decision:** Metabase toolset is excluded from current multiagent migration waves, alongside `generate_dashboard`.
+**Reason:** User prioritized migration focus on non-Metabase tools first.
+**Trade-off:** Metabase remains in legacy TypeScript path for now.
+**Impact:** Wave plan now covers web/image/browser/weather only.
+
+### AD-010: Enable incremental backend fallback flags for web specialist rollout (2026-05-14)
+
+**Decision:** Web specialist routing uses flags (`AGENT_WEB_ENABLED`, `AGENT_WEB_FALLBACK_LEGACY`) and image-search web delegation uses separate flags (`AGENT_IMAGE_WEB_DELEGATION_ENABLED`, `AGENT_IMAGE_WEB_FALLBACK_LEGACY`).
+**Reason:** Allows progressive rollout and fast rollback per flow without impacting other tools.
+**Trade-off:** More env configuration complexity.
+**Impact:** Wave 1 can go live guarded; Wave 2 can be enabled independently.
+
+### AD-011: image_search_service usa LLM vision com fallback determinístico (2026-05-14)
+
+**Decision:** `image_search_service.py` chama LLM com imagem em base64 (mesma lógica do TypeScript — `generateImageSearchPlan`) para gerar `visualSummary`, `hypotheses` e `queries`. Sem API key configurada, usa fallback determinístico por nome de arquivo.
+**Reason:** O TypeScript usa `chat.completions.create` com modelo de visão. A paridade foi implementada via `AsyncOpenAI` com o mesmo prompt e estrutura JSON.
+**Trade-off:** Requer API key configurada (`GROQ_API_KEY`, `OPENROUTER_API_KEY` ou `AI_API_KEY`). Fallback funciona sem chave mas sem análise visual real.
+**Impact:** Wave 2 (image_search) agora tem paridade funcional completa com o TypeScript.
+
+### AD-012: Plot agent usa LLM via MAF plot_agent quando API key disponível (2026-05-14)
+
+**Decision:** `create_plot_agent_composition()` cria `OpenAIChatClient` automaticamente a partir das env vars (via `try_get_ai_provider_config`). Quando cliente disponível, `plot_runner` usa `_make_llm_runner(plot_agent)` — envia task context + schema das colunas ao `plot_agent.run()` e parseia o `PlotSpec` JSON retornado. Sem API key, usa `_run_deterministic_plot_task`.
+**Reason:** Ativação progressiva: testes continuam passando sem env vars (modo determinístico); em produção com API key o MAF PlotAgent é invocado de verdade.
+**Trade-off:** LLM pode retornar nomes de colunas inválidos — validação de coluna explícita adicionada antes de renderizar.
+**Impact:** Modo determinístico preservado como fallback; LLM via MAF é o caminho padrão com API key.
+
+---
+
+## Paridade das Tools Python vs TypeScript (revisão 2026-05-14 → migração completa 2026-05-14)
+
+| Tool | TypeScript (removido) | Python | Status |
+|------|----------------------|--------|--------|
+| `web_search` + `web_extract` | ~~`web.tools.ts` (Brave/Tavily)~~ | `web/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
+| `get_weather` | ~~`weather.tools.ts` (Open-Meteo)~~ | `weather/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
+| `open_browser` | ~~`browser.tools.ts` (`open` package)~~ | `browser/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
+| `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
+| `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
+
+**Status dos testes Python:** 40/40 passando (`agents/` com venv ativo).
+**Status dos testes backend:** `web-tools-wave1.test.ts` atualizado para novo comportamento sem flags.
+
+---
+
+## Active Blockers
+
+### B-001: Backend gate has unrelated generate-dashboard PDF failure (2026-05-13)
+
+**Context:** While implementing plot-agent-tool T1, `cd backend && npm test` ran the new plot schema tests successfully but failed `backend/tests/generate-dashboard.test.ts`.
+**Failure:** `PDF export keeps real data lines instead of summary-only markdown-like output` expected `/Brasil|Argentina|Chile|Mexico/` but extracted text was empty.
+**Impact:** T1-specific tests pass, but the task gate cannot be fully green until the existing PDF export test is fixed.
+
+---
+
+## Lessons Learned
+
+### L-002: image_search LLM vision implementada com fallback gracioso (2026-05-14)
+
+**Context:** `image-search.service.ts` usa visão LLM para analisar imagem. Python port agora faz o mesmo via `AsyncOpenAI` com mesmo prompt/schema. Fallback determinístico ativado automaticamente se nenhuma API key está configurada.
+**Problem:** Resolvido — `_generate_image_search_plan()` em `image_search_service.py` é fiel ao TypeScript `generateImageSearchPlan`.
+**Solution:** `try_get_ai_provider_config()` tenta criar config a partir de env vars; se falhar (sem chave), `_fallback_plan()` é usado. Testes continuam passando em ambos os casos.
+**Prevents:** N/A — resolvido.
+
+### L-003: getAiClient e getAiModel devem sempre receber provider e userConfig juntos (2026-05-15)
+
+**Context:** `getAiModelForProvider(context?.aiProvider)` estava correto, mas `getAiClient()` era chamado sem argumentos. O client (baseURL + apiKey) não mudava ao trocar de provider.
+**Problem:** Erros "modelo não encontrado" ao usar Groq ou OpenRouter, porque o HTTP client ainda apontava para o endpoint Ollama padrão.
+**Solution:** Qualquer chamada a `getAiClient` deve receber `(preferredProvider, userConfig)`. Idem para `repairToolArgs`. Se um dos dois for omitido, o comportamento será incorreto mesmo que o outro esteja certo.
+**Prevents:** Recorrência do bug de provider — sempre passe ambos os parâmetros em conjunto.
+
+### L-001: Current frontend persists renderable tool results inside assistant message markers (2026-05-13)
+
+**Context:** Existing generated dashboard, weather, web and Metabase results are parsed from AG-UI tool results and persisted as hidden `<!--LOGOS_TOOL_RESULT:...-->` markers in assistant message content.
+**Problem:** New plot artifacts must survive reload and render inline without disrupting normal Markdown content.
+**Solution:** Reuse the same persisted tool-result pattern or define a compatible artifact type rendered by `ChatMessage`.
+**Prevents:** Losing plot UI after refresh or storing only plain assistant text.
+
+---
+
+## Quick Tasks Completed
+
+| # | Description | Date | Commit | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Bug: `getAiClient()` sem provider em `ai.service.ts` — client HTTP sempre apontava para o provider padrão do `.env` mesmo quando outro provider estava selecionado. Fix: passar `context?.aiProvider` e `context?.userAiConfig` à chamada. | 2026-05-15 | — | ✅ |
+| 2 | Feature: User AI Provider & Model Settings — tabela `user_ai_configs`, endpoints CRUD, aba "Modelos" na UI. Configs por usuário sobrescrevem env vars. | 2026-05-15 | — | ✅ |
+
+---
+
+## Deferred Ideas
+
+- [x] Migrate all existing TypeScript tools to Python specialist agents — concluído (2026-05-14).
+- [ ] Adicionar testes de integração end-to-end cobrindo o caminho backend → agente Python para cada tool.
+- [ ] Add external object storage for generated artifacts if database storage becomes too heavy.
+- [ ] Add full Microsoft Agent Framework handoff workflow for domains where specialist agents should own multi-turn conversation state.
+
+---
+
+## Todos
+
+- [x] After spec approval, create design for Python agent service, backend gateway, database artifact model and frontend inline renderer.
+- [ ] Verify exact Microsoft Agent Framework Python APIs during implementation against official docs and installed package.
+- [x] Plan tools multiagent migration feature (`spec/design/tasks`) with AG-UI and MAF guidance.
+- [x] Move Python runtime dependency files from `agents/plot_service` to `agents/`.
+- [x] Finalize T6 incremental execution plan excluding Metabase tools.
+- [x] Wave 2 (image_search): análise visual via LLM implementada em `image_search_service.py` — paridade com TypeScript completa.
+- [x] Plot agent LLM ativado: `create_plot_agent_composition` usa `OpenAIChatClient` automaticamente quando API key disponível; `_make_llm_runner(plot_agent)` delega planejamento ao MAF PlotAgent.
+- [x] Remover implementações TypeScript legadas das tools (weather, browser, web, image-search) — todas delegam diretamente ao Python.
+
+## Preferences
+
+**Model Guidance Shown:** never

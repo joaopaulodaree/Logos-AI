@@ -1,0 +1,466 @@
+{
+  "generatedAt": "2026-05-15T00:15:16.253Z",
+  "payload": {
+    "parsed": {
+      "status": "ready",
+      "dataset": {
+        "sourceType": "attachment",
+        "name": "customers_by_country.xlsx",
+        "attachmentId": "fixture-attachment",
+        "sheetName": "ClientesPorPais",
+        "rowCount": 18,
+        "materializedRowCount": 18,
+        "columnCount": 6,
+        "truncatedRows": false,
+        "truncatedColumns": false,
+        "sampled": false,
+        "columns": [
+          {
+            "key": "cliente_id",
+            "label": "cliente_id",
+            "index": 0,
+            "sourceName": "cliente_id",
+            "type": "string",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              "C001",
+              "C002",
+              "C003",
+              "C004",
+              "C005",
+              "C006",
+              "C007",
+              "C008",
+              "C009",
+              "C010",
+              "C011",
+              "C012"
+            ]
+          },
+          {
+            "key": "pais",
+            "label": "pais",
+            "index": 1,
+            "sourceName": "pais",
+            "type": "string",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              "Brasil",
+              "Argentina",
+              "Chile",
+              "Peru",
+              "Colombia",
+              "Mexico"
+            ]
+          },
+          {
+            "key": "mes",
+            "label": "mes",
+            "index": 2,
+            "sourceName": "mes",
+            "type": "string",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              "2026-01",
+              "2026-02",
+              "2026-03"
+            ]
+          },
+          {
+            "key": "plano",
+            "label": "plano",
+            "index": 3,
+            "sourceName": "plano",
+            "type": "string",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              "basic",
+              "pro",
+              "enterprise"
+            ]
+          },
+          {
+            "key": "pedidos",
+            "label": "pedidos",
+            "index": 4,
+            "sourceName": "pedidos",
+            "type": "mixed",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              2,
+              true,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          {
+            "key": "receita",
+            "label": "receita",
+            "index": 5,
+            "sourceName": "receita",
+            "type": "number",
+            "nullCount": 0,
+            "nonNullCount": 18,
+            "distinctSample": [
+              120,
+              80,
+              210,
+              480,
+              55,
+              95,
+              140,
+              75,
+              125,
+              48,
+              88,
+              520
+            ]
+          }
+        ],
+        "rows": [
+          {
+            "cliente_id": "C001",
+            "pais": "Brasil",
+            "mes": "2026-01",
+            "plano": "basic",
+            "pedidos": 2,
+            "receita": 120
+          },
+          {
+            "cliente_id": "C001",
+            "pais": "Brasil",
+            "mes": "2026-02",
+            "plano": "basic",
+            "pedidos": true,
+            "receita": 80
+          },
+          {
+            "cliente_id": "C002",
+            "pais": "Brasil",
+            "mes": "2026-01",
+            "plano": "pro",
+            "pedidos": 3,
+            "receita": 210
+          },
+          {
+            "cliente_id": "C003",
+            "pais": "Brasil",
+            "mes": "2026-03",
+            "plano": "enterprise",
+            "pedidos": 4,
+            "receita": 480
+          },
+          {
+            "cliente_id": "C004",
+            "pais": "Argentina",
+            "mes": "2026-01",
+            "plano": "basic",
+            "pedidos": true,
+            "receita": 55
+          },
+          {
+            "cliente_id": "C004",
+            "pais": "Argentina",
+            "mes": "2026-02",
+            "plano": "basic",
+            "pedidos": 2,
+            "receita": 95
+          },
+          {
+            "cliente_id": "C005",
+            "pais": "Argentina",
+            "mes": "2026-02",
+            "plano": "pro",
+            "pedidos": 2,
+            "receita": 140
+          },
+          {
+            "cliente_id": "C006",
+            "pais": "Chile",
+            "mes": "2026-01",
+            "plano": "pro",
+            "pedidos": true,
+            "receita": 75
+          },
+          {
+            "cliente_id": "C006",
+            "pais": "Chile",
+            "mes": "2026-03",
+            "plano": "pro",
+            "pedidos": 2,
+            "receita": 125
+          },
+          {
+            "cliente_id": "C007",
+            "pais": "Chile",
+            "mes": "2026-03",
+            "plano": "basic",
+            "pedidos": true,
+            "receita": 48
+          },
+          {
+            "cliente_id": "C008",
+            "pais": "Peru",
+            "mes": "2026-02",
+            "plano": "basic",
+            "pedidos": 2,
+            "receita": 88
+          },
+          {
+            "cliente_id": "C009",
+            "pais": "Peru",
+            "mes": "2026-03",
+            "plano": "enterprise",
+            "pedidos": 5,
+            "receita": 520
+          },
+          {
+            "cliente_id": "C010",
+            "pais": "Colombia",
+            "mes": "2026-01",
+            "plano": "pro",
+            "pedidos": 3,
+            "receita": 200
+          },
+          {
+            "cliente_id": "C010",
+            "pais": "Colombia",
+            "mes": "2026-02",
+            "plano": "pro",
+            "pedidos": 2,
+            "receita": 150
+          },
+          {
+            "cliente_id": "C011",
+            "pais": "Colombia",
+            "mes": "2026-02",
+            "plano": "basic",
+            "pedidos": true,
+            "receita": 45
+          },
+          {
+            "cliente_id": "C012",
+            "pais": "Mexico",
+            "mes": "2026-01",
+            "plano": "enterprise",
+            "pedidos": 6,
+            "receita": 610
+          },
+          {
+            "cliente_id": "C013",
+            "pais": "Mexico",
+            "mes": "2026-02",
+            "plano": "enterprise",
+            "pedidos": 3,
+            "receita": 330
+          },
+          {
+            "cliente_id": "C013",
+            "pais": "Mexico",
+            "mes": "2026-03",
+            "plano": "enterprise",
+            "pedidos": true,
+            "receita": 120
+          }
+        ],
+        "warnings": [
+          {
+            "code": "sheet_auto_selected",
+            "message": "A aba \"ClientesPorPais\" foi selecionada automaticamente para a analise."
+          }
+        ]
+      }
+    },
+    "result": {
+      "kind": "generated_dashboard_artifacts",
+      "version": "1",
+      "status": "ready",
+      "message": "Artefatos gerados com sucesso a partir dos dados fornecidos.",
+      "title": "Tabela de mensagem atual",
+      "summary": "18 linhas e 6 colunas analisadas. 1 artefato(s) principal(is) montado(s).",
+      "dataset": {
+        "id": "msg-xlsx-export",
+        "sourceType": "message_text",
+        "attachmentName": "mensagem atual",
+        "rowCount": 18,
+        "columnCount": 6,
+        "truncated": false
+      },
+      "layout": {
+        "mode": "grid",
+        "columns": 12,
+        "rowHeight": 120,
+        "gap": 16
+      },
+      "exports": [],
+      "blocks": [
+        {
+          "id": "table-primary",
+          "kind": "table",
+          "title": "Clientes por pais",
+          "description": "Resumo tabular agrupado por pais.",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 12,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 18,
+            "rowCount": 18,
+            "sampled": false
+          },
+          "exports": [
+            {
+              "format": "xlsx",
+              "scope": "block",
+              "artifactId": "table-primary",
+              "fileName": "clientes-por-pais.xlsx"
+            }
+          ],
+          "render": {
+            "columns": [
+              {
+                "key": "pais",
+                "label": "pais",
+                "type": "string",
+                "sortable": true
+              },
+              {
+                "key": "cliente_id",
+                "label": "Clientes",
+                "type": "number",
+                "sortable": true
+              }
+            ],
+            "rows": [
+              {
+                "pais": "Brasil",
+                "cliente_id": 3
+              },
+              {
+                "pais": "Argentina",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Chile",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Peru",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Colombia",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Mexico",
+                "cliente_id": 2
+              }
+            ],
+            "defaultSort": {
+              "column": "cliente_id",
+              "direction": "desc"
+            },
+            "filters": [
+              {
+                "id": "pais_filter",
+                "label": "pais",
+                "column": "pais",
+                "type": "multi_select",
+                "options": [
+                  {
+                    "label": "Brasil",
+                    "value": "Brasil"
+                  },
+                  {
+                    "label": "Argentina",
+                    "value": "Argentina"
+                  },
+                  {
+                    "label": "Chile",
+                    "value": "Chile"
+                  },
+                  {
+                    "label": "Peru",
+                    "value": "Peru"
+                  },
+                  {
+                    "label": "Colombia",
+                    "value": "Colombia"
+                  },
+                  {
+                    "label": "Mexico",
+                    "value": "Mexico"
+                  }
+                ]
+              },
+              {
+                "id": "mes_filter",
+                "label": "mes",
+                "column": "mes",
+                "type": "multi_select",
+                "options": [
+                  {
+                    "label": "2026-01",
+                    "value": "2026-01"
+                  },
+                  {
+                    "label": "2026-02",
+                    "value": "2026-02"
+                  },
+                  {
+                    "label": "2026-03",
+                    "value": "2026-03"
+                  }
+                ]
+              }
+            ],
+            "summary": "Mostrando 6 grupo(s) agregados a partir de 18 linhas.",
+            "emptyState": "Nenhum grupo disponivel para exibir."
+          }
+        }
+      ]
+    },
+    "worksheets": [
+      {
+        "name": "Clientes por pais",
+        "rowCount": 7,
+        "firstRowValues": [
+          null,
+          "pais",
+          "Clientes"
+        ],
+        "secondRowValues": [
+          null,
+          "Brasil",
+          3
+        ]
+      },
+      {
+        "name": "Resumo",
+        "rowCount": 10,
+        "firstRowValues": [
+          null,
+          "Campo",
+          "Valor"
+        ],
+        "secondRowValues": [
+          null,
+          "Titulo",
+          "Tabela de mensagem atual"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "generatedAt": "2026-05-15T00:15:16.257Z",
+  "payload": {
+    "result": {
+      "kind": "generated_dashboard_artifacts",
+      "version": "1",
+      "status": "ready",
+      "message": "Artefatos gerados com sucesso a partir dos dados fornecidos.",
+      "title": "Tabela de mensagem atual",
+      "summary": "18 linhas e 6 colunas analisadas. 1 artefato(s) principal(is) montado(s).",
+      "dataset": {
+        "id": "msg-pdf",
+        "sourceType": "message_text",
+        "attachmentName": "mensagem atual",
+        "rowCount": 18,
+        "columnCount": 6,
+        "truncated": false
+      },
+      "layout": {
+        "mode": "grid",
+        "columns": 12,
+        "rowHeight": 120,
+        "gap": 16
+      },
+      "exports": [],
+      "blocks": [
+        {
+          "id": "table-primary",
+          "kind": "table",
+          "title": "Clientes por pais",
+          "description": "Resumo tabular agrupado por pais.",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 12,
+            "h": 3
+          },
+          "dataset": {
+            "datasetId": "mensagem atual",
+            "rowStart": 0,
+            "rowEnd": 18,
+            "rowCount": 18,
+            "sampled": false
+          },
+          "exports": [
+            {
+              "format": "xlsx",
+              "scope": "block",
+              "artifactId": "table-primary",
+              "fileName": "clientes-por-pais.xlsx"
+            }
+          ],
+          "render": {
+            "columns": [
+              {
+                "key": "pais",
+                "label": "pais",
+                "type": "string",
+                "sortable": true
+              },
+              {
+                "key": "cliente_id",
+                "label": "Clientes",
+                "type": "number",
+                "sortable": true
+              }
+            ],
+            "rows": [
+              {
+                "pais": "Brasil",
+                "cliente_id": 3
+              },
+              {
+                "pais": "Argentina",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Chile",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Peru",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Colombia",
+                "cliente_id": 2
+              },
+              {
+                "pais": "Mexico",
+                "cliente_id": 2
+              }
+            ],
+            "defaultSort": {
+              "column": "cliente_id",
+              "direction": "desc"
+            },
+            "filters": [
+              {
+                "id": "pais_filter",
+                "label": "pais",
+                "column": "pais",
+                "type": "multi_select",
+                "options": [
+                  {
+                    "label": "Brasil",
+                    "value": "Brasil"
+                  },
+                  {
+                    "label": "Argentina",
+                    "value": "Argentina"
+                  },
+                  {
+                    "label": "Chile",
+                    "value": "Chile"
+                  },
+                  {
+                    "label": "Peru",
+                    "value": "Peru"
+                  },
+                  {
+                    "label": "Colombia",
+                    "value": "Colombia"
+                  },
+                  {
+                    "label": "Mexico",
+                    "value": "Mexico"
+                  }
+                ]
+              },
+              {
+                "id": "mes_filter",
+                "label": "mes",
+                "column": "mes",
+                "type": "multi_select",
+                "options": [
+                  {
+                    "label": "2026-01",
+                    "value": "2026-01"
+                  },
+                  {
+                    "label": "2026-02",
+                    "value": "2026-02"
+                  },
+                  {
+                    "label": "2026-03",
+                    "value": "2026-03"
+                  }
+                ]
+              }
+            ],
+            "summary": "Mostrando 6 grupo(s) agregados a partir de 18 linhas.",
+            "emptyState": "Nenhum grupo disponivel para exibir."
+          }
+        }
+      ]
+    }
+  }
+}

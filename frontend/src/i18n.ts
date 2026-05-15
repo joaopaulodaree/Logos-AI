@@ -191,6 +191,22 @@ type TranslationKey =
   | 'settings.siteUrlPlaceholder'
   | 'settings.apiKeyPlaceholder'
   | 'settings.secretKeyPlaceholder'
+  | 'settings.aiModels'
+  | 'settings.aiModelsTitle'
+  | 'settings.aiModelsDesc'
+  | 'settings.aiProvider'
+  | 'settings.aiProviderDesc'
+  | 'settings.aiApiKey'
+  | 'settings.aiApiKeyPlaceholder'
+  | 'settings.aiModel'
+  | 'settings.aiModelPlaceholder'
+  | 'settings.aiBaseUrl'
+  | 'settings.aiBaseUrlPlaceholder'
+  | 'settings.saveAiConfig'
+  | 'settings.aiConfigSaved'
+  | 'settings.saveAiConfigFailed'
+  | 'settings.loadAiConfigFailed'
+  | 'settings.aiOllamaNote'
   | 'weather.ariaLabel'
   | 'weather.feelsLike'
   | 'weather.humidity'
@@ -417,6 +433,22 @@ const ptBR: TranslationMap = {
   'settings.siteUrlPlaceholder': 'http://localhost:3000',
   'settings.apiKeyPlaceholder': 'API key',
   'settings.secretKeyPlaceholder': 'Secret key',
+  'settings.aiModels': 'Modelos',
+  'settings.aiModelsTitle': 'Modelos e provedores de IA',
+  'settings.aiModelsDesc': 'Escolha o provedor ativo e configure chave de API e modelo para cada um.',
+  'settings.aiProvider': 'Provedor ativo',
+  'settings.aiProviderDesc': 'O provedor selecionado sera usado em todas as conversas.',
+  'settings.aiApiKey': 'Chave de API',
+  'settings.aiApiKeyPlaceholder': 'sk-...',
+  'settings.aiModel': 'Modelo',
+  'settings.aiModelPlaceholder': 'Ex: qwen/qwen3.5-9b',
+  'settings.aiBaseUrl': 'URL base (opcional)',
+  'settings.aiBaseUrlPlaceholder': 'http://127.0.0.1:11434/v1',
+  'settings.saveAiConfig': 'Salvar configuracao',
+  'settings.aiConfigSaved': 'Configuracao de IA salva.',
+  'settings.saveAiConfigFailed': 'Falha ao salvar configuracao de IA.',
+  'settings.loadAiConfigFailed': 'Falha ao carregar configuracoes de IA.',
+  'settings.aiOllamaNote': 'Ollama nao precisa de chave de API (roda localmente).',
   'weather.ariaLabel': 'Clima em {location}',
   'weather.feelsLike': 'Sensacao',
   'weather.humidity': 'Umidade',
@@ -642,6 +674,22 @@ const enUS: TranslationMap = {
   'settings.siteUrlPlaceholder': 'http://localhost:3000',
   'settings.apiKeyPlaceholder': 'API key',
   'settings.secretKeyPlaceholder': 'Secret key',
+  'settings.aiModels': 'Models',
+  'settings.aiModelsTitle': 'AI models and providers',
+  'settings.aiModelsDesc': 'Choose the active provider and configure API key and model for each one.',
+  'settings.aiProvider': 'Active provider',
+  'settings.aiProviderDesc': 'The selected provider will be used in all conversations.',
+  'settings.aiApiKey': 'API key',
+  'settings.aiApiKeyPlaceholder': 'sk-...',
+  'settings.aiModel': 'Model',
+  'settings.aiModelPlaceholder': 'e.g. qwen/qwen3.5-9b',
+  'settings.aiBaseUrl': 'Base URL (optional)',
+  'settings.aiBaseUrlPlaceholder': 'http://127.0.0.1:11434/v1',
+  'settings.saveAiConfig': 'Save configuration',
+  'settings.aiConfigSaved': 'AI configuration saved.',
+  'settings.saveAiConfigFailed': 'Failed to save AI configuration.',
+  'settings.loadAiConfigFailed': 'Failed to load AI configurations.',
+  'settings.aiOllamaNote': 'Ollama does not need an API key (runs locally).',
   'weather.ariaLabel': 'Weather in {location}',
   'weather.feelsLike': 'Feels like',
   'weather.humidity': 'Humidity',

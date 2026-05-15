@@ -80,13 +80,24 @@ export async function executeTool(
   toolName: string,
   rawArgs: string,
   context?: ToolExecutionContext
-) {
+): Promise<unknown> {
   const tool = availableTools.find((candidate) => candidate.id === toolName);
 
   if (!tool?.execute) {
-    throw new Error(`Ferramenta desconhecida: ${toolName}`);
+    return { error: `Ferramenta desconhecida: ${toolName}` };
   }
 
-  const input = JSON.parse(rawArgs || '{}');
-  return tool.execute(input, (context ?? {}) as never);
+  let input: unknown;
+  try {
+    input = JSON.parse(rawArgs || '{}');
+  } catch {
+    return { error: `Argumentos com formato inválido para ${toolName}. Não foi possível processar a requisição.` };
+  }
+
+  try {
+    return await tool.execute(input, (context ?? {}) as never);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : `Ferramenta ${toolName} falhou inesperadamente.`;
+    return { error: message };
+  }
 }

@@ -178,6 +178,18 @@ export async function initializeDatabase() {
         updated_at TIMESTAMPTZ NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS user_ai_configs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL CHECK(provider IN ('groq', 'openrouter', 'ollama')),
+        api_key TEXT,
+        model TEXT,
+        base_url TEXT,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        UNIQUE(user_id, provider)
+      );
+
     `);
 
     await db.query(`
