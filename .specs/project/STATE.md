@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-16T15:10:00Z
-**Current Work:** Coordinator Agent — T1–T10 concluídos em `feature/coordinator-agent`. Correção adicional de runtime: agentes Python agora carregam `.env` por padrão e `ai_config` do usuário só sobrescreve quando configurado com valor não vazio.
+**Last Updated:** 2026-05-15T18:33:06Z
+**Current Work:** Coordinator Agent runtime hardening concluído e commitado em `81e6806`. Docs do projeto atualizados para refletir OpenRouter credential validation, Ollama tool gating e polish do input do chat.
 
 ---
 
@@ -98,12 +98,26 @@
 **Trade-off:** TypeScript continua necessário para auth (JWT) e persistência (BD). Python não tem acesso ao banco. `generate_dashboard` e Metabase permanecem no TypeScript (AD-009).
 **Impact:** `streamAgentReplyWithTools` removida do TypeScript. Novo `agents/chat/`. Novo `backend/src/services/chat-proxy.service.ts`. `modelTools` TypeScript reduzido às tools remanescentes.
 
-### AD-020: Precedência de credenciais de IA — env por padrão, override só com valor real (2026-05-16)
+### AD-020: Precedência de credenciais de IA — env por padrão, override só com valor real (2026-05-15)
 
 **Decision:** O chat/coordinator devem usar credenciais do `.env` por padrão. Configuração de usuário (`user_ai_configs`) só é enviada/aplicada quando pelo menos um campo está preenchido com valor não vazio.
-**Reason:** Erro 401 ("Missing Authentication header") ocorria porque o serviço Python não carregava `.env` no bootstrap e/ou recebia overrides vazios do banco/UI.
+**Reason:** Erro 401 ("Missing Authentication header") ocorria porque o serviço Python não carregava `.env` no bootstrap, recebia overrides vazios do banco/UI, ou podia usar uma chave salva no provider errado.
 **Trade-off:** Adiciona sanitização extra e bootstrap de env no serviço Python.
 **Impact:** `agents/app.py` carrega `.env` (agents/raiz/backend); `chat.controller.ts` não força fallback de provider por disponibilidade de env; `user-ai-config.service.ts` normaliza strings vazias para `null`; `chat/agent.py` sanitiza override antes de resolver provider.
+
+### AD-021: Validar compatibilidade de API key por provider (2026-05-15)
+
+**Decision:** Chaves salvas por usuário precisam ser compatíveis com o provider selecionado: OpenRouter começa com `sk-or-`; Groq começa com `gsk_`; Ollama aceita qualquer valor não vazio.
+**Reason:** A configuração `user_ai_configs` para `openrouter` estava com uma chave Groq (`gsk_...`), então o runtime enviava a chave errada para `https://openrouter.ai/api/v1` e recebia 401. A `OPENROUTER_API_KEY` correta do `.env` autenticava diretamente com status 200.
+**Trade-off:** A validação usa prefixos conhecidos dos providers, o que é simples e suficiente para impedir a troca acidental vista no projeto.
+**Impact:** `settings.controller.ts` bloqueia salvamento incompatível; `ai-provider.config.ts` e `shared/ai_provider_config.py` ignoram override incompatível quando existe fallback válido no `.env`; teste `backend/tests/ai-provider-config.test.ts` cobre o caso.
+
+### AD-022: Omitir schemas de tools em mensagens conversacionais simples (2026-05-15)
+
+**Decision:** Para saudações e mensagens curtas sem intenção clara de ferramenta, o chat agent Python não envia `tools` nem `tool_choice` ao modelo.
+**Reason:** Ollama continuava chamando `web_search` para "oi" quando recebia o schema das tools, mesmo com tentativa de bloquear tool choice.
+**Trade-off:** Mensagens curtas como perguntas vagas podem não acionar tools automaticamente; o usuário ainda pode pedir explicitamente "pesquise", "clima", "gráfico", URL etc.
+**Impact:** `agents/chat/agent.py` tem gate de intenção por mensagem; testes verificam que `tools` não é enviado para "oi".
 
 ### AD-018: DuckDuckGo descartado — web_search requer API key explícita (2026-05-15)
 
@@ -159,8 +173,9 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** `chat/tests/test_agent.py` + `chat/tests/test_app.py` 4/4 passando (2026-05-16, pós-correção AD-020).
-**Status dos testes backend:** `npx tsc --noEmit` passando (2026-05-16, pós-correção AD-020); último `npm test` completo: 39/39 passando.
+**Status dos testes Python:** `chat/tests/test_agent.py` + `coordinator/tests/test_agent.py` + `shared/tests/test_ai_provider_config.py` 18/18 passando (2026-05-15, pós-correções AD-021/AD-022).
+**Status dos testes backend:** `npm run build` passando; `npx tsx --test tests/ai-provider-config.test.ts` 2/2 passando (2026-05-15).
+**Status frontend:** `npm run build` passando (2026-05-15, após polish do `ChatInput`).
 
 ---
 
@@ -190,6 +205,20 @@
 **Solution:** Qualquer chamada a `getAiClient` deve receber `(preferredProvider, userConfig)`. Idem para `repairToolArgs`. Se um dos dois for omitido, o comportamento será incorreto mesmo que o outro esteja certo.
 **Prevents:** Recorrência do bug de provider — sempre passe ambos os parâmetros em conjunto.
 
+### L-004: OpenRouter 401 pode ser chave de outro provider salva no banco (2026-05-15)
+
+**Context:** OpenRouter continuava retornando erro de autenticação mesmo com `.env` correto e autenticação direta funcionando.
+**Problem:** A linha `user_ai_configs(provider='openrouter')` tinha uma chave Groq (`gsk_...`). Como a config do usuário tem prioridade, o runtime ignorava `OPENROUTER_API_KEY`.
+**Solution:** Limpar a chave errada no banco, validar prefixo no salvamento e ignorar override incompatível quando há fallback `.env`.
+**Prevents:** Diagnóstico falso de problema em URL/header OpenRouter quando a causa é estado salvo incorreto.
+
+### L-005: Alguns endpoints OpenAI-compatible ignoram `tool_choice="none"` se `tools` é enviado (2026-05-15)
+
+**Context:** Ollama pesquisava "oi" na internet mesmo após tentar bloquear tools.
+**Problem:** Enviar o schema completo de tools ainda influenciava o modelo local.
+**Solution:** Para mensagens conversacionais simples, omitir completamente `tools` e `tool_choice`.
+**Prevents:** Chamadas de tools indesejadas em saudações, small talk e mensagens curtas sem intenção operacional.
+
 ### L-001: Current frontend persists renderable tool results inside assistant message markers (2026-05-13)
 
 **Context:** Existing generated dashboard, weather, web and Metabase results are parsed from AG-UI tool results and persisted as hidden `<!--LOGOS_TOOL_RESULT:...-->` markers in assistant message content.
@@ -205,6 +234,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | Bug: `getAiClient()` sem provider em `ai.service.ts` — client HTTP sempre apontava para o provider padrão do `.env` mesmo quando outro provider estava selecionado. Fix: passar `context?.aiProvider` e `context?.userAiConfig` à chamada. | 2026-05-15 | — | ✅ |
 | 2 | Feature: User AI Provider & Model Settings — tabela `user_ai_configs`, endpoints CRUD, aba "Modelos" na UI. Configs por usuário sobrescrevem env vars. | 2026-05-15 | — | ✅ |
+| 3 | Runtime hardening: validar chaves por provider, limpar OpenRouter com chave Groq salva, omitir tools para mensagens simples no Ollama e ajustar UX do input do chat. | 2026-05-15 | `81e6806` | ✅ |
 
 ---
 
@@ -237,6 +267,7 @@
 - [x] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
 - [x] T9: Atualizar STATE.md final + MEMORY.md após T8. (`MEMORY.md` não existe no repositório atual.)
 - [x] T10: Garantir fallback de credenciais por `.env` e aplicar override do usuário apenas quando configurado.
+- [x] T11: Hardening pós-UAT — validar prefixo de API key por provider, impedir web_search desnecessário no Ollama e commitar polish de input do chat.
 
 ## Preferences
 

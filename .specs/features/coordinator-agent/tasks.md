@@ -14,6 +14,7 @@
 | T8 | TypeScript proxy fino + interceptor `generate_plot` | `[x]` | npm test + npx tsc --noEmit ✅ |
 | T9 | Atualizar STATE.md + MEMORY.md | `[x]` | STATE.md atualizado; MEMORY.md não existe no repo |
 | T10 | Fallback de credenciais por `.env` + override somente quando configurado | `[x]` | npx tsc --noEmit + pytest chat/tests ✅ |
+| T11 | Hardening pós-UAT: OpenRouter, Ollama tools e input UX | `[x]` | pytest 18/18 + backend/frontend build ✅ |
 
 ---
 
@@ -358,6 +359,35 @@ Substituir corpo de `streamAgUiChatReply`:
 
 ---
 
+## T11 — Hardening pós-UAT: OpenRouter, Ollama tools e input UX
+
+**O que**: Corrigir regressões observadas em uso real após T10.
+
+**Onde**: `agents/chat/agent.py`, `agents/shared/ai_provider_config.py`, `backend/src/services/ai-provider.config.ts`, `backend/src/controllers/settings.controller.ts`, `frontend/src/components/chat/ChatInput.tsx`, `frontend/src/components/chat/ChatInput.css`
+
+**Alterações**:
+1. OpenRouter: validar prefixo `sk-or-` em chaves salvas para impedir troca acidental com chave Groq (`gsk_`).
+2. Runtime: ignorar override incompatível quando existe fallback válido por `.env`.
+3. Settings API: recusar salvamento de chave incompatível com o provider selecionado.
+4. Ollama: para saudações e mensagens curtas sem intenção de tool, omitir completamente `tools` e `tool_choice` da chamada ao modelo.
+5. Chat input: reorganizar textarea e ações em rodapé para reduzir sobreposição entre anexo, provider e botão de envio.
+
+**Done when**:
+- `OPENROUTER_API_KEY` do `.env` autentica diretamente no OpenRouter.
+- Config salva `openrouter` com chave `gsk_...` não é usada pelo runtime.
+- Mensagem "oi" no Ollama não dispara `web_search`.
+- Frontend compila após o ajuste de layout do input.
+
+**Gate**:
+- `cd agents && .venv/bin/python -m pytest chat/tests/test_agent.py coordinator/tests/test_agent.py shared/tests/test_ai_provider_config.py -q`
+- `cd backend && npm run build`
+- `cd backend && npx tsx --test tests/ai-provider-config.test.ts`
+- `cd frontend && npm run build`
+
+**Commit**: `81e6806 fix(chat): harden providers and input UX`
+
+---
+
 ## Ordem de Execução
 
 ```
@@ -376,3 +406,5 @@ T4 depende de T3.
 T7 depende de T6.
 T8 depende de T7 (e T4 implicitamente via T3).
 T9 depende de T8.
+T10 depende de T8.
+T11 depende de T10 + UAT manual.

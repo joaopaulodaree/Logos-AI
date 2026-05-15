@@ -91,6 +91,10 @@ Estender `shared/ai_provider_config.py` com:
   1. Configuração do usuário (`user_ai_configs`) quando possuir valor não vazio
   2. Variáveis de ambiente do serviço (fallback padrão)
   3. Nunca sobrescrever env com string vazia vinda do banco/UI
+- Regra de compatibilidade obrigatória:
+  - OpenRouter aceita chave salva com prefixo `sk-or-`
+  - Groq aceita chave salva com prefixo `gsk_`
+  - Override incompatível não pode sobrescrever fallback válido do `.env`
 - Serviço Python de agentes deve carregar `.env` local/projeto no bootstrap para que as chaves padrão (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, etc.) funcionem sem configuração manual na UI
 
 ### COORD-06: Retrocompatibilidade dos endpoints especialistas
@@ -137,7 +141,9 @@ A lógica de `streamAgentReplyWithTools` em `ai.service.ts` é removida após a 
 - [ ] `POST /agents/coordinator/run` com `ai_config.api_key` → especialista Python usa essa key em vez da env var
 - [ ] Sem `ai_config` do usuário (ou com campos vazios), chat/coordinator usam credenciais do `.env` por padrão
 - [ ] Com `ai_config` preenchido pelo usuário, override é aplicado somente nos campos configurados
+- [ ] Chave salva incompatível com provider não sobrescreve chave válida do `.env` e é bloqueada ao salvar pela API de settings
 - [ ] `POST /agents/chat/run` com histórico de conversa → stream SSE com eventos AG-UI válidos
+- [ ] Mensagem conversacional simples (ex.: "oi") não envia schema de tools ao modelo local e não dispara `web_search`
 - [ ] Chat com pedido de gráfico + CSV anexado → gráfico gerado sem erro NO_DATA (ponta a ponta)
 - [ ] Chat com pedido de busca web → retorna resultados (requer API key Brave/Tavily configurada)
 - [ ] Todos os 40 testes Python existentes continuam passando
