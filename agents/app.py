@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 
 from browser.contracts import BrowserRunRequest, BrowserRunResponse
 from browser.service import run_browser_operation
+from coordinator.agent import run_coordinator
+from coordinator.contracts import CoordinatorRunRequest, CoordinatorRunResponse
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
 from plot.agent import run_plot_request
@@ -174,3 +176,12 @@ async def run_weather(request: WeatherRunRequest) -> WeatherRunResponse:
             status_code=500,
             content={"error": "Serviço de clima temporariamente indisponível."},
         )
+
+
+@app.post("/agents/coordinator/run")
+async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
+    try:
+        return await run_coordinator(request)
+    except Exception:
+        logger.exception("coordinator_run_unhandled_exception request_id=%s", request.request_id)
+        return {"success": False, "message": "Coordinator service temporarily unavailable."}

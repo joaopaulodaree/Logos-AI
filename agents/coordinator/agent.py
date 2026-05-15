@@ -1,0 +1,258 @@
+from __future__ import annotations
+
+import json
+import re
+
+from openai import AsyncOpenAI
+
+from coordinator.contracts import CoordinatorRunRequest
+from shared.ai_provider_config import AiProviderConfig, UserAiConfigOverride, try_get_ai_provider_config_with_override
+from plot.contracts import PlotRunRequest, PlotLimits, PlotAttachmentContext, AgentMessage
+from web.contracts import WebSearchInput, WebExtractInput
+from image_search.contracts import ImageSearchTarget
+from plot.agent import run_plot_request, create_plot_agent_composition
+from web.service import run_web_search, run_web_extract
+from image_search.service import run_image_search_agent
+from weather.service import run_weather_operation
+from browser.service import run_browser_operation
+
+
+def _strip_code_fences(text: str) -> str:
+    return re.sub(r"```[a-zA-Z]*\n?", "", text).strip()
+
+
+def _get_llm_system_prompt() -> str:
+    return "Extract tool parameters from the user message as JSON. Respond with ONLY a JSON object."
+
+
+def _get_tool_user_prompt(tool: str, request: CoordinatorRunRequest) -> str:
+    user_message = request.user_message
+    attachments_context = ""
+    if request.context.attachments:
+        lines = []
+        for att in request.context.attachments:
+            text_preview = (att.extracted_text or "")[:500]
+            lines.append(
+                f"Attachment id={att.id} name={att.name} mimeType={att.mime_type}: {text_preview}"
+            )
+        attachments_context = "\nAttachments:\n" + "\n".join(lines)
+
+    messages_context = ""
+    if request.context.messages:
+        lines = []
+        for msg in request.context.messages[-5:]:
+            lines.append(f"{msg.role}: {msg.content[:200]}")
+        messages_context = "\nConversation context:\n" + "\n".join(lines)
+
+    if tool == "generate_plot":
+        return (
+            'Extract tabular data from attachments and messages. '
+            'Return: {"prompt": "<intent> + tabular data in markdown table format", '
+            '"chart_intent": "<description of chart type and axes>"}\n'
+            f"User message: {user_message}"
+            f"{attachments_context}"
+            f"{messages_context}"
+        )
+    elif tool == "web_search":
+        return (
+            'Return: {"query": "<optimized search query from user message>"}\n'
+            f"User message: {user_message}"
+        )
+    elif tool == "web_extract":
+        return (
+            'Return: {"url": "<URL extracted from user message>"}\n'
+            f"User message: {user_message}"
+        )
+    elif tool == "image_search":
+        attachment_ids = [att.id for att in request.context.attachments]
+        return (
+            'Return: {"user_question": "<question about the image>", '
+            '"target_attachment_id": "<attachment id>"}\n'
+            f"Available attachment ids: {attachment_ids}\n"
+            f"User message: {user_message}"
+        )
+    elif tool == "get_weather":
+        return (
+            'Return: {"location": "<location name>"}\n'
+            f"User message: {user_message}"
+        )
+    elif tool == "open_browser":
+        return (
+            'Return: {"url": "<URL>"}\n'
+            f"User message: {user_message}"
+        )
+    else:
+        return f"User message: {user_message}"
+
+
+async def _build_tool_input_with_llm(
+    request: CoordinatorRunRequest,
+    config: AiProviderConfig,
+) -> dict:
+    client = AsyncOpenAI(api_key=config.api_key, base_url=config.base_url)
+
+    user_prompt = _get_tool_user_prompt(request.tool, request)
+
+    completion = await client.chat.completions.create(
+        model=config.model,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": _get_llm_system_prompt()},
+            {"role": "user", "content": user_prompt},
+        ],
+    )
+
+    raw_content = (completion.choices[0].message.content or "").strip()
+    cleaned = _strip_code_fences(raw_content)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        return {"error": f"Invalid JSON from LLM: {exc}. Raw: {cleaned[:100]}"}
+
+
+def _build_tool_input_deterministic(request: CoordinatorRunRequest) -> dict:
+    tool = request.tool
+    user_message = request.user_message
+
+    if tool == "get_weather":
+        return {"location": user_message}
+
+    if tool in ("open_browser", "web_extract"):
+        url_match = re.search(r"https?://[^\s]+", user_message)
+        if url_match:
+            return {"url": url_match.group(0)}
+        return {"error": f"No URL found in message"}
+
+    # generate_plot, web_search, image_search require LLM
+    return {"error": "LLM required for this tool but no AI provider configured"}
+
+
+async def run_coordinator(request: CoordinatorRunRequest) -> dict:
+    """Route request to correct specialist. Returns serializable dict."""
+    try:
+        # Step 1 — resolve config
+        override = (
+            UserAiConfigOverride(
+                api_key=request.ai_config.api_key,
+                model=request.ai_config.model,
+                base_url=request.ai_config.base_url,
+            )
+            if request.ai_config
+            else None
+        )
+        config = try_get_ai_provider_config_with_override(request.ai_provider, override)
+
+        # Step 2 — get tool input dict
+        if request.tool_params is not None:
+            tool_input = request.tool_params
+        elif config is not None:
+            tool_input = await _build_tool_input_with_llm(request, config)
+        else:
+            tool_input = _build_tool_input_deterministic(request)
+
+        # Step 3 — route to specialist
+        tool = request.tool
+
+        if tool == "generate_plot":
+            plot_request = PlotRunRequest(
+                request_id=request.request_id,
+                chat_id=request.context.chat_id,
+                user_id=request.context.user_id,
+                ai_provider=request.ai_provider,
+                locale=request.context.locale,
+                prompt=tool_input.get("prompt", request.user_message),
+                conversation_context=[
+                    AgentMessage(role=m.role, content=m.content)
+                    for m in request.context.messages
+                ],
+                attachments=[
+                    PlotAttachmentContext(
+                        id=a.id,
+                        name=a.name,
+                        mimeType=a.mime_type,
+                        sizeBytes=a.size_bytes,
+                        extractedText=a.extracted_text,
+                        processingStatus=a.processing_status,
+                        processingError=a.processing_error,
+                    )
+                    for a in request.context.attachments
+                ],
+                limits=PlotLimits(maxInputBytes=512_000, maxRows=1_000, maxPngBytes=2_000_000),
+            )
+            composition = create_plot_agent_composition(
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
+            result = await run_plot_request(plot_request, composition)
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "web_search":
+            if tool_input.get("error"):
+                return {
+                    "success": False,
+                    "message": tool_input["error"],
+                    "query": "",
+                    "results": [],
+                }
+            result = await run_web_search(WebSearchInput(query=tool_input["query"]))
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "web_extract":
+            if tool_input.get("error"):
+                return {"success": False, "message": tool_input["error"]}
+            result = await run_web_extract(WebExtractInput(url=tool_input["url"]))
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "image_search":
+            if tool_input.get("error"):
+                return {"success": False, "message": tool_input["error"]}
+
+            # Find attachment by target_attachment_id; fall back to sole attachment
+            target_id = tool_input.get("target_attachment_id")
+            att = None
+            if target_id:
+                for a in request.context.attachments:
+                    if a.id == target_id:
+                        att = a
+                        break
+                if att is None:
+                    return {"success": False, "message": f"Attachment {target_id} not found"}
+            elif len(request.context.attachments) == 1:
+                att = request.context.attachments[0]
+
+            if att is None:
+                return {"success": False, "message": "No target attachment found"}
+
+            target = ImageSearchTarget(
+                attachmentId=att.id,
+                originalName=att.name,
+                mimeType=att.mime_type,
+                messageId=None,
+                base64Content="",
+            )
+            result = await run_image_search_agent(
+                tool_input.get("user_question", request.user_message),
+                hints=None,
+                target=target,
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "get_weather":
+            if tool_input.get("error"):
+                return {"success": False, "message": tool_input["error"]}
+            result = await run_weather_operation(tool_input["location"])
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "open_browser":
+            if tool_input.get("error"):
+                return {"success": False, "message": tool_input["error"]}
+            result = run_browser_operation(tool_input["url"])
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        else:
+            return {"success": False, "message": f"Unknown tool: {tool}"}
+
+    except Exception as exc:
+        return {"success": False, "message": str(exc)}

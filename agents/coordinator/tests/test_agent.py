@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import asyncio
+import os
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from coordinator.agent import run_coordinator
+from coordinator.contracts import (
+    CoordinatorAiConfig,
+    CoordinatorAttachment,
+    CoordinatorContext,
+    CoordinatorRunRequest,
+)
+from plot.contracts import PlotRunResponse, PlotSpec
+from web.contracts import WebSearchInput, WebSearchOutput
+from weather.contracts import WeatherOutput
+
+
+def _make_context(
+    chat_id: str = "chat-1",
+    user_id: str = "user-1",
+    attachments: list[CoordinatorAttachment] | None = None,
+) -> CoordinatorContext:
+    return CoordinatorContext(
+        chat_id=chat_id,
+        user_id=user_id,
+        attachments=attachments or [],
+    )
+
+
+def _make_request(
+    tool: str,
+    user_message: str = "test",
+    ai_config: CoordinatorAiConfig | None = None,
+    tool_params: dict | None = None,
+    context: CoordinatorContext | None = None,
+) -> CoordinatorRunRequest:
+    return CoordinatorRunRequest(
+        request_id="req-1",
+        tool=tool,
+        user_message=user_message,
+        context=context or _make_context(),
+        ai_config=ai_config,
+        tool_params=tool_params,
+    )
+
+
+def _make_llm_mock(response_content: str):
+    """Return a mock AsyncOpenAI client that returns the given JSON string."""
+    mock_message = MagicMock()
+    mock_message.content = response_content
+    mock_choice = MagicMock()
+    mock_choice.message = mock_message
+    mock_completion = MagicMock()
+    mock_completion.choices = [mock_choice]
+
+    mock_client = AsyncMock()
+    mock_client.chat.completions.create = AsyncMock(return_value=mock_completion)
+    return mock_client
+
+
+class TestGeneratePlot:
+    def test_generate_plot_extracts_from_attachment(self):
+        attachment = CoordinatorAttachment(
+            id="att-1",
+            name="data.csv",
+            mime_type="text/csv",
+            size_bytes=100,
+            extracted_text="Date,Sales\n2024,100\n2025,200",
+            processing_status="ready",
+        )
+        request = _make_request(
+            tool="generate_plot",
+            user_message="Create a bar chart of sales",
+            ai_config=CoordinatorAiConfig(api_key="test-key"),
+            context=_make_context(attachments=[attachment]),
+        )
+
+        llm_mock = _make_llm_mock('{"prompt": "Date,Sales\\n2024,100", "chart_intent": "bar chart"}')
+
+        plot_response = PlotRunResponse(
+            status="ready",
+            message="ok",
+            title="Sales Chart",
+            png_base64="abc",
+            mime_type="image/png",
+            width=800,
+            height=600,
+            size_bytes=100,
+            plot=PlotSpec(chartType="bar"),
+        )
+
+        with patch("coordinator.agent.AsyncOpenAI", return_value=llm_mock), \
+             patch("coordinator.agent.run_plot_request", new_callable=AsyncMock, return_value=plot_response), \
+             patch("coordinator.agent.create_plot_agent_composition", return_value=MagicMock()):
+            result = asyncio.run(run_coordinator(request))
+
+        assert result["status"] == "ready"
+        assert result["title"] == "Sales Chart"
+
+
+class TestWebSearch:
+    def test_web_search_formats_query(self):
+        request = _make_request(
+            tool="web_search",
+            user_message="Python async generators",
+            ai_config=CoordinatorAiConfig(api_key="k"),
+        )
+
+        llm_mock = _make_llm_mock('{"query": "Python async generators"}')
+
+        web_search_output = WebSearchOutput(
+            success=True,
+            message="ok",
+            query="Python async generators",
+            provider="brave",
+            results=[],
+        )
+
+        with patch("coordinator.agent.AsyncOpenAI", return_value=llm_mock), \
+             patch("coordinator.agent.run_web_search", new_callable=AsyncMock, return_value=web_search_output) as mock_search:
+            result = asyncio.run(run_coordinator(request))
+
+        mock_search.assert_called_once_with(WebSearchInput(query="Python async generators"))
+        assert result["success"] is True
+        assert result["query"] == "Python async generators"
+
+
+class TestToolParamsBypass:
+    def test_tool_params_bypass_llm(self):
+        request = _make_request(
+            tool="get_weather",
+            user_message="What is the weather?",
+            ai_config=None,
+            tool_params={"location": "São Paulo"},
+        )
+
+        weather_output = WeatherOutput(
+            temperature=25.0,
+            feelsLike=24.0,
+            humidity=60.0,
+            windSpeed=10.0,
+            windGust=15.0,
+            conditions="Clear sky",
+            location="São Paulo",
+        )
+
+        with patch("coordinator.agent.AsyncOpenAI") as mock_openai_cls, \
+             patch("coordinator.agent.run_weather_operation", new_callable=AsyncMock, return_value=weather_output) as mock_weather:
+            result = asyncio.run(run_coordinator(request))
+
+        # LLM should NOT have been called (tool_params bypasses it)
+        mock_openai_cls.assert_not_called()
+        mock_weather.assert_called_once_with("São Paulo")
+        assert result["location"] == "São Paulo"
+        assert result["temperature"] == 25.0
+
+
+class TestAiConfigPropagatedToSpecialist:
+    def test_ai_config_propagated_to_specialist(self):
+        request = _make_request(
+            tool="generate_plot",
+            user_message="Create a chart",
+            ai_config=CoordinatorAiConfig(api_key="custom-key"),
+            context=_make_context(),
+        )
+
+        llm_mock = _make_llm_mock('{"prompt": "test data", "chart_intent": "bar chart"}')
+
+        plot_response = PlotRunResponse(
+            status="ready",
+            message="ok",
+            title="Chart",
+            png_base64="abc",
+            mime_type="image/png",
+            width=800,
+            height=600,
+            size_bytes=100,
+            plot=PlotSpec(chartType="bar"),
+        )
+
+        captured_override = {}
+
+        def capture_composition(preferred_provider=None, override=None):
+            captured_override["override"] = override
+            return MagicMock()
+
+        with patch("coordinator.agent.AsyncOpenAI", return_value=llm_mock), \
+             patch("coordinator.agent.run_plot_request", new_callable=AsyncMock, return_value=plot_response), \
+             patch("coordinator.agent.create_plot_agent_composition", side_effect=capture_composition):
+            asyncio.run(run_coordinator(request))
+
+        assert captured_override["override"] is not None
+        assert captured_override["override"].api_key == "custom-key"
+
+
+class TestNoConfigNoToolParams:
+    def test_no_config_no_tool_params_returns_error_for_web_search(self):
+        # Ensure no env vars are set for AI providers
+        env_vars_to_clear = [
+            "AI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OLLAMA_API_KEY",
+        ]
+        cleaned_env = {k: v for k, v in os.environ.items() if k not in env_vars_to_clear}
+
+        request = _make_request(
+            tool="web_search",
+            user_message="search for something",
+            ai_config=None,
+            tool_params=None,
+        )
+
+        with patch.dict(os.environ, cleaned_env, clear=True):
+            result = asyncio.run(run_coordinator(request))
+
+        # Should return error because web_search needs LLM but no config available
+        assert result.get("success") is False or "error" in result
