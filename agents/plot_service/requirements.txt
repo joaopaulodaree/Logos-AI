@@ -1,8 +1,0 @@
-agent-framework
-fastapi
-uvicorn
-pydantic
-pandas
-matplotlib
-pytest
-

@@ -10,6 +10,13 @@ import {
   type MessageAttachmentRecord,
 } from './attachments.repository.js';
 import type { ImageSearchHypothesis, ImageSearchInput } from '../tools/image-search.tool.js';
+import { runImageAgent } from './image-agent.client.js';
+import { imageAgentRequestSchema } from '../tools/image-agent.schema.js';
+import { runWebAgent } from './web-agent.client.js';
+import {
+  webAgentExtractRequestSchema,
+  webAgentSearchRequestSchema,
+} from '../tools/web-agent.schema.js';
 import {
   getWebToolConfig,
   runWebExtract,
@@ -19,11 +26,99 @@ import {
   type WebSource,
 } from '../tools/web.tools.js';
 import type { ToolExecutionContext } from '../tools/index.js';
+import { randomUUID } from 'node:crypto';
 
 const MAX_IMAGE_SEARCH_HYPOTHESES = 5;
 const MAX_IMAGE_SEARCH_QUERIES = 3;
 const MAX_IMAGE_SEARCH_RESULTS_PER_QUERY = 5;
 const MAX_IMAGE_SEARCH_EXTRACTS = 2;
+
+function readBooleanFlag(value: string | undefined, fallback: boolean) {
+  if (value === undefined) return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  return fallback;
+}
+
+function isImageWebDelegationEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_IMAGE_WEB_DELEGATION_ENABLED, false);
+}
+
+function isImageWebFallbackEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_IMAGE_WEB_FALLBACK_LEGACY, true);
+}
+
+function isImageAgentEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_IMAGE_ENABLED, false);
+}
+
+function isImageAgentFallbackEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_IMAGE_FALLBACK_LEGACY, true);
+}
+
+async function runWebSearchForImage(
+  query: string,
+  signal: AbortSignal | undefined,
+  config: ReturnType<typeof getWebToolConfig>
+): Promise<WebSearchOutput> {
+  if (isImageWebDelegationEnabled()) {
+    const request = webAgentSearchRequestSchema.parse({
+      operation: 'search',
+      request_id: randomUUID(),
+      input: {
+        query,
+        count: MAX_IMAGE_SEARCH_RESULTS_PER_QUERY,
+      },
+    });
+    const agentResponse = await runWebAgent(request, signal);
+    if (agentResponse?.operation === 'search') return agentResponse.output;
+    if (!isImageWebFallbackEnabled()) {
+      return {
+        success: false,
+        message: 'Web agent indisponivel e fallback legado desativado.',
+        query,
+        provider: config.searchProvider,
+        results: [],
+      };
+    }
+  }
+
+  return runWebSearch(
+    {
+      query,
+      count: MAX_IMAGE_SEARCH_RESULTS_PER_QUERY,
+    },
+    config,
+    signal
+  );
+}
+
+async function runWebExtractForImage(
+  url: string,
+  signal: AbortSignal | undefined,
+  config: ReturnType<typeof getWebToolConfig>
+): Promise<WebExtractOutput> {
+  if (isImageWebDelegationEnabled()) {
+    const request = webAgentExtractRequestSchema.parse({
+      operation: 'extract',
+      request_id: randomUUID(),
+      input: { url },
+    });
+    const agentResponse = await runWebAgent(request, signal);
+    if (agentResponse?.operation === 'extract') return agentResponse.output;
+    if (!isImageWebFallbackEnabled()) {
+      return {
+        success: false,
+        message: 'Web agent indisponivel e fallback legado desativado.',
+        url,
+        truncated: false,
+      };
+    }
+  }
+
+  return runWebExtract({ url }, config, signal);
+}
 
 const imageSearchPlanSchema = z.object({
   visualSummary: z.string().min(1).max(2_000),
@@ -405,14 +500,7 @@ export async function collectImageSearchEvidence(
   const searchOutputs: WebSearchOutput[] = [];
 
   for (const query of queries) {
-    const result = await runWebSearch(
-      {
-        query,
-        count: MAX_IMAGE_SEARCH_RESULTS_PER_QUERY,
-      },
-      config,
-      signal
-    );
+    const result = await runWebSearchForImage(query, signal, config);
 
     searchOutputs.push(result);
   }
@@ -430,13 +518,7 @@ export async function collectImageSearchEvidence(
   if (shouldExtractForQuestion(userQuestion)) {
     for (const source of candidateSources.slice(0, MAX_IMAGE_SEARCH_EXTRACTS)) {
       try {
-        const extract = await runWebExtract(
-          {
-            url: source.url,
-          },
-          config,
-          signal
-        );
+        const extract = await runWebExtractForImage(source.url, signal, config);
 
         if (extract.success) {
           extracts.push(extract);
@@ -489,6 +571,39 @@ export async function runImageSearch(
   }
 
   const resolvedTarget = targetResolution.target;
+  const mappedTarget = mapTargetForOutput(resolvedTarget);
+
+  if (isImageAgentEnabled()) {
+    const request = imageAgentRequestSchema.parse({
+      request_id: randomUUID(),
+      input: {
+        userQuestion: normalizedInput.userQuestion,
+        hints: normalizedInput.hints,
+        target: {
+          ...mappedTarget,
+          base64Content: resolvedTarget.content.toString('base64'),
+        },
+      },
+    });
+
+    const response = await runImageAgent(request, context?.signal);
+    if (response?.output) {
+      return response.output;
+    }
+
+    if (!isImageAgentFallbackEnabled()) {
+      return {
+        success: false,
+        message: 'Image agent indisponivel e fallback legado desativado.',
+        target: mappedTarget,
+        hypotheses: [],
+        queries: [],
+        searches: [],
+        extracts: [],
+        sources: [],
+      };
+    }
+  }
 
   try {
     const plan = await generateImageSearchPlan(
@@ -511,7 +626,7 @@ export async function runImageSearch(
       message: success
         ? 'Pesquisa por imagem concluida com fontes relacionadas.'
         : 'Analise visual concluida, mas nao encontrei fontes externas suficientes para confirmar a imagem.',
-      target: mapTargetForOutput(resolvedTarget),
+      target: mappedTarget,
       visualSummary: plan.visualSummary,
       hypotheses: plan.hypotheses,
       queries: plan.queries,
@@ -526,7 +641,7 @@ export async function runImageSearch(
         error instanceof Error
           ? error.message.slice(0, 300)
           : 'Falha ao executar pesquisa por imagem.',
-      target: mapTargetForOutput(resolvedTarget),
+      target: mappedTarget,
       hypotheses: [],
       queries: [],
       searches: [],

@@ -1,72 +1,47 @@
-import { z } from 'zod';
 import { createTool } from '@mastra/core/tools';
 import { load } from 'cheerio';
+import { randomUUID } from 'node:crypto';
 import { validatePublicHttpUrl, isPrivateOrReservedIp } from '../utils/url-safety.js';
+import { runWebAgent } from '../services/web-agent.client.js';
+import {
+  webAgentExtractRequestSchema,
+  webAgentSearchRequestSchema,
+} from './web-agent.schema.js';
+import {
+  DEFAULT_WEB_EXTRACT_MAX_CHARS,
+  DEFAULT_WEB_SEARCH_COUNT,
+  DEFAULT_WEB_SEARCH_PROVIDER,
+  webExtractInputSchema,
+  webExtractOutputSchema,
+  webSearchInputSchema,
+  webSearchOutputSchema,
+  webSearchProviderSchema,
+  webSourceSchema,
+  type WebExtractInput,
+  type WebExtractOutput,
+  type WebSearchInput,
+  type WebSearchOutput,
+  type WebSearchProvider,
+  type WebSource,
+} from './web.schemas.js';
 
 export { validatePublicHttpUrl, isPrivateOrReservedIp } from '../utils/url-safety.js';
-
-export const webSearchProviderSchema = z.enum(['brave', 'tavily']);
-export type WebSearchProvider = z.infer<typeof webSearchProviderSchema>;
-
-const intOrNumericStringSchema = (
-  min: number,
-  max: number,
-  fieldName: string
-) =>
-  z
-    .union([
-      z.number().int().min(min).max(max),
-      z.string().regex(/^\d+$/, `${fieldName} must be an integer string.`),
-    ]);
-
-export const webSearchInputSchema = z.object({
-  query: z.string().min(1).max(500).describe('Search query'),
-  count: intOrNumericStringSchema(1, 10, 'count')
-    .default(5)
-    .describe('Maximum number of results'),
-  country: z.string().min(2).max(2).optional().describe('ISO 3166-1 alpha-2 country code'),
-  language: z.string().min(2).max(8).optional().describe('Search language code'),
-});
-
-export const webSourceSchema = z.object({
-  title: z.string(),
-  url: z.string().url(),
-  snippet: z.string().optional(),
-  source: z.string().optional(),
-  publishedAt: z.string().optional(),
-});
-
-export const webSearchOutputSchema = z.object({
-  success: z.boolean(),
-  message: z.string(),
-  query: z.string(),
-  provider: webSearchProviderSchema,
-  results: z.array(webSourceSchema),
-});
-
-export const webExtractInputSchema = z.object({
-  url: z.string().url().describe('Public HTTP(S) URL to extract'),
-  maxChars: intOrNumericStringSchema(1000, 30000, 'maxChars').optional(),
-});
-
-export const webExtractOutputSchema = z.object({
-  success: z.boolean(),
-  message: z.string(),
-  url: z.string().url(),
-  finalUrl: z.string().url().optional(),
-  title: z.string().optional(),
-  text: z.string().optional(),
-  excerpt: z.string().optional(),
-  contentType: z.string().optional(),
-  truncated: z.boolean(),
-  source: webSourceSchema.optional(),
-});
-
-export type WebSearchInput = z.infer<typeof webSearchInputSchema>;
-export type WebSource = z.infer<typeof webSourceSchema>;
-export type WebSearchOutput = z.infer<typeof webSearchOutputSchema>;
-export type WebExtractInput = z.infer<typeof webExtractInputSchema>;
-export type WebExtractOutput = z.infer<typeof webExtractOutputSchema>;
+export {
+  webSearchProviderSchema,
+  webSearchInputSchema,
+  webSourceSchema,
+  webSearchOutputSchema,
+  webExtractInputSchema,
+  webExtractOutputSchema,
+};
+export type {
+  WebSearchProvider,
+  WebSearchInput,
+  WebSource,
+  WebSearchOutput,
+  WebExtractInput,
+  WebExtractOutput,
+};
 export type WebExtractedContent = {
   text: string;
   finalUrl: string;
@@ -79,10 +54,7 @@ export type ParsedWebExtractContent = {
   text: string;
 };
 
-export const DEFAULT_WEB_SEARCH_PROVIDER: WebSearchProvider = 'brave';
-export const DEFAULT_WEB_SEARCH_COUNT = 5;
 export const DEFAULT_WEB_FETCH_TIMEOUT_MS = 10_000;
-export const DEFAULT_WEB_EXTRACT_MAX_CHARS = 12_000;
 export const DEFAULT_WEB_EXTRACT_MAX_BYTES = 1_500_000;
 export const DEFAULT_WEB_USER_AGENT = 'LogosAI-TCC/1.0';
 
@@ -132,6 +104,22 @@ function getAbortSignal(context: unknown) {
   if (!context || typeof context !== 'object') return undefined;
   const signal = (context as { signal?: unknown }).signal;
   return signal instanceof AbortSignal ? signal : undefined;
+}
+
+function readBooleanFlag(value: string | undefined, fallback: boolean) {
+  if (value === undefined) return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  return fallback;
+}
+
+function isWebAgentEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_WEB_ENABLED, false);
+}
+
+function isWebFallbackEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return readBooleanFlag(env.AGENT_WEB_FALLBACK_LEGACY, true);
 }
 
 export function getWebToolConfig(env: NodeJS.ProcessEnv = process.env): WebToolConfig {
@@ -591,8 +579,32 @@ export const webSearchTool = createTool({
     const input = normalizeWebSearchInput(webSearchInputSchema.parse(inputData));
     const config = getWebToolConfig();
     const signal = getAbortSignal(context);
+    const requestId = randomUUID();
 
     try {
+      if (isWebAgentEnabled()) {
+        const agentRequest = webAgentSearchRequestSchema.parse({
+          operation: 'search',
+          request_id: requestId,
+          input,
+        });
+        const agentResponse = await runWebAgent(agentRequest, signal);
+
+        if (agentResponse?.operation === 'search') {
+          return agentResponse.output;
+        }
+
+        if (!isWebFallbackEnabled()) {
+          return {
+            success: false,
+            message: 'Web agent indisponivel e fallback legado desativado.',
+            query: input.query,
+            provider: config.searchProvider,
+            results: [],
+          };
+        }
+      }
+
       return await runWebSearch(input, config, signal);
     } catch (error) {
       return {
@@ -616,8 +628,31 @@ export const webExtractTool = createTool({
     const input = normalizeWebExtractInput(webExtractInputSchema.parse(inputData));
     const config = getWebToolConfig();
     const signal = getAbortSignal(context);
+    const requestId = randomUUID();
 
     try {
+      if (isWebAgentEnabled()) {
+        const agentRequest = webAgentExtractRequestSchema.parse({
+          operation: 'extract',
+          request_id: requestId,
+          input,
+        });
+        const agentResponse = await runWebAgent(agentRequest, signal);
+
+        if (agentResponse?.operation === 'extract') {
+          return agentResponse.output;
+        }
+
+        if (!isWebFallbackEnabled()) {
+          return {
+            success: false,
+            message: 'Web agent indisponivel e fallback legado desativado.',
+            url: input.url,
+            truncated: false,
+          };
+        }
+      }
+
       return await runWebExtract(input, config, signal);
     } catch (error) {
       return {

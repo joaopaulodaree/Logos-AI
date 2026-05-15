@@ -1,0 +1,10 @@
+agent-framework
+fastapi
+uvicorn
+pydantic
+pandas
+matplotlib
+httpx
+beautifulsoup4
+openai
+pytest

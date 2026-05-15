@@ -143,7 +143,7 @@ OLLAMA_API_KEY=ollama
 
 ## 4. Instalar dependencias
 
-O backend e o frontend possuem `package.json` separados. O plot agent Python usa `requirements.txt`. Rode os comandos nos tres diretorios.
+O backend e o frontend possuem `package.json` separados. Os agentes Python compartilham ambiente em `agents/` e o codigo sensivel fica em subpastas como `agents/plot_service`.
 
 Backend:
 
@@ -159,10 +159,10 @@ cd ../frontend
 npm install
 ```
 
-Plot agent Python:
+Agentes Python (ambiente compartilhado):
 
 ```bash
-cd ../agents/plot_service
+cd ../agents
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -171,7 +171,7 @@ python -m pip install -r requirements.txt
 No Windows PowerShell, ative o ambiente Python com:
 
 ```powershell
-cd ..\agents\plot_service
+cd ..\agents
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -218,7 +218,7 @@ Resposta esperada:
 
 ## 6. Rodar o plot agent Python
 
-Em outro terminal, dentro de `agents/plot_service/`, com a virtualenv ativa:
+Em outro terminal, dentro de `agents/plot_service/`, com a virtualenv `agents/.venv` ativa:
 
 ```bash
 uvicorn app:app --host 0.0.0.0 --port 8000
@@ -293,6 +293,11 @@ Opcionais:
 - `METABASE_SITE_URL`, `METABASE_API_KEY`, `METABASE_SECRET_KEY`, `METABASE_EMBED_EXP_SECONDS`: integracao com Metabase.
 - `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`: busca web via Brave ou Tavily.
 - `WEB_FETCH_TIMEOUT_MS`, `WEB_EXTRACT_MAX_CHARS`, `WEB_EXTRACT_MAX_BYTES`, `WEB_USER_AGENT`: limites e identificacao da ferramenta de extracao web.
+- `AGENT_WEB_ENABLED`, `AGENT_WEB_FALLBACK_LEGACY`, `WEB_AGENT_BASE_URL`, `WEB_AGENT_TIMEOUT_MS`: roteamento opcional de `web_search`/`web_extract` para especialista Python com fallback legado.
+- `AGENT_IMAGE_WEB_DELEGATION_ENABLED`, `AGENT_IMAGE_WEB_FALLBACK_LEGACY`: permite ao fluxo de `image_search` delegar evidencias web ao especialista de busca web.
+- `AGENT_IMAGE_ENABLED`, `AGENT_IMAGE_FALLBACK_LEGACY`, `IMAGE_AGENT_BASE_URL`, `IMAGE_AGENT_TIMEOUT_MS`: roteamento opcional do `image_search` para especialista Python dedicado, com fallback para a implementacao TypeScript.
+- `AGENT_BROWSER_ENABLED`, `AGENT_BROWSER_FALLBACK_LEGACY`, `BROWSER_AGENT_BASE_URL`, `BROWSER_AGENT_TIMEOUT_MS`: roteamento opcional da tool `open_browser` para especialista Python, com fallback para o comportamento legado.
+- `AGENT_WEATHER_ENABLED`, `AGENT_WEATHER_FALLBACK_LEGACY`, `WEATHER_AGENT_BASE_URL`, `WEATHER_AGENT_TIMEOUT_MS`: roteamento opcional da tool `get_weather` para especialista Python, com fallback para o comportamento legado.
 - `PLOT_AGENT_BASE_URL`: URL base do servico Python de graficos. Padrao local: `http://localhost:8000`.
 - `PLOT_AGENT_TIMEOUT_MS`: timeout das chamadas do backend para o plot agent. Padrao local: `30000`.
 - `GENERATED_DASHBOARD_ARTIFACT_TTL_HOURS`: tempo de vida, em horas, para artefatos temporarios de dashboard.

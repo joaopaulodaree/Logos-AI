@@ -1,0 +1,32 @@
+[project]
+name = "logos-agents"
+version = "0.1.0"
+description = "Python specialist agents service for Logos AI."
+requires-python = ">=3.11"
+dependencies = [
+  "agent-framework",
+  "fastapi",
+  "uvicorn",
+  "pydantic",
+  "pandas",
+  "matplotlib",
+  "httpx",
+  "beautifulsoup4",
+  "openai",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = [
+  "tests",
+  "web/tests",
+  "weather/tests",
+  "browser/tests",
+  "image_search/tests",
+  "plot/tests",
+]
+pythonpath = ["."]
