@@ -1,4 +1,4 @@
-const DEFAULT_CHAT_AGENT_BASE_URL = 'http://localhost:8000';
+const DEFAULT_CHAT_AGENT_BASE_URL = 'http://localhost:8001';
 const DEFAULT_CHAT_AGENT_TIMEOUT_MS = 120_000;
 
 function readPositiveInt(value: string | undefined, fallback: number) {

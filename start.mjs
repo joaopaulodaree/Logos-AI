@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { join } from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
+import { existsSync } from "fs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -30,6 +31,7 @@ const log = {
 };
 
 const children = [];
+const healthChecks = [];
 
 const handleSignal = () => {
   console.log(`\n${colors.yellow}Parando todos os serviços...${colors.reset}`);
@@ -44,14 +46,30 @@ const handleSignal = () => {
 process.on("SIGINT", handleSignal);
 process.on("SIGTERM", handleSignal);
 
-const startService = (name, dir, command, args, port) => {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForHttp(url, timeoutMs = 30000, intervalMs = 600) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      // keep polling
+    }
+    await sleep(intervalMs);
+  }
+  throw new Error(`timeout aguardando ${url}`);
+}
+
+const startService = (name, dir, command, args) => {
   return new Promise((resolve) => {
     log.info(`Iniciando ${name}...`);
 
     const child = spawn(command, args, {
       cwd: dir,
       stdio: "inherit",
-      shell: true,
+      shell: false,
     });
 
     children.push(child);
@@ -65,13 +83,22 @@ const startService = (name, dir, command, args, port) => {
       log.warn(`${name} finalizado com código ${code}`);
     });
 
-    // Aguarda um pouco e considera iniciado
-    setTimeout(() => {
-      log.success(`${name} iniciado (PID: ${child.pid}, Port: ${port})`);
-      resolve();
-    }, 1000);
+    setTimeout(() => resolve(), 150);
   });
 };
+
+function registerHealthCheck(name, check) {
+  healthChecks.push(async () => {
+    await check();
+    log.success(`${name} iniciado`);
+  });
+}
+
+function resolveBackendPort() {
+  const envPort = process.env.PORT?.trim();
+  if (envPort) return Number(envPort);
+  return 3001;
+}
 
 const main = async () => {
   console.clear();
@@ -85,30 +112,57 @@ const main = async () => {
     `${colors.blue}${colors.bright}╚════════════════════════════════════════════╝${colors.reset}\n`
   );
 
+  const backendPort = resolveBackendPort();
+  const agentsPort = 8001;
+  const agentsPython = existsSync(join(AGENTS_DIR, ".venv", "bin", "python"))
+    ? join(AGENTS_DIR, ".venv", "bin", "python")
+    : "python3";
+
+  if (!existsSync(join(AGENTS_DIR, ".venv", "bin", "python"))) {
+    log.warn("agents/.venv/bin/python não encontrado. Tentando python3 global.");
+  }
+
   // Inicia todos os serviços em paralelo
   await Promise.all([
-    startService("Frontend", FRONTEND_DIR, "npm", ["run", "dev"], 5173),
-    startService("Backend", BACKEND_DIR, "npm", ["run", "dev"], 3000),
+    startService("Frontend", FRONTEND_DIR, "npm", ["run", "dev"]),
+    startService("Backend", BACKEND_DIR, "npm", ["run", "dev"]),
     startService(
       "Agentes Python",
       AGENTS_DIR,
-      "bash",
+      agentsPython,
       [
-        "-c",
-        'source .venv/bin/activate 2>/dev/null || true && python -m uvicorn app:app --reload --port 8001',
+        "-m",
+        "uvicorn",
+        "app:app",
+        "--reload",
+        "--port",
+        String(agentsPort),
       ],
-      8001
     ),
   ]);
+
+  registerHealthCheck("Frontend", () => waitForHttp("http://localhost:5173", 30000, 700));
+  registerHealthCheck("Backend", () => waitForHttp(`http://localhost:${backendPort}/health`, 30000, 700));
+  registerHealthCheck("Agentes Python", () => waitForHttp(`http://localhost:${agentsPort}/health`, 30000, 700));
+
+  try {
+    for (const check of healthChecks) {
+      await check();
+    }
+  } catch (error) {
+    log.error(`Falha ao iniciar serviços: ${error instanceof Error ? error.message : String(error)}`);
+    handleSignal();
+    return;
+  }
 
   console.log(
     `\n${colors.blue}════════════════════════════════════════════${colors.reset}`
   );
   console.log(`${colors.green}${colors.bright}Serviços iniciados com sucesso!${colors.reset}\n`);
   console.log(`  ${colors.cyan}Frontend:${colors.reset}  http://localhost:5173`);
-  console.log(`  ${colors.cyan}Backend:${colors.reset}   http://localhost:3000`);
+  console.log(`  ${colors.cyan}Backend:${colors.reset}   http://localhost:${backendPort}`);
   console.log(
-    `  ${colors.cyan}Agentes:${colors.reset}   http://localhost:8001\n`
+    `  ${colors.cyan}Agentes:${colors.reset}   http://localhost:${agentsPort}\n`
   );
   console.log(`${colors.yellow}Pressione Ctrl+C para parar todos os serviços${colors.reset}`);
   console.log(
