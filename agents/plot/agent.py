@@ -10,7 +10,7 @@ import pandas as pd
 from agent_framework import Agent, FunctionTool
 from agent_framework.openai import OpenAIChatClient
 
-from shared.ai_provider_config import try_get_ai_provider_config
+from shared.ai_provider_config import UserAiConfigOverride, try_get_ai_provider_config_with_override
 from plot.contracts import PlotError, PlotRunRequest, PlotRunResponse, PlotSpec
 from plot.data_loader import LoadedDataset, PlotDataError, load_dataframe
 from plot.planner import PlotPlanningError, plan_plot
@@ -30,8 +30,11 @@ class PlotAgentComposition:
     task_contexts: list[str] = field(default_factory=list)
 
 
-def _make_openai_client() -> OpenAIChatClient | None:
-    config = try_get_ai_provider_config()
+def _make_openai_client(
+    preferred_provider: str | None = None,
+    override: UserAiConfigOverride | None = None,
+) -> OpenAIChatClient | None:
+    config = try_get_ai_provider_config_with_override(preferred_provider, override)
     if config is None:
         return None
     return OpenAIChatClient(
@@ -154,8 +157,10 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
 def create_plot_agent_composition(
     client: Any | None = None,
     plot_runner: PlotRunner | None = None,
+    preferred_provider: str | None = None,
+    override: UserAiConfigOverride | None = None,
 ) -> PlotAgentComposition:
-    auto_client = _make_openai_client() if client is None else None
+    auto_client = _make_openai_client(preferred_provider, override) if client is None else None
     chat_client = client or auto_client or _UnavailableChatClient()
 
     plot_agent = Agent[Any](

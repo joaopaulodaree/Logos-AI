@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
@@ -80,5 +81,54 @@ def try_get_ai_provider_config(preferred_provider: str | None = None) -> AiProvi
     """Returns config if an API key is available, None otherwise."""
     try:
         return get_ai_provider_config(preferred_provider)
+    except RuntimeError:
+        return None
+
+
+@dataclass(slots=True)
+class UserAiConfigOverride:
+    api_key: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+
+
+def get_ai_provider_config_with_override(
+    preferred_provider: str | None,
+    override: UserAiConfigOverride | None,
+) -> AiProviderConfig:
+    try:
+        config = get_ai_provider_config(preferred_provider)
+    except RuntimeError:
+        if override is None or override.api_key is None:
+            raise
+        provider = preferred_provider or read_ai_provider(os.environ.get("AI_PROVIDER"))
+        _defaults = {
+            "openrouter": (DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL),
+            "ollama": (DEFAULT_OLLAMA_BASE_URL, DEFAULT_OLLAMA_MODEL),
+        }.get(provider, (DEFAULT_GROQ_BASE_URL, DEFAULT_GROQ_MODEL))
+        config = AiProviderConfig(
+            provider=provider,
+            api_key=override.api_key,
+            base_url=os.environ.get("AI_BASE_URL") or _defaults[0],
+            model=os.environ.get("AI_MODEL") or _defaults[1],
+        )
+
+    if override is None:
+        return config
+
+    config.api_key = override.api_key or config.api_key
+    if override.model is not None:
+        config.model = override.model
+    if override.base_url is not None:
+        config.base_url = override.base_url
+    return config
+
+
+def try_get_ai_provider_config_with_override(
+    preferred_provider: str | None,
+    override: UserAiConfigOverride | None,
+) -> AiProviderConfig | None:
+    try:
+        return get_ai_provider_config_with_override(preferred_provider, override)
     except RuntimeError:
         return None
