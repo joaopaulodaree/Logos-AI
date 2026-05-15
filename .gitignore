@@ -133,6 +133,9 @@ pnpm-debug.log*
 # Optional: local test output
 test-results/
 
+# Python packaging artifacts
+*.egg-info/
+
 # Claude ou caches locais
 **/.env.local
 **/.env.development.local

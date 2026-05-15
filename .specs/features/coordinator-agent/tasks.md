@@ -13,6 +13,7 @@
 | T7 | Endpoint `/agents/chat/run` SSE em `app.py` | `[x]` | pytest coordinator/chat app tests ✅ |
 | T8 | TypeScript proxy fino + interceptor `generate_plot` | `[x]` | npm test + npx tsc --noEmit ✅ |
 | T9 | Atualizar STATE.md + MEMORY.md | `[x]` | STATE.md atualizado; MEMORY.md não existe no repo |
+| T10 | Fallback de credenciais por `.env` + override somente quando configurado | `[x]` | npx tsc --noEmit + pytest chat/tests ✅ |
 
 ---
 
@@ -330,6 +331,30 @@ Substituir corpo de `streamAgUiChatReply`:
 1. AD-019: Agente central de chat migrado para Python/AsyncOpenAI — TypeScript vira proxy fino
 2. Marcar T1-T8 como concluídos quando implementados
 3. Atualizar MEMORY.md da sessão
+
+---
+
+## T10 — Fallback `.env` + override condicional de AI config
+
+**O que**: Garantir que o chat agent Python use credenciais do `.env` por padrão e só aplique `ai_config` quando o usuário realmente configurou valores.
+
+**Onde**: `agents/app.py`, `agents/chat/agent.py`, `backend/src/controllers/chat.controller.ts`, `backend/src/services/user-ai-config.service.ts`
+
+**Alterações**:
+1. `agents/app.py`: carregar `.env` no bootstrap (`agents/.env`, raiz e `backend/.env`) sem sobrescrever variáveis já definidas.
+2. `chat.controller.ts`: parar de forçar fallback para provider “disponível”; usar `requestedProvider ?? userSettings.aiProvider`.
+3. `chat.controller.ts`: enviar `aiConfig` para Python somente quando existir ao menos um campo não vazio.
+4. `user-ai-config.service.ts`: normalizar strings vazias para `null` ao ler do banco.
+5. `chat/agent.py`: sanitizar override (`strip`, vazio -> `None`) antes de aplicar no resolvedor de provider.
+
+**Done when**:
+- Usuário sem configuração manual de API key consegue usar provider com chave no `.env`.
+- Campos vazios salvos na UI não sobrescrevem env var nem base URL/modelo.
+- Override do usuário continua funcionando quando há valor real configurado.
+
+**Gate**:
+- `cd backend && npx tsc --noEmit`
+- `cd agents && .venv/bin/python -m pytest chat/tests/test_agent.py chat/tests/test_app.py -q`
 
 ---
 

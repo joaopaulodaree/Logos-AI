@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncGenerator
 
-from openai import AsyncOpenAI
+from openai import APIStatusError, AsyncOpenAI
 
 from chat.contracts import AgUiEventType, ChatAgentRunRequest
 from coordinator.agent import run_coordinator
@@ -117,34 +118,103 @@ def _map_tool_name_to_coordinator(tool_name: str) -> str:
     return tool_name
 
 
+def _normalize_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = value.strip()
+    return normalized if normalized else None
+
+
+_GREETING_PATTERN = re.compile(
+    r"^\s*(oi+|ol[áa]+|eai+|opa+|hello|hi+|hey+|bom dia|boa tarde|boa noite)\s*[!?.,]*\s*$",
+    re.IGNORECASE,
+)
+_TOOL_INTENT_HINTS = (
+    "http://",
+    "https://",
+    "www.",
+    "pesquise",
+    "procure",
+    "busque",
+    "na web",
+    "na internet",
+    "web search",
+    "search",
+    "url",
+    "link",
+    "site",
+    "clima",
+    "tempo",
+    "weather",
+    "imagem",
+    "image",
+    "foto",
+    "gráfico",
+    "grafico",
+    "chart",
+    "dashboard",
+    "plot",
+)
+
+
+def _should_disable_tools_for_message(request: ChatAgentRunRequest) -> bool:
+    latest_user_message = ""
+    for message in reversed(request.context.messages):
+        if message.role == "user":
+            latest_user_message = (message.content or "").strip()
+            break
+
+    if not latest_user_message:
+        return False
+
+    lowered = latest_user_message.lower()
+    if any(hint in lowered for hint in _TOOL_INTENT_HINTS):
+        return False
+
+    if _GREETING_PATTERN.match(latest_user_message):
+        return True
+
+    # Keep plain conversational short messages tool-free (helps weaker local models).
+    return len(latest_user_message) <= 24 and len(latest_user_message.split()) <= 4
+
+
 async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str, None]:
     assistant_message_id = f"assistant-{request.run_id}"
     try:
+        ai_config = request.ai_config
         override = (
             UserAiConfigOverride(
-                api_key=request.ai_config.api_key,
-                model=request.ai_config.model,
-                base_url=request.ai_config.base_url,
+                api_key=_normalize_optional(ai_config.api_key),
+                model=_normalize_optional(ai_config.model),
+                base_url=_normalize_optional(ai_config.base_url),
             )
-            if request.ai_config
+            if ai_config
             else None
         )
         config = get_ai_provider_config_with_override(request.ai_provider, override)
-        client = AsyncOpenAI(api_key=config.api_key, base_url=config.base_url)
+        client = AsyncOpenAI(
+            api_key=config.api_key,
+            base_url=config.base_url,
+            default_headers=config.default_headers or {},
+        )
         model_messages = _build_model_messages(request)
 
         yield _sse_event(AgUiEventType.RUN_STARTED.value, threadId=request.thread_id, runId=request.run_id)
         yield _sse_event(AgUiEventType.TEXT_MESSAGE_START.value, messageId=assistant_message_id, role="assistant")
 
         while True:
-            stream = await client.chat.completions.create(
-                model=config.model,
-                messages=model_messages,
-                tools=CHAT_TOOL_DEFINITIONS,
-                tool_choice="auto",
-                temperature=0.7,
-                stream=True,
-            )
+            disable_tools = _should_disable_tools_for_message(request)
+            completion_kwargs = {
+                "model": config.model,
+                "messages": model_messages,
+                "temperature": 0.7,
+                "stream": True,
+            }
+            if not disable_tools:
+                completion_kwargs["tools"] = CHAT_TOOL_DEFINITIONS
+                completion_kwargs["tool_choice"] = "auto"
+
+            stream = await client.chat.completions.create(**completion_kwargs)
 
             content_parts: list[str] = []
             tool_calls_by_index: dict[int, dict] = {}
@@ -266,4 +336,10 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
         yield _sse_event(AgUiEventType.TEXT_MESSAGE_END.value, messageId=assistant_message_id)
         yield _sse_event(AgUiEventType.RUN_FINISHED.value, threadId=request.thread_id, runId=request.run_id)
     except Exception as exc:
-        yield _sse_event(AgUiEventType.RUN_ERROR.value, message=str(exc))
+        message = str(exc)
+        if isinstance(exc, APIStatusError) and exc.status_code == 401:
+            message = (
+                f"Falha de autenticacao no provedor de IA ({request.ai_provider or 'default'}): "
+                "verifique API key e base URL em Configuracoes > Modelos de IA."
+            )
+        yield _sse_event(AgUiEventType.RUN_ERROR.value, message=message)

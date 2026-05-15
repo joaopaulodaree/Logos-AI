@@ -89,7 +89,11 @@ async def _build_tool_input_with_llm(
     request: CoordinatorRunRequest,
     config: AiProviderConfig,
 ) -> dict:
-    client = AsyncOpenAI(api_key=config.api_key, base_url=config.base_url)
+    client = AsyncOpenAI(
+        api_key=config.api_key,
+        base_url=config.base_url,
+        default_headers=config.default_headers or {},
+    )
 
     user_prompt = _get_tool_user_prompt(request.tool, request)
 

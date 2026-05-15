@@ -252,60 +252,6 @@ export function ChatInput({
       )}
 
       <div className="input-wrapper">
-        <input
-          ref={fileInputRef}
-          className="file-input"
-          type="file"
-          multiple
-          accept={ACCEPT_ATTRIBUTE}
-          onChange={handleFileInputChange}
-          disabled={isStreaming}
-        />
-        <button
-          type="button"
-          className="attach-button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isStreaming}
-          aria-label={t(language, 'chatinput.addFiles')}
-          title={t(language, 'chatinput.addFiles')}
-        >
-          <Paperclip size={19} />
-        </button>
-        <div className="provider-menu" ref={providerMenuRef}>
-          <button
-            type="button"
-            className="provider-button"
-            disabled={isStreaming}
-            aria-haspopup="menu"
-            aria-expanded={isProviderMenuOpen}
-            onClick={() => setIsProviderMenuOpen((current) => !current)}
-          >
-            <span className="provider-button-label">{PROVIDER_LABELS[selectedProvider]}</span>
-            <ChevronDown size={14} className={isProviderMenuOpen ? 'open' : ''} />
-          </button>
-          {isProviderMenuOpen ? (
-            <div className="provider-options" role="menu" aria-label="Selecionar provedor de IA">
-              {providerOptions.map((provider) => {
-                const active = provider === selectedProvider;
-                return (
-                  <button
-                    key={provider}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={active}
-                    className={`provider-option ${active ? 'active' : ''}`}
-                    onClick={() => {
-                      onProviderChange(provider);
-                      setIsProviderMenuOpen(false);
-                    }}
-                  >
-                    {PROVIDER_LABELS[provider]}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
         <textarea
           ref={textareaRef}
           className="chat-textarea"
@@ -319,15 +265,76 @@ export function ChatInput({
           disabled={isStreaming}
           rows={1}
         />
-        <button 
-          className={`send-button ${isStreaming ? 'stop-button' : ''}`}
-          onClick={handleSend}
-          disabled={!isStreaming && !input.trim() && !hasValidAttachment}
-          aria-label={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
-          title={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
-        >
-          {isStreaming ? <Square size={15} fill="currentColor" /> : <ArrowUp size={20} />}
-        </button>
+
+        <div className="input-footer">
+          <div className="input-actions-left">
+            <input
+              ref={fileInputRef}
+              className="file-input"
+              type="file"
+              multiple
+              accept={ACCEPT_ATTRIBUTE}
+              onChange={handleFileInputChange}
+              disabled={isStreaming}
+            />
+            <button
+              type="button"
+              className="attach-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isStreaming}
+              aria-label={t(language, 'chatinput.addFiles')}
+              title={t(language, 'chatinput.addFiles')}
+            >
+              <Paperclip size={19} />
+            </button>
+
+            <div className="provider-menu" ref={providerMenuRef}>
+              <button
+                type="button"
+                className="provider-button"
+                disabled={isStreaming}
+                aria-haspopup="menu"
+                aria-expanded={isProviderMenuOpen}
+                onClick={() => setIsProviderMenuOpen((current) => !current)}
+              >
+                <span className="provider-button-label">{PROVIDER_LABELS[selectedProvider]}</span>
+                <ChevronDown size={14} className={isProviderMenuOpen ? 'open' : ''} />
+              </button>
+              {isProviderMenuOpen ? (
+                <div className="provider-options" role="menu" aria-label="Selecionar provedor de IA">
+                  {providerOptions.map((provider) => {
+                    const active = provider === selectedProvider;
+                    return (
+                      <button
+                        key={provider}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={`provider-option ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          onProviderChange(provider);
+                          setIsProviderMenuOpen(false);
+                        }}
+                      >
+                        {PROVIDER_LABELS[provider]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <button
+            className={`send-button ${isStreaming ? 'stop-button' : ''}`}
+            onClick={handleSend}
+            disabled={!isStreaming && !input.trim() && !hasValidAttachment}
+            aria-label={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
+            title={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
+          >
+            {isStreaming ? <Square size={16} fill="currentColor" /> : <ArrowUp size={20} />}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.responses import StreamingResponse
+from dotenv import load_dotenv
 
 from browser.contracts import BrowserRunRequest, BrowserRunResponse
 from browser.service import run_browser_operation
@@ -25,6 +27,22 @@ from web.service import run_web_operation
 
 app = FastAPI(title="Logos Agent Service")
 logger = logging.getLogger("agents")
+
+
+def _load_environment() -> None:
+    """Load env vars from the most relevant local files without overriding existing values."""
+    current_dir = Path(__file__).resolve().parent
+    candidate_paths = [
+        current_dir / ".env",
+        current_dir.parent / ".env",
+        current_dir.parent / "backend" / ".env",
+    ]
+    for env_path in candidate_paths:
+        if env_path.exists():
+            load_dotenv(dotenv_path=env_path, override=False)
+
+
+_load_environment()
 
 
 @app.get("/health")

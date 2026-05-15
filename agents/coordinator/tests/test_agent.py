@@ -72,7 +72,7 @@ class TestGeneratePlot:
         request = _make_request(
             tool="generate_plot",
             user_message="Create a bar chart of sales",
-            ai_config=CoordinatorAiConfig(api_key="test-key"),
+            ai_config=CoordinatorAiConfig(api_key="gsk_test_key"),
             context=_make_context(attachments=[attachment]),
         )
 
@@ -104,7 +104,7 @@ class TestWebSearch:
         request = _make_request(
             tool="web_search",
             user_message="Python async generators",
-            ai_config=CoordinatorAiConfig(api_key="k"),
+            ai_config=CoordinatorAiConfig(api_key="gsk_test_key"),
         )
 
         llm_mock = _make_llm_mock('{"query": "Python async generators"}')
@@ -161,7 +161,7 @@ class TestAiConfigPropagatedToSpecialist:
         request = _make_request(
             tool="generate_plot",
             user_message="Create a chart",
-            ai_config=CoordinatorAiConfig(api_key="custom-key"),
+            ai_config=CoordinatorAiConfig(api_key="gsk_custom_key"),
             context=_make_context(),
         )
 
@@ -191,7 +191,7 @@ class TestAiConfigPropagatedToSpecialist:
             asyncio.run(run_coordinator(request))
 
         assert captured_override["override"] is not None
-        assert captured_override["override"].api_key == "custom-key"
+        assert captured_override["override"].api_key == "gsk_custom_key"
 
 
 class TestNoConfigNoToolParams:

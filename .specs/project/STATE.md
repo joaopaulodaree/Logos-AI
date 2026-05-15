@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-16T00:40:00Z
-**Current Work:** Coordinator Agent — T1–T9 concluídos em `feature/coordinator-agent`. Chat central migrado para Python (`agents/chat/agent.py`), endpoint SSE `/agents/chat/run` ativo e backend TypeScript convertido em proxy fino com interceptor de `generate_plot` para persistência de artefato.
+**Last Updated:** 2026-05-16T15:10:00Z
+**Current Work:** Coordinator Agent — T1–T10 concluídos em `feature/coordinator-agent`. Correção adicional de runtime: agentes Python agora carregam `.env` por padrão e `ai_config` do usuário só sobrescreve quando configurado com valor não vazio.
 
 ---
 
@@ -98,6 +98,13 @@
 **Trade-off:** TypeScript continua necessário para auth (JWT) e persistência (BD). Python não tem acesso ao banco. `generate_dashboard` e Metabase permanecem no TypeScript (AD-009).
 **Impact:** `streamAgentReplyWithTools` removida do TypeScript. Novo `agents/chat/`. Novo `backend/src/services/chat-proxy.service.ts`. `modelTools` TypeScript reduzido às tools remanescentes.
 
+### AD-020: Precedência de credenciais de IA — env por padrão, override só com valor real (2026-05-16)
+
+**Decision:** O chat/coordinator devem usar credenciais do `.env` por padrão. Configuração de usuário (`user_ai_configs`) só é enviada/aplicada quando pelo menos um campo está preenchido com valor não vazio.
+**Reason:** Erro 401 ("Missing Authentication header") ocorria porque o serviço Python não carregava `.env` no bootstrap e/ou recebia overrides vazios do banco/UI.
+**Trade-off:** Adiciona sanitização extra e bootstrap de env no serviço Python.
+**Impact:** `agents/app.py` carrega `.env` (agents/raiz/backend); `chat.controller.ts` não força fallback de provider por disponibilidade de env; `user-ai-config.service.ts` normaliza strings vazias para `null`; `chat/agent.py` sanitiza override antes de resolver provider.
+
 ### AD-018: DuckDuckGo descartado — web_search requer API key explícita (2026-05-15)
 
 **Decision:** DuckDuckGo como fallback gratuito de busca web foi removido do escopo do Coordinator Agent. `web_search` requer `BRAVE_SEARCH_API_KEY` ou `TAVILY_API_KEY` configurada; sem chave, retorna erro explícito.
@@ -152,8 +159,8 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** `chat/tests` 9/9 passando; `coordinator/tests/test_app.py` + `chat/tests/test_app.py` 3/3 passando (ambos em 2026-05-16).
-**Status dos testes backend:** `npm test` 39/39 passando + `npx tsc --noEmit` passando (2026-05-16).
+**Status dos testes Python:** `chat/tests/test_agent.py` + `chat/tests/test_app.py` 4/4 passando (2026-05-16, pós-correção AD-020).
+**Status dos testes backend:** `npx tsc --noEmit` passando (2026-05-16, pós-correção AD-020); último `npm test` completo: 39/39 passando.
 
 ---
 
@@ -229,6 +236,7 @@
 - [x] T7: Endpoint `POST /agents/chat/run` SSE em `app.py`.
 - [x] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
 - [x] T9: Atualizar STATE.md final + MEMORY.md após T8. (`MEMORY.md` não existe no repositório atual.)
+- [x] T10: Garantir fallback de credenciais por `.env` e aplicar override do usuário apenas quando configurado.
 
 ## Preferences
 

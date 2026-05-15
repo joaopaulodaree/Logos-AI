@@ -36,11 +36,27 @@ def read_ai_provider(value: str | None) -> str:
     raise ValueError(f'AI_PROVIDER deve ser "groq", "openrouter" ou "ollama", recebeu: {value!r}')
 
 
+def _read_nonempty_env(name: str) -> str | None:
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    normalized = value.strip()
+    return normalized or None
+
+
+def _is_api_key_compatible(provider: str, api_key: str) -> bool:
+    if provider == "openrouter":
+        return api_key.startswith("sk-or-")
+    if provider == "groq":
+        return api_key.startswith("gsk_")
+    return True
+
+
 def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderConfig:
     provider = preferred_provider or read_ai_provider(os.environ.get("AI_PROVIDER"))
 
     if provider == "openrouter":
-        api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("AI_API_KEY")
+        api_key = _read_nonempty_env("OPENROUTER_API_KEY") or _read_nonempty_env("AI_API_KEY")
         if not api_key:
             raise RuntimeError("OPENROUTER_API_KEY ou AI_API_KEY nao configurada.")
         headers: dict[str, str] = {}
@@ -57,7 +73,7 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
         )
 
     if provider == "ollama":
-        api_key = os.environ.get("OLLAMA_API_KEY") or os.environ.get("AI_API_KEY") or "ollama"
+        api_key = _read_nonempty_env("OLLAMA_API_KEY") or _read_nonempty_env("AI_API_KEY") or "ollama"
         return AiProviderConfig(
             provider="ollama",
             api_key=api_key,
@@ -66,7 +82,7 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
         )
 
     # default: groq
-    api_key = os.environ.get("GROQ_API_KEY") or os.environ.get("AI_API_KEY")
+    api_key = _read_nonempty_env("GROQ_API_KEY") or _read_nonempty_env("AI_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY ou AI_API_KEY nao configurada.")
     return AiProviderConfig(
@@ -96,12 +112,14 @@ def get_ai_provider_config_with_override(
     preferred_provider: str | None,
     override: UserAiConfigOverride | None,
 ) -> AiProviderConfig:
+    provider = preferred_provider or read_ai_provider(os.environ.get("AI_PROVIDER"))
     try:
-        config = get_ai_provider_config(preferred_provider)
+        config = get_ai_provider_config(provider)
     except RuntimeError:
         if override is None or override.api_key is None:
             raise
-        provider = preferred_provider or read_ai_provider(os.environ.get("AI_PROVIDER"))
+        if not _is_api_key_compatible(provider, override.api_key):
+            raise RuntimeError(f"API key incompatível com o provedor {provider}.")
         _defaults = {
             "openrouter": (DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL),
             "ollama": (DEFAULT_OLLAMA_BASE_URL, DEFAULT_OLLAMA_MODEL),
@@ -116,7 +134,8 @@ def get_ai_provider_config_with_override(
     if override is None:
         return config
 
-    config.api_key = override.api_key or config.api_key
+    if override.api_key is not None and _is_api_key_compatible(provider, override.api_key):
+        config.api_key = override.api_key
     if override.model is not None:
         config.model = override.model
     if override.base_url is not None:

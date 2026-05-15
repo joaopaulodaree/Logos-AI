@@ -23,7 +23,7 @@ import {
   persistGeneratedDashboardArtifacts,
 } from '../services/generated-dashboard-persistence.service.js';
 import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
-import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
+import { readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 import { getUserSettings } from '../services/user-settings.service.js';
 import { getUserAiConfig } from '../services/user-ai-config.service.js';
 import { enrichMessagesWithAttachments } from '../services/attachment-context.service.js';
@@ -721,7 +721,6 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
   const runId = parsed.data.runId ?? randomUUID();
   const abortController = new AbortController();
   const userSettings = await getUserSettings(user.id);
-  const availableProviders = getAvailableAiProviders();
   const requestedProvider = parsed.data.aiProvider
     ? (() => {
         try {
@@ -731,13 +730,16 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         }
       })()
     : null;
-  const selectedAiProvider: AiProvider =
-    (requestedProvider && availableProviders.includes(requestedProvider)
-      ? requestedProvider
-      : availableProviders.includes(userSettings.aiProvider)
-        ? userSettings.aiProvider
-        : availableProviders[0]) as AiProvider;
+  const selectedAiProvider: AiProvider = requestedProvider ?? userSettings.aiProvider;
   const userAiConfig = await getUserAiConfig(user.id, selectedAiProvider);
+  const aiConfigOverride =
+    userAiConfig && (userAiConfig.apiKey || userAiConfig.model || userAiConfig.baseUrl)
+      ? {
+          apiKey: userAiConfig.apiKey,
+          model: userAiConfig.model,
+          baseUrl: userAiConfig.baseUrl,
+        }
+      : undefined;
 
   reply.raw.on('close', () => {
     abortController.abort();
@@ -788,13 +790,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         messages: enrichedMessages,
       },
       aiProvider: selectedAiProvider,
-      aiConfig: userAiConfig
-        ? {
-            apiKey: userAiConfig.apiKey,
-            model: userAiConfig.model,
-            baseUrl: userAiConfig.baseUrl,
-          }
-        : undefined,
+      aiConfig: aiConfigOverride,
     };
 
     const chatAgentResponse = await streamChatAgent(agentRequest, abortController.signal);

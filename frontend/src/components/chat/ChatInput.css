@@ -14,13 +14,12 @@
 .input-wrapper {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   background-color: var(--bg-element);
   border: 1px solid var(--border-color);
   border-radius: 26px;
-  padding: 8px 48px 8px 172px;
+  padding: 14px 16px 14px;
   width: 100%;
-  min-height: 52px;
   box-shadow: 0 0 transparent, 0 0 transparent, 0 2px 6px rgba(0, 0, 0, 0.05);
   transition: border-color 0.2s;
 }
@@ -30,17 +29,30 @@
 }
 
 .chat-textarea {
-  flex: 1;
   width: 100%;
   max-height: 200px;
-  min-height: 24px;
-  padding: 6px 0;
+  min-height: 72px;
+  padding: 10px 0;
   border: none;
   background: transparent;
   color: var(--text-primary);
   resize: none;
   font-size: 16px;
   line-height: 1.5;
+}
+
+.input-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.input-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .chat-textarea:focus {
@@ -61,11 +73,9 @@
 }
 
 .attach-button {
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   color: var(--text-secondary);
   display: flex;
@@ -75,19 +85,17 @@
 }
 
 .provider-menu {
-  position: absolute;
-  left: 46px;
-  bottom: 8px;
+  position: relative;
 }
 
 .provider-button {
-  height: 32px;
+  height: 36px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg-main);
   color: var(--text-primary);
-  padding: 0 10px;
-  min-width: 112px;
+  padding: 0 12px;
+  min-width: 124px;
   font-size: 12px;
   font-weight: 600;
   display: inline-flex;
@@ -123,7 +131,7 @@
 .provider-options {
   position: absolute;
   left: 0;
-  bottom: 38px;
+  top: calc(100% + 8px);
   min-width: 160px;
   border: 1px solid var(--border-color);
   border-radius: 10px;
@@ -133,18 +141,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  z-index: 12;
-}
-
-.provider-option {
-  height: 32px;
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-  padding: 0 10px;
-  transition: background-color 0.2s, color 0.2s;
+  z-index: 50;
 }
 
 .provider-option:hover {
@@ -159,13 +156,18 @@
 
 @media (max-width: 640px) {
   .input-wrapper {
-    padding-left: 156px;
+    padding: 14px 12px 14px;
+  }
+
+  .attach-button {
+    width: 34px;
+    height: 34px;
   }
 
   .provider-button {
-    min-width: 98px;
+    min-width: 100px;
     font-size: 11px;
-    padding: 0 8px;
+    padding: 0 10px;
   }
 }
 
@@ -249,11 +251,8 @@
 }
 
 .send-button {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background-color: var(--accent-color2);
   color: var(--bg-main);
@@ -261,6 +260,7 @@
   align-items: center;
   justify-content: center;
   transition: opacity 0.2s, background-color 0.2s;
+  flex-shrink: 0;
 }
 
 .send-button:disabled {

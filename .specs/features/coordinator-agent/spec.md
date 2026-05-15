@@ -87,6 +87,11 @@ Estender `shared/ai_provider_config.py` com:
 - `get_ai_provider_config_with_override(preferred_provider, override)` → usa override onde disponível, env var como fallback
 - `try_get_ai_provider_config_with_override(preferred_provider, override)` → versão que retorna `None` em vez de exceção
 - Todos os especialistas que chamam LLM (`plot/agent.py`, `image_search/service.py`) recebem e usam `preferred_provider` + `override`
+- Regra de precedência obrigatória:
+  1. Configuração do usuário (`user_ai_configs`) quando possuir valor não vazio
+  2. Variáveis de ambiente do serviço (fallback padrão)
+  3. Nunca sobrescrever env com string vazia vinda do banco/UI
+- Serviço Python de agentes deve carregar `.env` local/projeto no bootstrap para que as chaves padrão (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, etc.) funcionem sem configuração manual na UI
 
 ### COORD-06: Retrocompatibilidade dos endpoints especialistas
 
@@ -130,6 +135,8 @@ A lógica de `streamAgentReplyWithTools` em `ai.service.ts` é removida após a 
 
 - [ ] `POST /agents/coordinator/run` com `tool=generate_plot` + `context.attachments` contendo CSV → retorna `status=ready` com PNG base64
 - [ ] `POST /agents/coordinator/run` com `ai_config.api_key` → especialista Python usa essa key em vez da env var
+- [ ] Sem `ai_config` do usuário (ou com campos vazios), chat/coordinator usam credenciais do `.env` por padrão
+- [ ] Com `ai_config` preenchido pelo usuário, override é aplicado somente nos campos configurados
 - [ ] `POST /agents/chat/run` com histórico de conversa → stream SSE com eventos AG-UI válidos
 - [ ] Chat com pedido de gráfico + CSV anexado → gráfico gerado sem erro NO_DATA (ponta a ponta)
 - [ ] Chat com pedido de busca web → retorna resultados (requer API key Brave/Tavily configurada)

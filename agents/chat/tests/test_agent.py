@@ -9,7 +9,7 @@ from chat.agent import stream_chat_reply
 from chat.contracts import ChatAgentRunRequest
 
 
-def _request() -> ChatAgentRunRequest:
+def _request(content: str = "oi") -> ChatAgentRunRequest:
     return ChatAgentRunRequest.model_validate(
         {
             "requestId": "r1",
@@ -18,9 +18,10 @@ def _request() -> ChatAgentRunRequest:
             "context": {
                 "chatId": "c1",
                 "userId": "u1",
-                "messages": [{"role": "user", "content": "oi"}],
+                "messages": [{"role": "user", "content": content}],
             },
-            "aiConfig": {"apiKey": "sk-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
         }
     )
 
@@ -71,7 +72,7 @@ def test_simple_reply_emits_correct_ag_ui_events():
 
 
 def test_tool_call_dispatch_to_coordinator():
-    request = _request()
+    request = _request("Qual o clima em São Paulo?")
 
     async def first_stream():
         yield _tool_chunk("tc1", "get_weather", '{"location":"São Paulo"}')
@@ -104,3 +105,33 @@ def test_run_error_on_openai_exception():
         events = asyncio.run(_collect_events(request))
 
     assert events[-1]["type"] == "RUN_ERROR"
+
+
+def test_short_greeting_disables_tools():
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": "oi"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    async def fake_stream():
+        yield _text_chunk("Olá!")
+
+    client = AsyncMock()
+    client.chat.completions.create = AsyncMock(return_value=fake_stream())
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    assert events[-1]["type"] == "RUN_FINISHED"
+    assert "tool_choice" not in client.chat.completions.create.call_args.kwargs
+    assert "tools" not in client.chat.completions.create.call_args.kwargs
