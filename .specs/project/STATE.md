@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-15T00:00:00Z
-**Current Work:** Coordinator Agent — agente orquestrador Python unificado para todas as tools. Resolve NO_DATA no generate_plot, web_search sem API key, e propagação de ai_provider. Spec em `.specs/features/coordinator-agent/`.
+**Last Updated:** 2026-05-15T23:59:00Z
+**Current Work:** Coordinator Agent — T1–T5 concluídos (79/79 testes passando, commitados em `feature/coordinator-agent`). Próximas tasks: T6 (`agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI), T7 (endpoint SSE), T8 (TypeScript proxy fino). Spec em `.specs/features/coordinator-agent/`.
 
 ---
 
@@ -152,7 +152,7 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** 40/40 passando (`agents/` com venv ativo).
+**Status dos testes Python:** 79/79 passando (`agents/` com venv ativo — inclui T1–T5 coordinator agent).
 **Status dos testes backend:** `web-tools-wave1.test.ts` atualizado para novo comportamento sem flags.
 
 ---
@@ -220,6 +220,15 @@
 - [x] Wave 2 (image_search): análise visual via LLM implementada em `image_search_service.py` — paridade com TypeScript completa.
 - [x] Plot agent LLM ativado: `create_plot_agent_composition` usa `OpenAIChatClient` automaticamente quando API key disponível; `_make_llm_runner(plot_agent)` delega planejamento ao MAF PlotAgent.
 - [x] Remover implementações TypeScript legadas das tools (weather, browser, web, image-search) — todas delegam diretamente ao Python.
+- [x] T1: `UserAiConfigOverride` em `shared/ai_provider_config.py` + override em `plot/agent.py` e `image_search/service.py`.
+- [x] T2: `agents/coordinator/contracts.py` — modelos Pydantic com aliases camelCase (CoordinatorRunRequest, CoordinatorContext, CoordinatorAttachment, CoordinatorAiConfig, CoordinatorRunResponse).
+- [x] T3: `agents/coordinator/agent.py` — `run_coordinator()` com LLM formatter (AsyncOpenAI) + roteamento para 6 especialistas + fallback determinístico.
+- [x] T4: Endpoint `POST /agents/coordinator/run` em `app.py`.
+- [x] T5: `agents/chat/contracts.py` — AgUiEventType (10 valores), ChatAgentRunRequest, ChatContext, ChatEnrichedMessage.
+- [ ] T6: `agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI. **PRÓXIMA TAREFA.**
+- [ ] T7: Endpoint `POST /agents/chat/run` SSE em `app.py`.
+- [ ] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
+- [ ] T9: Atualizar STATE.md final + MEMORY.md após T8.
 
 ## Preferences
 

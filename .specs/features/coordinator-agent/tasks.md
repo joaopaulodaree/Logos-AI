@@ -4,13 +4,13 @@
 
 | ID | Descrição | Status | Gate |
 |----|-----------|--------|------|
-| T1 | `UserAiConfigOverride` em `shared/ai_provider_config.py` | `[ ]` | pytest shared/ |
-| T2 | `agents/coordinator/contracts.py` | `[ ]` | pytest coordinator/tests/test_contracts.py |
-| T3 | `agents/coordinator/agent.py` — LLM formatter + roteamento | `[ ]` | pytest coordinator/ |
-| T4 | Endpoint `/agents/coordinator/run` em `app.py` | `[ ]` | pytest (todos 40+) |
-| T5 | `agents/chat/contracts.py` + AG-UI event types | `[ ]` | pytest chat/tests/test_contracts.py |
+| T1 | `UserAiConfigOverride` em `shared/ai_provider_config.py` | `[x]` | pytest shared/ ✅ |
+| T2 | `agents/coordinator/contracts.py` | `[x]` | pytest coordinator/tests/test_contracts.py ✅ |
+| T3 | `agents/coordinator/agent.py` — LLM formatter + roteamento | `[x]` | pytest coordinator/ ✅ |
+| T4 | Endpoint `/agents/coordinator/run` em `app.py` | `[x]` | pytest (todos 79) ✅ |
+| T5 | `agents/chat/contracts.py` + AG-UI event types | `[x]` | pytest chat/tests/test_contracts.py ✅ |
 | T6 | `agents/chat/agent.py` — loop de streaming AG-UI | `[ ]` | pytest chat/ |
-| T7 | Endpoint `/agents/chat/run` SSE em `app.py` | `[ ]` | pytest (todos 40+) |
+| T7 | Endpoint `/agents/chat/run` SSE em `app.py` | `[ ]` | pytest (todos 79+) |
 | T8 | TypeScript proxy fino + interceptor `generate_plot` | `[ ]` | npm test (backend) |
 | T9 | Atualizar STATE.md + MEMORY.md | `[ ]` | — |
 
