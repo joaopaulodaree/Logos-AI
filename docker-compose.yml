@@ -26,6 +26,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/logos_ai
       CORS_ORIGIN: http://localhost:5173
+      CHAT_AGENT_BASE_URL: http://agents:8001
       WEB_AGENT_BASE_URL: http://agents:8001
       IMAGE_AGENT_BASE_URL: http://agents:8001
       BROWSER_AGENT_BASE_URL: http://agents:8001
