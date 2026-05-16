@@ -131,6 +131,30 @@ def _build_tool_input_deterministic(request: CoordinatorRunRequest) -> dict:
     return {"error": "LLM required for this tool but no AI provider configured"}
 
 
+def _extract_text_from_content(content: str | list) -> str:
+    """Extrai texto de content string ou lista de partes OpenAI."""
+    if isinstance(content, str):
+        return content
+    for part in content:
+        if isinstance(part, dict) and part.get("type") == "text":
+            return part.get("text", "")
+    return ""
+
+
+def _extract_image_base64_from_messages(messages: list) -> str:
+    """Percorre mensagens em ordem reversa e retorna o primeiro base64 de image_url encontrado."""
+    for msg in reversed(messages):
+        content = msg.content if hasattr(msg, "content") else ""
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "image_url":
+                url = part.get("image_url", {}).get("url", "")
+                if url.startswith("data:") and ";base64," in url:
+                    return url.split(";base64,", 1)[1]
+    return ""
+
+
 async def run_coordinator(request: CoordinatorRunRequest) -> dict:
     """Route request to correct specialist. Returns serializable dict."""
     try:
@@ -156,15 +180,24 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
 
         # Step 3 — route to specialist
         tool = request.tool
+        print(f"[COORDINATOR] tool={tool} tool_input={json.dumps(tool_input)[:500]}", flush=True)
 
         if tool == "generate_plot":
+            user_request = tool_input.get("userRequest") or tool_input.get("prompt") or ""
+            enriched_text = ""
+            for msg in reversed(request.context.messages):
+                if msg.role == "user":
+                    enriched_text = _extract_text_from_content(msg.content)
+                    break
+            plot_prompt = user_request + ("\n\n" + enriched_text if enriched_text else "") or request.user_message
+            print(f"[COORDINATOR][PLOT] plot_prompt={plot_prompt[:500]!r}", flush=True)
             plot_request = PlotRunRequest(
                 request_id=request.request_id,
                 chat_id=request.context.chat_id,
                 user_id=request.context.user_id,
                 ai_provider=request.ai_provider,
                 locale=request.context.locale,
-                prompt=tool_input.get("prompt", request.user_message),
+                prompt=plot_prompt,
                 conversation_context=[
                     AgentMessage(role=m.role, content=m.content)
                     for m in request.context.messages
@@ -212,7 +245,7 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
                 return {"success": False, "message": tool_input["error"]}
 
             # Find attachment by target_attachment_id; fall back to sole attachment
-            target_id = tool_input.get("target_attachment_id")
+            target_id = tool_input.get("targetAttachmentId") or tool_input.get("target_attachment_id")
             att = None
             if target_id:
                 for a in request.context.attachments:
@@ -227,12 +260,13 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             if att is None:
                 return {"success": False, "message": "No target attachment found"}
 
+            base64_content = _extract_image_base64_from_messages(request.context.messages)
             target = ImageSearchTarget(
                 attachmentId=att.id,
                 originalName=att.name,
                 mimeType=att.mime_type,
                 messageId=None,
-                base64Content="",
+                base64Content=base64_content,
             )
             result = await run_image_search_agent(
                 tool_input.get("user_question", request.user_message),
@@ -252,7 +286,7 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
         elif tool == "open_browser":
             if tool_input.get("error"):
                 return {"success": False, "message": tool_input["error"]}
-            result = run_browser_operation(tool_input["url"])
+            result = await run_browser_operation(tool_input["url"])
             return result.model_dump(by_alias=True, exclude_none=True)
 
         else:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AliasedModel(BaseModel):
@@ -14,6 +14,9 @@ class BrowserInput(AliasedModel):
 class BrowserOutput(AliasedModel):
     success: bool
     message: str
+    text: str | None = None
+    title: str | None = None
+    final_url: str | None = Field(default=None, alias="finalUrl")
 
 
 class BrowserRunRequest(AliasedModel):

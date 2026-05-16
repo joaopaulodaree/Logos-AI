@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-15T18:33:06Z
-**Current Work:** Coordinator Agent runtime hardening concluído e commitado em `81e6806`. Docs do projeto atualizados para refletir OpenRouter credential validation, Ollama tool gating e polish do input do chat.
+**Last Updated:** 2026-05-15  
+**Current Work:** Diagnóstico de 4 bugs em agentes especialistas (image_search, generate_plot, open_browser). Spec + tasks em `.specs/features/agent-bugs-fix/`. Pronto para implementar T1→T4.
 
 ---
 
@@ -112,6 +112,30 @@
 **Trade-off:** A validação usa prefixos conhecidos dos providers, o que é simples e suficiente para impedir a troca acidental vista no projeto.
 **Impact:** `settings.controller.ts` bloqueia salvamento incompatível; `ai-provider.config.ts` e `shared/ai_provider_config.py` ignoram override incompatível quando existe fallback válido no `.env`; teste `backend/tests/ai-provider-config.test.ts` cobre o caso.
 
+### AD-027: _extract_text_from_content helper no chat agent (2026-05-16)
+
+**Decision:** Função `_extract_text_from_content(content: str | list) -> str` adicionada em `agents/chat/agent.py` para normalizar content antes de `.strip()` e antes de passar para campos `str`.
+**Reason:** Após AD-023, `content` pode ser lista. `_should_disable_tools_for_message` e montagem do `CoordinatorRunRequest` falhavam com AttributeError ou ValidationError.
+**Impact:** Fixes R-08 da wave 2 de agent-bugs-fix.
+
+### AD-028: TOOL_CALL_RESULT não envia messageId sintético (2026-05-16)
+
+**Decision:** O evento `TOOL_CALL_RESULT` do agente Python não inclui `messageId`.
+**Reason:** O ID sintético `"tool-{tool_call_id}"` não existe na tabela `messages` do banco. `assertMessageBelongsToChat` lançava exceção → proxy TypeScript enviava frame bruto com `png_base64` → frontend não reconhecia → nenhum gráfico exibido.
+**Impact:** Fixes R-09 — generate_plot agora exibe o gráfico.
+
+### AD-029: Column matching case-insensitive no plot agent (2026-05-16)
+
+**Decision:** `_run_llm_plot_task` normaliza nomes de coluna via `columns_lower = {c.lower(): c for c in columns}` antes de validar `spec.x`/`spec.y`. Erros de mismatch usam `recoverable=False`.
+**Reason:** LLM retornava `"date"` quando CSV tinha `"Date"` → PlotPlanningError(recoverable=True) → loop infinito no chat.
+**Impact:** Fixes R-10 — generate_plot com CSV converge sem loop.
+
+### AD-030: Strip image_url de mensagens não-recentes em _build_model_messages (2026-05-16)
+
+**Decision:** `_build_model_messages` identifica a última mensagem do usuário (`last_user_idx`) e filtra partes `image_url` de todas as outras mensagens.
+**Reason:** Após AD-023, imagens acumulavam no histórico e eram enviadas ao LLM em cada chamada, poluindo contexto e aumentando custo/latência.
+**Impact:** Fixes R-11 — contexto limpo para o LLM em mensagens subsequentes.
+
 ### AD-022: Omitir schemas de tools em mensagens conversacionais simples (2026-05-15)
 
 **Decision:** Para saudações e mensagens curtas sem intenção clara de ferramenta, o chat agent Python não envia `tools` nem `tool_choice` ao modelo.
@@ -125,6 +149,34 @@
 **Reason:** Usuário optou por não adicionar dependência extra (`duckduckgo-search`). Web search sem API key é tratado como requisito de configuração, não como fallback silencioso.
 **Trade-off:** Sem API key configurada, `web_search` falha com erro claro em vez de degradar graciosamente.
 **Impact:** Nenhuma alteração em `web/service.py` para DuckDuckGo. Usuários precisam configurar BRAVE_SEARCH_API_KEY ou TAVILY_API_KEY no `.env` do serviço Python para usar busca web.
+
+### AD-023: Tipos de content aceitam str | list em ChatEnrichedMessage e AgentMessage (2026-05-15)
+
+**Decision:** `ChatEnrichedMessage.content` e `AgentMessage.content` passam de `str` para `str | list`.
+**Reason:** TypeScript `enrichMessagesWithAttachments` serializa imagens como array de partes OpenAI. Python rejeitava com 422 e travava o chat para todos os prompts futuros.
+**Trade-off:** A mudança não afeta testes existentes. OpenAI API aceita ambos os formatos nativamente.
+**Impact:** Fixes BUG-01 do agent-bugs-fix.
+
+### AD-024: Coordinator extrai base64 de imagem diretamente das mensagens (2026-05-15)
+
+**Decision:** Para `image_search`, o coordinator percorre as mensagens em ordem reversa e extrai o primeiro `data:...;base64,` encontrado em `image_url` parts do content.
+**Reason:** `CoordinatorAttachment` não tem `base64Content`. TypeScript embute a imagem no content da mensagem. Adicionar campo ao contrato seria mais invasivo.
+**Trade-off:** Suporta apenas a primeira imagem encontrada nas mensagens (MVP suficiente). Se o usuário tiver múltiplas imagens em mensagens diferentes, usa a mais recente.
+**Impact:** Fixes BUG-02 do agent-bugs-fix.
+
+### AD-025: generate_plot usa conteúdo enriquecido da mensagem como prompt (2026-05-15)
+
+**Decision:** Coordinator extrai o texto da última mensagem do usuário (incluindo `<attached_files_context>`) como prompt para o PlotRunRequest, em vez de usar apenas `request.user_message`.
+**Reason:** TypeScript embute o texto extraído dos attachments (CSV/TSV) dentro do content da mensagem via `enrichMessagesWithAttachments`. `PlotRunRequest.attachments=[]` porque TypeScript não envia attachments separados. `load_dataframe` parseia CSV/TSV diretamente do `prompt`.
+**Trade-off:** Prompt pode ficar grande se o attachment tiver muito texto. Limites existentes em `load_dataframe` protegem.
+**Impact:** Fixes BUG-03 do agent-bugs-fix.
+
+### AD-026: browser/service.py delega para run_web_extract (2026-05-15)
+
+**Decision:** `run_browser_operation` passa a ser async e chama `run_web_extract` internamente, retornando o conteúdo textual da página no novo campo `BrowserOutput.text`.
+**Reason:** Validar a URL sem buscar conteúdo era inútil — o LLM não tinha dados para responder ao usuário.
+**Trade-off:** Adiciona latência de HTTP fetch. `browser/service.py` vira wrapper de `web_extract`.
+**Impact:** Fixes BUG-04 do agent-bugs-fix.
 
 ### AD-008: Centralize Python environment/dependency files at `agents/` level (2026-05-14)
 
@@ -173,7 +225,7 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** `chat/tests/test_agent.py` + `coordinator/tests/test_agent.py` + `shared/tests/test_ai_provider_config.py` 18/18 passando (2026-05-15, pós-correções AD-021/AD-022).
+**Status dos testes Python:** 92/92 passando (2026-05-16, pós-wave-2 de agent-bugs-fix: AD-027/028/029/030).
 **Status dos testes backend:** `npm run build` passando; `npx tsx --test tests/ai-provider-config.test.ts` 2/2 passando (2026-05-15).
 **Status frontend:** `npm run build` passando (2026-05-15, após polish do `ChatInput`).
 

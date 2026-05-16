@@ -165,7 +165,7 @@ async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResp
 )
 async def run_browser(request: BrowserRunRequest) -> BrowserRunResponse:
     try:
-        output = run_browser_operation(request.input.url)
+        output = await run_browser_operation(request.input.url)
         return BrowserRunResponse(output=output)
     except Exception:
         logger.exception("browser_run_unhandled_exception request_id=%s", request.request_id)

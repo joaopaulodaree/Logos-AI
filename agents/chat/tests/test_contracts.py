@@ -34,6 +34,13 @@ class TestChatContextAliases:
 
 
 class TestChatEnrichedMessage:
+    def test_chat_enriched_message_accepts_list_content(self):
+        msg = ChatEnrichedMessage(
+            role="user",
+            content=[{"type": "text", "text": "oi"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}}],
+        )
+        assert isinstance(msg.content, list)
+
     def test_enriched_message_with_attachments(self):
         """Test that message with attachments field validates."""
         message = ChatEnrichedMessage.model_validate({

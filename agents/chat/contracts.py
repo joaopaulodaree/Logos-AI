@@ -25,7 +25,7 @@ class AgUiEventType(str, Enum):
 class ChatEnrichedMessage(AliasedModel):
     id: str | None = None
     role: Literal["system", "user", "assistant", "tool"]
-    content: str
+    content: str | list
     attachments: list[CoordinatorAttachment] = Field(default_factory=list)
 
 

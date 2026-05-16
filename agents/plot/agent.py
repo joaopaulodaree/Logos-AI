@@ -111,25 +111,34 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
                 )
             ) from exc
 
-        if spec.x and spec.x not in columns:
-            raise PlotPlanningError(
-                PlotError(
-                    code="UNSUPPORTED_DATA",
-                    cause=f"Column '{spec.x}' not found in dataset.",
-                    recoverable=True,
-                    clarificationPrompt=f"Coluna '{spec.x}' nao encontrada. Disponiveis: {', '.join(columns)}.",
+        # Normalizar nomes de coluna (LLM pode retornar case diferente do CSV)
+        columns_lower = {c.lower(): c for c in columns}
+        if spec.x:
+            actual_x = columns_lower.get(spec.x.lower())
+            if actual_x is None:
+                raise PlotPlanningError(
+                    PlotError(
+                        code="UNSUPPORTED_DATA",
+                        cause=f"Column '{spec.x}' not found in dataset.",
+                        recoverable=False,
+                        clarificationPrompt=f"Coluna '{spec.x}' nao encontrada. Disponiveis: {', '.join(columns)}.",
+                    )
                 )
-            )
-        if spec.y and spec.y not in columns:
-            raise PlotPlanningError(
-                PlotError(
-                    code="UNSUPPORTED_DATA",
-                    cause=f"Column '{spec.y}' not found in dataset.",
-                    recoverable=True,
-                    clarificationPrompt=f"Coluna '{spec.y}' nao encontrada. Disponiveis: {', '.join(columns)}.",
+            spec = spec.model_copy(update={"x": actual_x})
+        if spec.y:
+            actual_y = columns_lower.get(spec.y.lower())
+            if actual_y is None:
+                raise PlotPlanningError(
+                    PlotError(
+                        code="UNSUPPORTED_DATA",
+                        cause=f"Column '{spec.y}' not found in dataset.",
+                        recoverable=False,
+                        clarificationPrompt=f"Coluna '{spec.y}' nao encontrada. Disponiveis: {', '.join(columns)}.",
+                    )
                 )
-            )
+            spec = spec.model_copy(update={"y": actual_y})
 
+        print(f"[PLOT] spec resolved: chartType={spec.chart_type} x={spec.x} y={spec.y} columns={columns}", flush=True)
         title = _title_for_spec(spec.x, spec.y)
         rendered = render_plot(
             dataframe,
@@ -221,8 +230,14 @@ async def run_plot_request(
             return await result  # type: ignore[misc]
         return result
     except (PlotDataError, PlotPlanningError) as error:
+        print(
+            f"[PLOT] error: code={error.error.code} recoverable={error.error.recoverable}"
+            f" cause={error.error.cause}",
+            flush=True,
+        )
         return _error_response(request, error.error)
     except Exception as error:
+        print(f"[PLOT] unhandled error: {type(error).__name__}: {error}", flush=True)
         return _error_response(
             request,
             PlotError(

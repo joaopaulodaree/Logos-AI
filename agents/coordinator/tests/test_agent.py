@@ -4,7 +4,11 @@ import asyncio
 import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from coordinator.agent import run_coordinator
+from coordinator.agent import (
+    _extract_image_base64_from_messages,
+    _extract_text_from_content,
+    run_coordinator,
+)
 from coordinator.contracts import (
     CoordinatorAiConfig,
     CoordinatorAttachment,
@@ -192,6 +196,105 @@ class TestAiConfigPropagatedToSpecialist:
 
         assert captured_override["override"] is not None
         assert captured_override["override"].api_key == "gsk_custom_key"
+
+
+class TestExtractHelpers:
+    def test_extract_text_from_content_string(self):
+        assert _extract_text_from_content("hello") == "hello"
+
+    def test_extract_text_from_content_list(self):
+        content = [{"type": "text", "text": "world"}, {"type": "image_url", "image_url": {"url": "data:..."}}]
+        assert _extract_text_from_content(content) == "world"
+
+    def test_extract_text_from_content_list_no_text_part(self):
+        content = [{"type": "image_url", "image_url": {"url": "data:..."}}]
+        assert _extract_text_from_content(content) == ""
+
+    def test_extract_image_base64_from_messages(self):
+        from coordinator.contracts import AgentMessage
+
+        msg = AgentMessage(
+            role="user",
+            content=[
+                {"type": "text", "text": "analyze"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}},
+            ],
+        )
+        result = _extract_image_base64_from_messages([msg])
+        assert result == "abc123"
+
+    def test_extract_image_base64_no_image(self):
+        from coordinator.contracts import AgentMessage
+
+        msg = AgentMessage(role="user", content="plain text")
+        assert _extract_image_base64_from_messages([msg]) == ""
+
+
+class TestImageSearchCamelCaseKey:
+    def test_image_search_uses_camelcase_attachment_id(self):
+        attachment = CoordinatorAttachment(
+            id="att-img-1",
+            name="photo.png",
+            mime_type="image/png",
+            size_bytes=200,
+            extracted_text=None,
+            processing_status="ready",
+        )
+        request = _make_request(
+            tool="image_search",
+            user_message="What is in this image?",
+            tool_params={"targetAttachmentId": "att-img-1", "userQuestion": "What is in this image?"},
+            context=_make_context(attachments=[attachment]),
+        )
+
+        mock_result = MagicMock()
+        mock_result.model_dump.return_value = {"success": True, "message": "found"}
+
+        captured = {}
+
+        async def _fake_image_search(question, hints, target, preferred_provider=None, override=None):
+            captured["attachment_id"] = target.attachmentId
+            return mock_result
+
+        with patch("coordinator.agent.run_image_search_agent", side_effect=_fake_image_search):
+            result = asyncio.run(run_coordinator(request))
+
+        assert captured["attachment_id"] == "att-img-1"
+
+
+class TestGeneratePlotUserRequestKey:
+    def test_generate_plot_uses_user_request_key(self):
+        request = _make_request(
+            tool="generate_plot",
+            user_message="make a chart",
+            tool_params={"userRequest": "bar chart of sales", "targetAttachmentId": None},
+            context=_make_context(),
+        )
+
+        plot_response = PlotRunResponse(
+            status="ready",
+            message="ok",
+            title="Chart",
+            png_base64="abc",
+            mime_type="image/png",
+            width=800,
+            height=600,
+            size_bytes=100,
+            plot=PlotSpec(chartType="bar"),
+        )
+
+        captured_prompt = {}
+
+        async def _fake_run_plot(plot_request, composition):
+            captured_prompt["prompt"] = plot_request.prompt
+            return plot_response
+
+        with patch("coordinator.agent.run_plot_request", side_effect=_fake_run_plot), \
+             patch("coordinator.agent.create_plot_agent_composition", return_value=MagicMock()):
+            result = asyncio.run(run_coordinator(request))
+
+        assert result["status"] == "ready"
+        assert "bar chart of sales" in captured_prompt["prompt"]
 
 
 class TestNoConfigNoToolParams:

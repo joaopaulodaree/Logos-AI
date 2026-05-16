@@ -23,7 +23,7 @@ class AliasedModel(BaseModel):
 class AgentMessage(AliasedModel):
     id: str | None = None
     role: MessageRole
-    content: str
+    content: str | list
 
 
 class PlotAttachmentContext(AliasedModel):
