@@ -11,6 +11,52 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: logos-ai-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/logos_ai
+      CORS_ORIGIN: http://localhost:5173
+      WEB_AGENT_BASE_URL: http://agents:8001
+      IMAGE_AGENT_BASE_URL: http://agents:8001
+      BROWSER_AGENT_BASE_URL: http://agents:8001
+      WEATHER_AGENT_BASE_URL: http://agents:8001
+      PLOT_AGENT_BASE_URL: http://agents:8001
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agents:
+    build: ./agents
+    container_name: logos-ai-agents
+    restart: unless-stopped
+    env_file:
+      - ./agents/.env
+    ports:
+      - "8001:8001"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:3001
+    container_name: logos-ai-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
 
 volumes:
   postgres_data:

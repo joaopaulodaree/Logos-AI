@@ -1,4 +1,4 @@
-# Logos AI - Guia de execucao local
+# Logos AI - Guia de execucao
 
 Aplicacao web academica para chat conversacional com IA, envio de arquivos, historico de conversas, geracao de dashboards a partir de dados e integracoes opcionais com Metabase e ferramentas de busca web.
 
@@ -6,364 +6,293 @@ Este guia foi escrito para uma execucao local do projeto em uma maquina nova, co
 
 ## Visao geral
 
-O repositorio tem dois projetos Node separados e um servico Python para geracao de graficos:
+O repositorio tem quatro servicos:
 
 ```text
 TCC/
-  backend/              API Fastify + TypeScript + PostgreSQL
-  frontend/             React + TypeScript + Vite
-  agents/plot_service/  Servico Python FastAPI para graficos
+  backend/   API Fastify + TypeScript + PostgreSQL
+  frontend/  React + TypeScript + Vite
+  agents/    Servico Python FastAPI (graficos, busca web, clima, browser, imagens)
   docker-compose.yml
-  README.md
 ```
 
-Servicos locais usados:
+URLs dos servicos:
 
-- Frontend: http://localhost:5173
-- Backend: http://localhost:3001
-- Plot agent Python: http://localhost:8000
+- Frontend:  http://localhost:5173
+- Backend:   http://localhost:3001
+- Agentes:   http://localhost:8001
 - PostgreSQL: localhost:5432
 
-## Pre-requisitos
+---
 
-Instale antes de rodar:
+## Execucao com Docker (recomendado)
 
-- Git.
-- Node.js compativel com o projeto. Recomendado: Node 24.x. Minimo aceito pelas dependencias atuais: Node 20.19.0, Node 22.13.0 ou superior.
-- npm, instalado junto com o Node.
-- Python 3.11 ou superior, com `venv` e `pip`.
-- Docker Desktop, para subir o PostgreSQL local via `docker compose`.
-- Uma chave de IA para conversar com o modelo:
-  - Groq, recomendado para a configuracao padrao; ou
-  - OpenRouter, se preferir usar outro provedor; ou
-  - Ollama local, se preferir rodar modelo local.
+Esta e a forma mais simples para rodar o projeto. Requer apenas Docker Desktop instalado.
 
-Para conferir as versoes:
+### Pre-requisitos
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (inclui Docker e Docker Compose)
+- Uma chave de API de IA (Groq, OpenRouter ou Ollama local)
+
+Para verificar:
 
 ```bash
-node -v
-npm -v
-python3 --version
 docker --version
 docker compose version
 ```
 
-## 1. Clonar o repositorio
+### 1. Clonar o repositorio
 
 ```bash
 git clone <url-do-repositorio>
 cd TCC
 ```
 
-Substitua `<url-do-repositorio>` pela URL real do GitHub ou do arquivo entregue.
+### 2. Configurar variaveis de ambiente
 
-## 2. Configurar o PostgreSQL local
+Crie os arquivos `.env` a partir dos exemplos:
 
-O projeto ja tem um `docker-compose.yml` com um PostgreSQL pronto para desenvolvimento.
-
-Na raiz do projeto:
-
-```bash
-docker compose up -d postgres
-```
-
-Para verificar se o container subiu:
-
-```bash
-docker compose ps
-```
-
-O banco criado pelo Docker usa:
-
-- Usuario: `postgres`
-- Senha: `postgres`
-- Database: `logos_ai`
-- Porta local: `5432`
-
-As tabelas sao criadas automaticamente quando o backend inicia. Nao ha comando manual de migracao para rodar.
-
-## 3. Configurar variaveis de ambiente
-
-Crie os arquivos `.env` a partir dos exemplos.
-
-No Windows PowerShell:
-
-```powershell
-Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
-Copy-Item agents\plot_service\.env.example agents\plot_service\.env
-```
-
-No Linux/macOS/Git Bash:
-
+No Linux/macOS:
 ```bash
 cp backend/.env.example backend/.env
+cp agents/.env.example agents/.env
 cp frontend/.env.example frontend/.env
-cp agents/plot_service/.env.example agents/plot_service/.env
 ```
 
-Depois, abra `backend/.env` e preencha pelo menos a chave do provedor de IA.
+No Windows PowerShell:
+```powershell
+Copy-Item backend\.env.example backend\.env
+Copy-Item agents\.env.example agents\.env
+Copy-Item frontend\.env.example frontend\.env
+```
 
-### Configuracao minima recomendada para Groq
+Abra `backend/.env` e preencha pelo menos a chave do provedor de IA.
+
+#### Configuracao minima para Groq (recomendado)
 
 ```env
 AI_PROVIDER=groq
 GROQ_API_KEY=sua_chave_da_groq_aqui
-GROQ_MODEL=meta-llama/llama-4-scout-17b-16e-instruct
 ```
 
-Tambem pode usar `AI_API_KEY` no lugar de `GROQ_API_KEY`, mas `GROQ_API_KEY` deixa mais claro qual provedor esta sendo usado.
-
-### Opcao com OpenRouter
-
-No `backend/.env`, altere:
+#### Configuracao para OpenRouter
 
 ```env
 AI_PROVIDER=openrouter
 OPENROUTER_API_KEY=sua_chave_do_openrouter_aqui
-OPENROUTER_MODEL=qwen/qwen3.5-9b
 ```
 
-As variaveis de Metabase e busca web sao opcionais. O chat principal funciona sem elas, mas as ferramentas de Metabase e busca externa so funcionam quando suas chaves forem preenchidas.
-
-O backend chama o servico Python de graficos em `PLOT_AGENT_BASE_URL`. O valor padrao local e `http://localhost:8000`, igual ao comando recomendado neste guia.
-
-### Opcao com Ollama local
-
-No `backend/.env`, altere:
+#### Configuracao para Ollama local
 
 ```env
 AI_PROVIDER=ollama
-OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
 OLLAMA_MODEL=llama3.1:8b
 OLLAMA_API_KEY=ollama
 ```
 
-`OLLAMA_API_KEY` e opcional em termos do servidor Ollama, mas o SDK OpenAI compativel do backend espera um valor; mantenha `ollama`.
+> **Nota:** Com Ollama e Docker, use `host.docker.internal` no lugar de `127.0.0.1` para que o container alcance o Ollama rodando na maquina host.
 
-## 4. Instalar dependencias
+### 3. Subir todos os servicos
 
-O backend e o frontend possuem `package.json` separados. Os agentes Python compartilham ambiente em `agents/` e o codigo sensivel fica em subpastas como `agents/plot_service`.
-
-Backend:
+Na raiz do projeto:
 
 ```bash
-cd backend
-npm install
+docker compose up --build
 ```
 
-Frontend:
+O Docker vai construir as imagens e iniciar todos os servicos. Na primeira vez pode demorar alguns minutos para baixar as dependencias.
+
+Para rodar em segundo plano:
 
 ```bash
-cd ../frontend
-npm install
+docker compose up --build -d
 ```
 
-Agentes Python (ambiente compartilhado):
+Para ver os logs depois:
 
 ```bash
-cd ../agents
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+docker compose logs -f
 ```
 
-No Windows PowerShell, ative o ambiente Python com:
+### 4. Verificar se esta funcionando
 
-```powershell
-cd ..\agents
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
+Aguarde os servicos iniciarem e acesse:
 
-Volte para a raiz se quiser:
+- Backend health check: http://localhost:3001/health → deve retornar `{ "status": "ok" }`
+- Agents health check: http://localhost:8001/health → deve retornar `{ "status": "ok" }`
+- Frontend: http://localhost:5173
 
-```bash
-cd ../..
-```
+### 5. Primeiro uso
 
-## 5. Rodar o backend
+1. Acesse http://localhost:5173
+2. Crie uma conta na tela de cadastro
+3. Entre com o usuario criado
+4. Crie ou abra um chat
+5. Envie uma pergunta simples para validar a conexao com a IA
+6. Para testar arquivos, anexe um CSV, XLSX, PDF, TXT, JSON ou imagem
 
-Em um terminal, dentro de `backend/`:
+Limites de upload:
 
-```bash
-npm run dev
-```
+- Ate 5 arquivos por mensagem
+- Ate 10 MB por arquivo
+- Extensoes: `.txt`, `.md`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.csv`, `.xlsx`, `.xlsb`, `.xls`, `.json`, `.parquet`
 
-Saida esperada:
-
-```text
-PostgreSQL database initialized
-Backend running on http://localhost:3001
-```
-
-Para testar rapidamente:
-
-```bash
-curl http://localhost:3001/health
-```
-
-No Windows PowerShell, se `curl` nao estiver disponivel:
-
-```powershell
-Invoke-RestMethod http://localhost:3001/health
-```
-
-Resposta esperada:
-
-```json
-{ "status": "ok" }
-```
-
-## 6. Rodar o plot agent Python
-
-Em outro terminal, dentro de `agents/plot_service/`, com a virtualenv `agents/.venv` ativa:
-
-```bash
-uvicorn app:app --host 0.0.0.0 --port 8000
-```
-
-Para testar rapidamente:
-
-```bash
-curl http://localhost:8000/health
-```
-
-Resposta esperada:
-
-```json
-{ "status": "ok" }
-```
-
-No MVP, o `docker-compose.yml` sobe apenas o PostgreSQL. O plot agent Python continua manual e precisa ficar rodando em um terminal separado para a ferramenta de graficos do backend funcionar.
-
-## 7. Rodar o frontend
-
-Em outro terminal, dentro de `frontend/`:
-
-```bash
-npm run dev
-```
-
-O Vite deve mostrar uma URL parecida com:
-
-```text
-http://localhost:5173
-```
-
-Abra essa URL no navegador. Se o backend tambem estiver rodando, a aplicacao conseguira cadastrar usuario, autenticar e conversar com a IA.
-
-## 8. Primeiro uso da aplicacao
-
-1. Acesse http://localhost:5173.
-2. Crie uma conta na tela de cadastro.
-3. Entre com o usuario criado.
-4. Crie ou abra um chat.
-5. Envie uma pergunta simples para validar a conexao com a IA.
-6. Para testar arquivos, anexe um CSV, XLSX, PDF, TXT, JSON ou imagem aceita pelo sistema.
-
-Limites atuais de upload:
-
-- Ate 5 arquivos por mensagem.
-- Ate 10 MB por arquivo.
-- Extensoes aceitas incluem `.txt`, `.md`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.csv`, `.xlsx`, `.xlsb`, `.xls`, `.json` e `.parquet`.
-
-## Variaveis de ambiente
-
-### Backend: `backend/.env`
-
-As variaveis completas estao em `backend/.env.example`.
-
-Obrigatorias para a execucao local basica:
-
-- `PORT`: porta do backend. Padrao local: `3001`.
-- `DATABASE_URL`: conexao com PostgreSQL.
-- `JWT_SECRET`: segredo usado para assinar tokens de login.
-- `AI_PROVIDER`: `groq`, `openrouter` ou `ollama`.
-- `GROQ_API_KEY`, `OPENROUTER_API_KEY` ou `AI_API_KEY`: chave do provedor de IA remoto escolhido.
-
-Opcionais:
-
-- `CORS_ORIGIN`: origem permitida para o frontend, normalmente `http://localhost:5173`.
-- `AI_BASE_URL` e `AI_MODEL`: sobrescrevem URL/modelo de forma generica.
-- `GROQ_BASE_URL` e `GROQ_MODEL`: sobrescrevem configuracao da Groq.
-- `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`: configuracoes especificas do OpenRouter.
-- `OLLAMA_API_KEY`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`: configuracoes do Ollama local.
-- `METABASE_SITE_URL`, `METABASE_API_KEY`, `METABASE_SECRET_KEY`, `METABASE_EMBED_EXP_SECONDS`: integracao com Metabase.
-- `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`: busca web via Brave ou Tavily.
-- `WEB_FETCH_TIMEOUT_MS`, `WEB_EXTRACT_MAX_CHARS`, `WEB_EXTRACT_MAX_BYTES`, `WEB_USER_AGENT`: limites e identificacao da ferramenta de extracao web.
-- `AGENT_WEB_ENABLED`, `AGENT_WEB_FALLBACK_LEGACY`, `WEB_AGENT_BASE_URL`, `WEB_AGENT_TIMEOUT_MS`: roteamento opcional de `web_search`/`web_extract` para especialista Python com fallback legado.
-- `AGENT_IMAGE_WEB_DELEGATION_ENABLED`, `AGENT_IMAGE_WEB_FALLBACK_LEGACY`: permite ao fluxo de `image_search` delegar evidencias web ao especialista de busca web.
-- `AGENT_IMAGE_ENABLED`, `AGENT_IMAGE_FALLBACK_LEGACY`, `IMAGE_AGENT_BASE_URL`, `IMAGE_AGENT_TIMEOUT_MS`: roteamento opcional do `image_search` para especialista Python dedicado, com fallback para a implementacao TypeScript.
-- `AGENT_BROWSER_ENABLED`, `AGENT_BROWSER_FALLBACK_LEGACY`, `BROWSER_AGENT_BASE_URL`, `BROWSER_AGENT_TIMEOUT_MS`: roteamento opcional da tool `open_browser` para especialista Python, com fallback para o comportamento legado.
-- `AGENT_WEATHER_ENABLED`, `AGENT_WEATHER_FALLBACK_LEGACY`, `WEATHER_AGENT_BASE_URL`, `WEATHER_AGENT_TIMEOUT_MS`: roteamento opcional da tool `get_weather` para especialista Python, com fallback para o comportamento legado.
-- `PLOT_AGENT_BASE_URL`: URL base do servico Python de graficos. Padrao local: `http://localhost:8000`.
-- `PLOT_AGENT_TIMEOUT_MS`: timeout das chamadas do backend para o plot agent. Padrao local: `30000`.
-- `GENERATED_DASHBOARD_ARTIFACT_TTL_HOURS`: tempo de vida, em horas, para artefatos temporarios de dashboard.
-
-### Frontend: `frontend/.env`
-
-```env
-VITE_API_URL=http://localhost:3001
-```
-
-Essa URL deve apontar para o backend. Se mudar a porta do backend, ajuste tambem o frontend.
-
-### Plot agent Python: `agents/plot_service/.env`
-
-As variaveis completas estao em `agents/plot_service/.env.example`.
-
-- `PLOT_AGENT_HOST` e `PLOT_AGENT_PORT`: host e porta usados ao iniciar o Uvicorn manualmente.
-- `PLOT_AGENT_PROVIDER`: provedor de modelo planejado para o cliente do agente.
-- `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`: configuracao OpenAI ou endpoint compativel.
-- `GROQ_API_KEY`, `GROQ_BASE_URL`, `GROQ_MODEL`: configuracao Groq.
-- `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`: configuracao OpenRouter.
-- `OLLAMA_API_KEY`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`: configuracao Ollama local (OpenAI compativel).
-
-## Scripts uteis
-
-Backend:
-
-```bash
-cd backend
-npm run dev
-npm run build
-npm test
-npm run test:generate-dashboard
-```
-
-Frontend:
-
-```bash
-cd frontend
-npm run dev
-npm run build
-npm run lint
-npm test
-```
-
-## Parar o projeto
-
-Pare os servidores `npm run dev` com `Ctrl+C` nos terminais.
-
-Para parar o PostgreSQL:
+### 6. Parar os servicos
 
 ```bash
 docker compose down
 ```
 
-Para apagar tambem os dados do banco local:
+Para apagar tambem os dados do banco:
 
 ```bash
 docker compose down -v
 ```
 
-Use `-v` apenas se quiser zerar o banco.
+Use `-v` apenas se quiser zerar completamente o banco de dados.
+
+---
+
+## Execucao manual (alternativa sem Docker)
+
+Use esta opcao somente se preferir rodar sem Docker ou se quiser desenvolver com hot-reload nativo.
+
+### Pre-requisitos
+
+- Node.js 22.x ou superior (com npm)
+- Python 3.11 ou superior (com `venv` e `pip`)
+- Docker Desktop (apenas para o PostgreSQL)
+- Uma chave de API de IA
+
+Para verificar:
+
+```bash
+node -v
+npm -v
+python3 --version
+docker --version
+```
+
+### 1. Clonar e configurar `.env`
+
+Mesmo processo descrito na secao Docker acima (passos 1 e 2).
+
+### 2. Subir o PostgreSQL
+
+```bash
+docker compose up -d postgres
+```
+
+### 3. Instalar dependencias
+
+Backend:
+```bash
+cd backend && npm install && cd ..
+```
+
+Frontend:
+```bash
+cd frontend && npm install && cd ..
+```
+
+Agentes Python:
+```bash
+cd agents
+python3 -m venv .venv
+source .venv/bin/activate        # Linux/macOS
+# ou: .venv\Scripts\Activate.ps1  # Windows PowerShell
+pip install -r requirements.txt
+cd ..
+```
+
+### 4. Iniciar os servicos (3 terminais)
+
+**Terminal 1 — Backend:**
+```bash
+cd backend && npm run dev
+```
+
+**Terminal 2 — Agentes Python:**
+```bash
+cd agents
+source .venv/bin/activate
+uvicorn app:app --host 0.0.0.0 --port 8001
+```
+
+**Terminal 3 — Frontend:**
+```bash
+cd frontend && npm run dev
+```
+
+### 5. Parar
+
+`Ctrl+C` em cada terminal e depois:
+```bash
+docker compose down
+```
+
+---
+
+## Variaveis de ambiente
+
+### `backend/.env`
+
+Variaveis completas em `backend/.env.example`.
+
+Obrigatorias:
+
+| Variavel | Descricao |
+|---|---|
+| `PORT` | Porta do backend. Padrao: `3001` |
+| `DATABASE_URL` | String de conexao com o PostgreSQL |
+| `JWT_SECRET` | Segredo para assinar tokens de login |
+| `AI_PROVIDER` | `groq`, `openrouter` ou `ollama` |
+| `GROQ_API_KEY` ou `OPENROUTER_API_KEY` | Chave do provedor escolhido |
+
+Opcionais (integrações extras):
+
+- `METABASE_SITE_URL`, `METABASE_API_KEY`, `METABASE_SECRET_KEY` — integracao com Metabase
+- `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY` — busca web
+- `AGENT_*_ENABLED` — ativa cada agente Python especializado
+
+> **Com Docker:** as variaveis `DATABASE_URL`, `CORS_ORIGIN` e as URLs dos agentes (`*_AGENT_BASE_URL`) sao sobrescritas automaticamente pelo `docker-compose.yml`. Voce nao precisa ajusta-las manualmente.
+
+### `agents/.env`
+
+Variaveis completas em `agents/.env.example`.
+
+Principais:
+
+| Variavel | Descricao |
+|---|---|
+| `GROQ_API_KEY` | Chave Groq para o servico de agentes |
+| `OPENROUTER_API_KEY` | Alternativa ao Groq |
+| `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY` | Busca web opcional |
+
+### `frontend/.env`
+
+```env
+VITE_API_URL=http://localhost:3001
+```
+
+> **Com Docker:** este valor e passado como argumento de build no `docker-compose.yml`. Voce nao precisa editar o arquivo.
+
+---
 
 ## Problemas comuns
 
-### Backend nao conecta ao banco
+### Servicos nao sobem com Docker
+
+Veja os logs para identificar o problema:
+
+```bash
+docker compose logs backend
+docker compose logs agents
+docker compose logs frontend
+```
+
+### Backend nao conecta ao banco (execucao manual)
 
 Verifique se o PostgreSQL esta rodando:
 
@@ -371,76 +300,66 @@ Verifique se o PostgreSQL esta rodando:
 docker compose ps
 ```
 
-Confirme se `backend/.env` tem:
+Confirme em `backend/.env`:
 
 ```env
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/logos_ai
 DATABASE_SSL=false
 ```
 
-### Porta 3001 ou 5173 ocupada
-
-Altere `PORT` no `backend/.env`. Se mudar o backend para outra porta, altere `VITE_API_URL` no `frontend/.env`.
-
 ### Chat retorna erro de chave de IA
 
-Confirme se `AI_PROVIDER` corresponde a chave preenchida:
+Confirme que `AI_PROVIDER` bate com a chave preenchida:
 
-- `AI_PROVIDER=groq` usa `GROQ_API_KEY` ou `AI_API_KEY`.
-- `AI_PROVIDER=openrouter` usa `OPENROUTER_API_KEY` ou `AI_API_KEY`.
-- `AI_PROVIDER=ollama` usa `OLLAMA_BASE_URL` + `OLLAMA_MODEL`. `OLLAMA_API_KEY` pode ficar como `ollama`.
+- `AI_PROVIDER=groq` → precisa de `GROQ_API_KEY`
+- `AI_PROVIDER=openrouter` → precisa de `OPENROUTER_API_KEY`
+- `AI_PROVIDER=ollama` → precisa de `OLLAMA_BASE_URL` e `OLLAMA_MODEL`
 
-Depois de alterar `.env`, reinicie o backend.
+Reinicie o backend ou reconstrua o container apos alterar `.env`.
 
-### Ollama local nao responde
+### Porta ja esta em uso (execucao manual)
 
-Suba servidor Ollama:
+```bash
+# macOS/Linux
+lsof -i :5173
+lsof -i :3001
+lsof -i :8001
+kill -9 <PID>
+```
+
+### Ollama local nao responde (execucao manual)
 
 ```bash
 ollama serve
-```
-
-Em outro terminal, baixe modelo escolhido:
-
-```bash
 ollama pull llama3.1:8b
-```
-
-Teste endpoint compativel:
-
-```bash
 curl http://127.0.0.1:11434/api/tags
-curl http://127.0.0.1:11434/v1/models
 ```
-
-Se ambos responderem, reinicie backend e teste chat novamente.
 
 ### Erro de CORS no navegador
 
-Confirme:
+Com execucao manual, confirme:
 
 ```env
+# backend/.env
 CORS_ORIGIN=http://localhost:5173
+
+# frontend/.env
 VITE_API_URL=http://localhost:3001
 ```
 
-Depois reinicie backend e frontend.
-
 ### Mudancas no `.env` nao surtiram efeito
 
-Os arquivos `.env` sao lidos na inicializacao. Sempre reinicie o processo depois de alterar variaveis.
+Os arquivos `.env` sao lidos na inicializacao. Com Docker, reconstrua:
 
-## Validacao rapida antes da demonstracao
+```bash
+docker compose up --build
+```
 
-Com PostgreSQL, backend e frontend rodando:
+Com execucao manual, reinicie os processos.
 
-1. Abra http://localhost:3001/health e confirme `{ "status": "ok" }`.
-2. Abra http://localhost:5173.
-3. Cadastre um usuario novo.
-4. Envie uma mensagem simples no chat.
-5. Se for demonstrar dashboards, anexe um CSV ou XLSX pequeno e peca um grafico.
+---
 
 ## Autor
 
-Joao Paulo Souza Dare da Silva  
+Joao Paulo Souza Dare da Silva
 Sistemas de Informacao - UFLA
