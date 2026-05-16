@@ -32,6 +32,7 @@ services:
       BROWSER_AGENT_BASE_URL: http://agents:8001
       WEATHER_AGENT_BASE_URL: http://agents:8001
       PLOT_AGENT_BASE_URL: http://agents:8001
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
     ports:
       - "3001:3001"
     depends_on:
@@ -44,6 +45,8 @@ services:
     restart: unless-stopped
     env_file:
       - ./agents/.env
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
     ports:
       - "8001:8001"
 
