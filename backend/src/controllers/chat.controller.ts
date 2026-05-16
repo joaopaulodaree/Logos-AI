@@ -1,7 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { EventEncoder } from '@ag-ui/encoder';
 import { EventType, type BaseEvent } from '@ag-ui/core';
-import { generateChatTitle, streamAgentReplyWithTools } from '../services/ai.service.js';
+import { generateChatTitle } from '../services/ai.service.js';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
 import { z } from 'zod';
@@ -23,9 +23,13 @@ import {
   persistGeneratedDashboardArtifacts,
 } from '../services/generated-dashboard-persistence.service.js';
 import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
-import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
+import { readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 import { getUserSettings } from '../services/user-settings.service.js';
 import { getUserAiConfig } from '../services/user-ai-config.service.js';
+import { enrichMessagesWithAttachments } from '../services/attachment-context.service.js';
+import { getProjectContextForChat } from '../services/projects.repository.js';
+import { streamChatAgent } from '../services/chat-agent.client.js';
+import { proxyChatStream } from '../services/chat-proxy.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -715,10 +719,8 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
 
   const threadId = parsed.data.threadId ?? chatId;
   const runId = parsed.data.runId ?? randomUUID();
-  const assistantMessageId = randomUUID();
   const abortController = new AbortController();
   const userSettings = await getUserSettings(user.id);
-  const availableProviders = getAvailableAiProviders();
   const requestedProvider = parsed.data.aiProvider
     ? (() => {
         try {
@@ -728,98 +730,75 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         }
       })()
     : null;
-  const selectedAiProvider: AiProvider =
-    (requestedProvider && availableProviders.includes(requestedProvider)
-      ? requestedProvider
-      : availableProviders.includes(userSettings.aiProvider)
-        ? userSettings.aiProvider
-        : availableProviders[0]) as AiProvider;
+  const selectedAiProvider: AiProvider = requestedProvider ?? userSettings.aiProvider;
   const userAiConfig = await getUserAiConfig(user.id, selectedAiProvider);
+  const aiConfigOverride =
+    userAiConfig && (userAiConfig.apiKey || userAiConfig.model || userAiConfig.baseUrl)
+      ? {
+          apiKey: userAiConfig.apiKey,
+          model: userAiConfig.model,
+          baseUrl: userAiConfig.baseUrl,
+        }
+      : undefined;
 
   reply.raw.on('close', () => {
     abortController.abort();
   });
 
   try {
-    writeAgUiEvent(reply, encoder, {
-      type: EventType.RUN_STARTED,
+    const baseMessages = parsed.data.messages.map((message) => ({
+      id: message.id,
+      role: message.role === 'developer' ? 'system' : message.role,
+      content: message.content,
+    }));
+    const enrichedMessages = await enrichMessagesWithAttachments(baseMessages, {
+      chatId,
+      userId: user.id,
+    });
+    const projectContext = await getProjectContextForChat(chatId, user.id);
+
+    const agentRequest = {
+      requestId: randomUUID(),
       threadId,
       runId,
-      parentRunId: parsed.data.parentRunId,
-    });
-
-    writeAgUiEvent(reply, encoder, {
-      type: EventType.TEXT_MESSAGE_START,
-      messageId: assistantMessageId,
-      role: 'assistant',
-    });
-
-    await streamAgentReplyWithTools(
-      parsed.data.messages.map((message) => ({
-        id: message.id,
-        role: message.role === 'developer' ? 'system' : message.role,
-        content: message.content,
-      })),
-      {
-        onTextChunk: (chunk) => {
-          writeAgUiEvent(reply, encoder, {
-            type: EventType.TEXT_MESSAGE_CONTENT,
-            messageId: assistantMessageId,
-            delta: chunk,
-          });
-        },
-        onToolCallStart: (toolCallId, toolCallName) => {
-          writeAgUiEvent(reply, encoder, {
-            type: EventType.TOOL_CALL_START,
-            toolCallId,
-            toolCallName,
-            parentMessageId: assistantMessageId,
-          });
-        },
-        onToolCallArgs: (toolCallId, delta) => {
-          writeAgUiEvent(reply, encoder, {
-            type: EventType.TOOL_CALL_ARGS,
-            toolCallId,
-            delta,
-          });
-        },
-        onToolCallEnd: (toolCallId) => {
-          writeAgUiEvent(reply, encoder, {
-            type: EventType.TOOL_CALL_END,
-            toolCallId,
-          });
-        },
-        onToolCallResult: (toolCallId, content) => {
-          writeAgUiEvent(reply, encoder, {
-            type: EventType.TOOL_CALL_RESULT,
-            messageId: randomUUID(),
-            toolCallId,
-            role: 'tool',
-            content,
-          });
-        },
-      },
-      {
+      context: {
         chatId,
         userId: user.id,
-        signal: abortController.signal,
-        aiProvider: selectedAiProvider,
-        userAiConfig: userAiConfig ?? undefined,
-      }
-    );
+        locale: 'pt-BR',
+        projectContext: projectContext
+          ? [
+              `Projeto ativo: ${projectContext.project.name}`,
+              '<project_sources_context>',
+              ...projectContext.sources.map((source) =>
+                [
+                  `[Fonte do projeto]`,
+                  `id: ${source.id}`,
+                  `nome: ${source.originalName}`,
+                  `tipo: ${source.mimeType}`,
+                  `tamanho_bytes: ${source.sizeBytes}`,
+                  `status: ${source.processingStatus}`,
+                  source.processingError ? `erro: ${source.processingError}` : '',
+                  source.extractedText ? `conteudo_extraido:\n${source.extractedText}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n')
+              ),
+              '</project_sources_context>',
+            ].join('\n\n')
+          : undefined,
+        userInstructions: userSettings?.instructions ?? undefined,
+        messages: enrichedMessages,
+      },
+      aiProvider: selectedAiProvider,
+      aiConfig: aiConfigOverride,
+    };
 
-    abortController.signal.throwIfAborted();
+    const chatAgentResponse = await streamChatAgent(agentRequest, abortController.signal);
+    if (!chatAgentResponse.ok) {
+      throw new Error(`Chat agent retornou HTTP ${chatAgentResponse.status}.`);
+    }
 
-    writeAgUiEvent(reply, encoder, {
-      type: EventType.TEXT_MESSAGE_END,
-      messageId: assistantMessageId,
-    });
-
-    writeAgUiEvent(reply, encoder, {
-      type: EventType.RUN_FINISHED,
-      threadId,
-      runId,
-    });
+    await proxyChatStream(chatAgentResponse, reply, encoder, { chatId, userId: user.id });
 
     if (!reply.raw.destroyed && !reply.raw.writableEnded) {
       reply.raw.end();

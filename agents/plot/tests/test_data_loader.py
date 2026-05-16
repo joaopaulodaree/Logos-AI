@@ -62,8 +62,8 @@ def test_load_dataframe_parses_markdown_table() -> None:
     assert loaded.source_type == "message_text"
     assert list(loaded.dataframe.columns) == ["month", "sales"]
     assert loaded.dataframe.to_dict("records") == [
-        {"month": "jan", "sales": "10"},
-        {"month": "feb", "sales": "20"},
+        {"month": "jan", "sales": 10},
+        {"month": "feb", "sales": 20},
     ]
 
 

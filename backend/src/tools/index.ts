@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
-import { weatherTool } from './weather.tools.js';
-import { browserTool } from './browser.tools.js';
-import { imageSearchTool } from './image-search.tool.js';
 import { generateDashboardTool } from './generate-dashboard.tool.js';
 import { generatePlotTool } from './generate-plot.tool.js';
-import { webExtractTool, webSearchTool } from './web.tools.js';
 import {
   getCardTool,
   getDashboardTool,
@@ -38,13 +34,8 @@ type ToolDefinition = {
 };
 
 const staticTools = [
-  weatherTool,
-  browserTool,
-  imageSearchTool,
   generateDashboardTool,
   generatePlotTool,
-  webSearchTool,
-  webExtractTool,
   searchMetabaseTool,
   listDatabasesTool,
   listDashboardsTool,

@@ -8,7 +8,7 @@ import {
   getUserSettings,
   updateUserSettings,
 } from '../services/user-settings.service.js';
-import { getAvailableAiProviders, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
+import { getAvailableAiProviders, isAiApiKeyCompatible, readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 import {
   listUserAiConfigs,
   upsertUserAiConfig,
@@ -110,9 +110,20 @@ export async function putAiConfig(
   if (!parsed.success) {
     return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Dados invalidos.' });
   }
+  const apiKey = parsed.data.apiKey?.trim() || null;
+  if (apiKey && !isAiApiKeyCompatible(provider, apiKey)) {
+    return reply.status(400).send({
+      error:
+        provider === 'openrouter'
+          ? 'A chave do OpenRouter deve comecar com sk-or-.'
+          : provider === 'groq'
+            ? 'A chave da Groq deve comecar com gsk_.'
+            : 'Chave de IA incompativel com o provider selecionado.',
+    });
+  }
 
   const config = await upsertUserAiConfig(user.id, provider, {
-    apiKey: parsed.data.apiKey?.trim() || null,
+    apiKey,
     model: parsed.data.model?.trim() || null,
     baseUrl: parsed.data.baseUrl?.trim() || null,
   });

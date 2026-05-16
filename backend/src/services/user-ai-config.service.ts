@@ -19,11 +19,17 @@ type UserAiConfigRow = {
 };
 
 function mapRow(row: UserAiConfigRow): UserAiConfig {
+  const normalize = (value: string | null) => {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  };
+
   return {
     provider: row.provider as AiProvider,
-    apiKey: row.api_key,
-    model: row.model,
-    baseUrl: row.base_url,
+    apiKey: normalize(row.api_key),
+    model: normalize(row.model),
+    baseUrl: normalize(row.base_url),
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
   };
 }

@@ -30,6 +30,12 @@ class PlotDataError(Exception):
 
 def load_dataframe(request: PlotRunRequest) -> LoadedDataset:
     inline = _parse_text(request.prompt)
+    print(
+        f"[PLOT] load_dataframe: inline={'found' if inline is not None else 'none'}"
+        f" attachments={len(request.attachments)}"
+        f" prompt_preview={request.prompt[:200]!r}",
+        flush=True,
+    )
     if inline is not None:
         return LoadedDataset(dataframe=inline, source_type="message_text")
 
@@ -133,7 +139,12 @@ def _parse_markdown_table(text: str) -> pd.DataFrame | None:
             rows.append(cells)
 
         if rows:
-            return pd.DataFrame(rows, columns=headers)
+            df = pd.DataFrame(rows, columns=headers)
+            for col in df.columns:
+                converted = pd.to_numeric(df[col], errors="coerce")
+                if converted.notna().all():
+                    df[col] = converted
+            return df
 
     return None
 

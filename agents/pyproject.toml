@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "logos-agents"
 version = "0.1.0"
@@ -20,6 +24,22 @@ test = [
   "pytest",
 ]
 
+[tool.setuptools]
+py-modules = ["app"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+  "browser*",
+  "chat*",
+  "coordinator*",
+  "image_search*",
+  "plot*",
+  "shared*",
+  "weather*",
+  "web*",
+]
+
 [tool.pytest.ini_options]
 testpaths = [
   "tests",
@@ -28,5 +48,7 @@ testpaths = [
   "browser/tests",
   "image_search/tests",
   "plot/tests",
+  "coordinator/tests",
+  "chat/tests",
 ]
 pythonpath = ["."]

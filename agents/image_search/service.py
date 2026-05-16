@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from openai import AsyncOpenAI
 
-from shared.ai_provider_config import AiProviderConfig, try_get_ai_provider_config
+from shared.ai_provider_config import AiProviderConfig, UserAiConfigOverride, try_get_ai_provider_config_with_override
 from image_search.contracts import (
     ImageSearchHypothesis,
     ImageSearchOutput,
@@ -198,9 +198,13 @@ def _fallback_plan(
 
 
 async def run_image_search_agent(
-    user_question: str, hints: list[str] | None, target: ImageSearchTarget
+    user_question: str,
+    hints: list[str] | None,
+    target: ImageSearchTarget,
+    preferred_provider: str | None = None,
+    override: UserAiConfigOverride | None = None,
 ) -> ImageSearchOutput:
-    config = try_get_ai_provider_config()
+    config = try_get_ai_provider_config_with_override(preferred_provider, override)
 
     if config is not None:
         try:

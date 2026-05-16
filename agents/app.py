@@ -2,13 +2,20 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
+from dotenv import load_dotenv
 
 from browser.contracts import BrowserRunRequest, BrowserRunResponse
 from browser.service import run_browser_operation
+from coordinator.agent import run_coordinator
+from coordinator.contracts import CoordinatorRunRequest, CoordinatorRunResponse
+from chat.agent import stream_chat_reply
+from chat.contracts import ChatAgentRunRequest
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
 from plot.agent import run_plot_request
@@ -20,6 +27,22 @@ from web.service import run_web_operation
 
 app = FastAPI(title="Logos Agent Service")
 logger = logging.getLogger("agents")
+
+
+def _load_environment() -> None:
+    """Load env vars from the most relevant local files without overriding existing values."""
+    current_dir = Path(__file__).resolve().parent
+    candidate_paths = [
+        current_dir / ".env",
+        current_dir.parent / ".env",
+        current_dir.parent / "backend" / ".env",
+    ]
+    for env_path in candidate_paths:
+        if env_path.exists():
+            load_dotenv(dotenv_path=env_path, override=False)
+
+
+_load_environment()
 
 
 @app.get("/health")
@@ -142,7 +165,7 @@ async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResp
 )
 async def run_browser(request: BrowserRunRequest) -> BrowserRunResponse:
     try:
-        output = run_browser_operation(request.input.url)
+        output = await run_browser_operation(request.input.url)
         return BrowserRunResponse(output=output)
     except Exception:
         logger.exception("browser_run_unhandled_exception request_id=%s", request.request_id)
@@ -174,3 +197,21 @@ async def run_weather(request: WeatherRunRequest) -> WeatherRunResponse:
             status_code=500,
             content={"error": "Serviço de clima temporariamente indisponível."},
         )
+
+
+@app.post("/agents/coordinator/run")
+async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
+    try:
+        return await run_coordinator(request)
+    except Exception:
+        logger.exception("coordinator_run_unhandled_exception request_id=%s", request.request_id)
+        return {"success": False, "message": "Coordinator service temporarily unavailable."}
+
+
+@app.post("/agents/chat/run")
+async def run_chat(request: ChatAgentRunRequest) -> StreamingResponse:
+    return StreamingResponse(
+        stream_chat_reply(request),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )

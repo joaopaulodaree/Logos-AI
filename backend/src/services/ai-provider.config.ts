@@ -28,14 +28,27 @@ export function readAiProvider(value: string | undefined): AiProvider {
 }
 
 function readApiKey(provider: AiProvider, env: NodeJS.ProcessEnv) {
+  const readNonEmpty = (value: string | undefined) => {
+    const normalized = value?.trim();
+    return normalized || undefined;
+  };
+
   if (provider === 'openrouter') {
-    return env.OPENROUTER_API_KEY || env.AI_API_KEY;
+    return readNonEmpty(env.OPENROUTER_API_KEY) || readNonEmpty(env.AI_API_KEY);
   }
   if (provider === 'ollama') {
-    return env.OLLAMA_API_KEY || env.AI_API_KEY || 'ollama';
+    return readNonEmpty(env.OLLAMA_API_KEY) || readNonEmpty(env.AI_API_KEY) || 'ollama';
   }
 
-  return env.GROQ_API_KEY || env.AI_API_KEY;
+  return readNonEmpty(env.GROQ_API_KEY) || readNonEmpty(env.AI_API_KEY);
+}
+
+export function isAiApiKeyCompatible(provider: AiProvider, apiKey: string) {
+  const normalized = apiKey.trim();
+  if (!normalized) return true;
+  if (provider === 'openrouter') return normalized.startsWith('sk-or-');
+  if (provider === 'groq') return normalized.startsWith('gsk_');
+  return true;
 }
 
 export type UserAiConfigOverride = {
@@ -51,7 +64,8 @@ export function getAiProviderConfig(
 ): AiProviderConfig {
   const provider = preferredProvider ?? readAiProvider(env.AI_PROVIDER);
   const envApiKey = readApiKey(provider, env);
-  const apiKey = userConfig?.apiKey || envApiKey;
+  const userApiKey = userConfig?.apiKey?.trim();
+  const apiKey = userApiKey && isAiApiKeyCompatible(provider, userApiKey) ? userApiKey : envApiKey;
 
   if (!apiKey) {
     throw new Error(

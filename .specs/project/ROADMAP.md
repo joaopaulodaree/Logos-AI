@@ -1,8 +1,8 @@
 # Roadmap
 
-**Current Milestone:** Multiagent Plot Vertical Slice
+**Current Milestone:** Agent Migration Foundation
 **Status:** In Progress
-**Last Completed:** User AI Provider & Model Settings (2026-05-15)
+**Last Completed:** Provider Runtime Hardening & Chat Input UX (2026-05-15, commit `81e6806`)
 
 ---
 
@@ -42,6 +42,15 @@
 - Migrate additional tools one at a time after plot-agent validation.
 - Keep Supervisor responsible for final chat rendering and user-facing language.
 - Preserve existing frontend artifact rendering patterns where possible.
+
+**Coordinator Agent + Python Chat Agent** - COMPLETED (2026-05-15)
+
+- Add `/agents/coordinator/run` as the unified Python entrypoint for migrated tools.
+- Migrate the central chat loop to `agents/chat/agent.py` with AG-UI SSE streaming.
+- Keep TypeScript backend responsible for auth, DB context, project sources and artifact persistence.
+- Load agent `.env` files at Python service bootstrap.
+- Apply user AI config only when values are non-empty and provider-compatible.
+- Omit tool schemas entirely for low-intent conversational messages so local Ollama models do not call tools unnecessarily.
 
 **Agents Specialist Restructure** - COMPLETED
 
@@ -83,6 +92,13 @@
 - Novos endpoints: `GET /settings/ai/configs`, `PUT /settings/ai/configs/:provider`, `DELETE /settings/ai/configs/:provider`.
 - Nova aba **"Modelos"** nas configurações: seletor de provider ativo (radio cards), campos de API key, modelo e URL base. Salvar grava simultaneamente o provider ativo e as credenciais do provider.
 - Validação de provider em `updateUserSettings` liberada para aceitar qualquer provider válido, independente de env vars.
+- Hardening posterior: chave OpenRouter precisa usar prefixo `sk-or-`; chave Groq precisa usar prefixo `gsk_`. Chave incompatível salva no banco é ignorada em runtime quando existe fallback válido no `.env`.
+
+**Chat Input UX Polish** - COMPLETED (2026-05-15)
+
+- Reorganizar o input do chat para textarea principal com rodapé de ações.
+- Agrupar anexo e seletor de provider à esquerda; botão enviar/parar à direita.
+- Melhorar dimensões responsivas e reduzir sobreposição entre textarea, provider e botão de envio.
 
 ---
 

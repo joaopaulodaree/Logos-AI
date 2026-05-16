@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-15T00:00:00Z
-**Current Work:** User AI Provider & Model Settings — bug de provider corrigido e nova aba "Modelos" nas configurações implementada. Configs de API key/modelo/URL base persistem por usuário no banco.
+**Last Updated:** 2026-05-15  
+**Current Work:** Diagnóstico de 4 bugs em agentes especialistas (image_search, generate_plot, open_browser). Spec + tasks em `.specs/features/agent-bugs-fix/`. Pronto para implementar T1→T4.
 
 ---
 
@@ -84,6 +84,100 @@
 **Trade-off:** Usuário pode salvar um provider sem credenciais configuradas e só descobre o problema ao enviar uma mensagem.
 **Impact:** Fluxo de configuração da aba "Modelos" funciona para todos os 3 providers sem depender de env vars do servidor.
 
+### AD-017: Coordinator Agent como ponto de entrada unificado para tools Python (2026-05-15)
+
+**Decision:** Novo módulo `agents/coordinator/` com endpoint `/agents/coordinator/run` que aceita `CoordinatorRunRequest` padronizado para todas as tools. Coordinator usa LLM para interpretar intenção do usuário, formatar inputs para os especialistas, e propagar `ai_provider` + `ai_config` do usuário.
+**Reason:** Tools individuais falhavam: `generate_plot` → NO_DATA (dados não chegavam formatados), `web_search` → sem resultados (sem API key + sem fallback), `ai_provider` do usuário não propagava ao Python.
+**Trade-off:** Adiciona uma chamada LLM extra por invocação de tool (latência ~100-500ms). Mitigado por `tool_params` que permite bypass do LLM quando o TypeScript já tem dados formatados.
+**Impact:** TypeScript tools passam a chamar `/agents/coordinator/run` em vez de endpoints individuais. Endpoints especialistas permanecem inalterados (retrocompatível).
+
+### AD-019: Agente central de chat migrado para Python — TypeScript vira proxy fino (2026-05-15)
+
+**Decision:** O agente central de chat (`streamAgentReplyWithTools` em `ai.service.ts`) é migrado para Python em `agents/chat/agent.py`. Usa `AsyncOpenAI` diretamente com loop de streaming, idêntico ao TypeScript atual. TypeScript (`chat.controller.ts`) vira proxy fino: valida auth, faz DB reads, monta `ChatAgentRunRequest`, encaminha para `/agents/chat/run` e proxy-stream a resposta SSE — interceptando `TOOL_CALL_RESULT` de `generate_plot` para chamar `persistPlotArtifact`.
+**Reason:** Toda lógica de IA fica em Python (coordinator + especialistas + agente central), eliminando a divisão de responsabilidade de IA entre TypeScript e Python. Mesmo padrão de framework em toda a cadeia.
+**Trade-off:** TypeScript continua necessário para auth (JWT) e persistência (BD). Python não tem acesso ao banco. `generate_dashboard` e Metabase permanecem no TypeScript (AD-009).
+**Impact:** `streamAgentReplyWithTools` removida do TypeScript. Novo `agents/chat/`. Novo `backend/src/services/chat-proxy.service.ts`. `modelTools` TypeScript reduzido às tools remanescentes.
+
+### AD-020: Precedência de credenciais de IA — env por padrão, override só com valor real (2026-05-15)
+
+**Decision:** O chat/coordinator devem usar credenciais do `.env` por padrão. Configuração de usuário (`user_ai_configs`) só é enviada/aplicada quando pelo menos um campo está preenchido com valor não vazio.
+**Reason:** Erro 401 ("Missing Authentication header") ocorria porque o serviço Python não carregava `.env` no bootstrap, recebia overrides vazios do banco/UI, ou podia usar uma chave salva no provider errado.
+**Trade-off:** Adiciona sanitização extra e bootstrap de env no serviço Python.
+**Impact:** `agents/app.py` carrega `.env` (agents/raiz/backend); `chat.controller.ts` não força fallback de provider por disponibilidade de env; `user-ai-config.service.ts` normaliza strings vazias para `null`; `chat/agent.py` sanitiza override antes de resolver provider.
+
+### AD-021: Validar compatibilidade de API key por provider (2026-05-15)
+
+**Decision:** Chaves salvas por usuário precisam ser compatíveis com o provider selecionado: OpenRouter começa com `sk-or-`; Groq começa com `gsk_`; Ollama aceita qualquer valor não vazio.
+**Reason:** A configuração `user_ai_configs` para `openrouter` estava com uma chave Groq (`gsk_...`), então o runtime enviava a chave errada para `https://openrouter.ai/api/v1` e recebia 401. A `OPENROUTER_API_KEY` correta do `.env` autenticava diretamente com status 200.
+**Trade-off:** A validação usa prefixos conhecidos dos providers, o que é simples e suficiente para impedir a troca acidental vista no projeto.
+**Impact:** `settings.controller.ts` bloqueia salvamento incompatível; `ai-provider.config.ts` e `shared/ai_provider_config.py` ignoram override incompatível quando existe fallback válido no `.env`; teste `backend/tests/ai-provider-config.test.ts` cobre o caso.
+
+### AD-027: _extract_text_from_content helper no chat agent (2026-05-16)
+
+**Decision:** Função `_extract_text_from_content(content: str | list) -> str` adicionada em `agents/chat/agent.py` para normalizar content antes de `.strip()` e antes de passar para campos `str`.
+**Reason:** Após AD-023, `content` pode ser lista. `_should_disable_tools_for_message` e montagem do `CoordinatorRunRequest` falhavam com AttributeError ou ValidationError.
+**Impact:** Fixes R-08 da wave 2 de agent-bugs-fix.
+
+### AD-028: TOOL_CALL_RESULT não envia messageId sintético (2026-05-16)
+
+**Decision:** O evento `TOOL_CALL_RESULT` do agente Python não inclui `messageId`.
+**Reason:** O ID sintético `"tool-{tool_call_id}"` não existe na tabela `messages` do banco. `assertMessageBelongsToChat` lançava exceção → proxy TypeScript enviava frame bruto com `png_base64` → frontend não reconhecia → nenhum gráfico exibido.
+**Impact:** Fixes R-09 — generate_plot agora exibe o gráfico.
+
+### AD-029: Column matching case-insensitive no plot agent (2026-05-16)
+
+**Decision:** `_run_llm_plot_task` normaliza nomes de coluna via `columns_lower = {c.lower(): c for c in columns}` antes de validar `spec.x`/`spec.y`. Erros de mismatch usam `recoverable=False`.
+**Reason:** LLM retornava `"date"` quando CSV tinha `"Date"` → PlotPlanningError(recoverable=True) → loop infinito no chat.
+**Impact:** Fixes R-10 — generate_plot com CSV converge sem loop.
+
+### AD-030: Strip image_url de mensagens não-recentes em _build_model_messages (2026-05-16)
+
+**Decision:** `_build_model_messages` identifica a última mensagem do usuário (`last_user_idx`) e filtra partes `image_url` de todas as outras mensagens.
+**Reason:** Após AD-023, imagens acumulavam no histórico e eram enviadas ao LLM em cada chamada, poluindo contexto e aumentando custo/latência.
+**Impact:** Fixes R-11 — contexto limpo para o LLM em mensagens subsequentes.
+
+### AD-022: Omitir schemas de tools em mensagens conversacionais simples (2026-05-15)
+
+**Decision:** Para saudações e mensagens curtas sem intenção clara de ferramenta, o chat agent Python não envia `tools` nem `tool_choice` ao modelo.
+**Reason:** Ollama continuava chamando `web_search` para "oi" quando recebia o schema das tools, mesmo com tentativa de bloquear tool choice.
+**Trade-off:** Mensagens curtas como perguntas vagas podem não acionar tools automaticamente; o usuário ainda pode pedir explicitamente "pesquise", "clima", "gráfico", URL etc.
+**Impact:** `agents/chat/agent.py` tem gate de intenção por mensagem; testes verificam que `tools` não é enviado para "oi".
+
+### AD-018: DuckDuckGo descartado — web_search requer API key explícita (2026-05-15)
+
+**Decision:** DuckDuckGo como fallback gratuito de busca web foi removido do escopo do Coordinator Agent. `web_search` requer `BRAVE_SEARCH_API_KEY` ou `TAVILY_API_KEY` configurada; sem chave, retorna erro explícito.
+**Reason:** Usuário optou por não adicionar dependência extra (`duckduckgo-search`). Web search sem API key é tratado como requisito de configuração, não como fallback silencioso.
+**Trade-off:** Sem API key configurada, `web_search` falha com erro claro em vez de degradar graciosamente.
+**Impact:** Nenhuma alteração em `web/service.py` para DuckDuckGo. Usuários precisam configurar BRAVE_SEARCH_API_KEY ou TAVILY_API_KEY no `.env` do serviço Python para usar busca web.
+
+### AD-023: Tipos de content aceitam str | list em ChatEnrichedMessage e AgentMessage (2026-05-15)
+
+**Decision:** `ChatEnrichedMessage.content` e `AgentMessage.content` passam de `str` para `str | list`.
+**Reason:** TypeScript `enrichMessagesWithAttachments` serializa imagens como array de partes OpenAI. Python rejeitava com 422 e travava o chat para todos os prompts futuros.
+**Trade-off:** A mudança não afeta testes existentes. OpenAI API aceita ambos os formatos nativamente.
+**Impact:** Fixes BUG-01 do agent-bugs-fix.
+
+### AD-024: Coordinator extrai base64 de imagem diretamente das mensagens (2026-05-15)
+
+**Decision:** Para `image_search`, o coordinator percorre as mensagens em ordem reversa e extrai o primeiro `data:...;base64,` encontrado em `image_url` parts do content.
+**Reason:** `CoordinatorAttachment` não tem `base64Content`. TypeScript embute a imagem no content da mensagem. Adicionar campo ao contrato seria mais invasivo.
+**Trade-off:** Suporta apenas a primeira imagem encontrada nas mensagens (MVP suficiente). Se o usuário tiver múltiplas imagens em mensagens diferentes, usa a mais recente.
+**Impact:** Fixes BUG-02 do agent-bugs-fix.
+
+### AD-025: generate_plot usa conteúdo enriquecido da mensagem como prompt (2026-05-15)
+
+**Decision:** Coordinator extrai o texto da última mensagem do usuário (incluindo `<attached_files_context>`) como prompt para o PlotRunRequest, em vez de usar apenas `request.user_message`.
+**Reason:** TypeScript embute o texto extraído dos attachments (CSV/TSV) dentro do content da mensagem via `enrichMessagesWithAttachments`. `PlotRunRequest.attachments=[]` porque TypeScript não envia attachments separados. `load_dataframe` parseia CSV/TSV diretamente do `prompt`.
+**Trade-off:** Prompt pode ficar grande se o attachment tiver muito texto. Limites existentes em `load_dataframe` protegem.
+**Impact:** Fixes BUG-03 do agent-bugs-fix.
+
+### AD-026: browser/service.py delega para run_web_extract (2026-05-15)
+
+**Decision:** `run_browser_operation` passa a ser async e chama `run_web_extract` internamente, retornando o conteúdo textual da página no novo campo `BrowserOutput.text`.
+**Reason:** Validar a URL sem buscar conteúdo era inútil — o LLM não tinha dados para responder ao usuário.
+**Trade-off:** Adiciona latência de HTTP fetch. `browser/service.py` vira wrapper de `web_extract`.
+**Impact:** Fixes BUG-04 do agent-bugs-fix.
+
 ### AD-008: Centralize Python environment/dependency files at `agents/` level (2026-05-14)
 
 **Decision:** `.venv`, `requirements.txt` and `pyproject.toml` move from `agents/plot_service` to `agents/`.
@@ -131,8 +225,9 @@
 | `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
 | `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
 
-**Status dos testes Python:** 40/40 passando (`agents/` com venv ativo).
-**Status dos testes backend:** `web-tools-wave1.test.ts` atualizado para novo comportamento sem flags.
+**Status dos testes Python:** 92/92 passando (2026-05-16, pós-wave-2 de agent-bugs-fix: AD-027/028/029/030).
+**Status dos testes backend:** `npm run build` passando; `npx tsx --test tests/ai-provider-config.test.ts` 2/2 passando (2026-05-15).
+**Status frontend:** `npm run build` passando (2026-05-15, após polish do `ChatInput`).
 
 ---
 
@@ -162,6 +257,20 @@
 **Solution:** Qualquer chamada a `getAiClient` deve receber `(preferredProvider, userConfig)`. Idem para `repairToolArgs`. Se um dos dois for omitido, o comportamento será incorreto mesmo que o outro esteja certo.
 **Prevents:** Recorrência do bug de provider — sempre passe ambos os parâmetros em conjunto.
 
+### L-004: OpenRouter 401 pode ser chave de outro provider salva no banco (2026-05-15)
+
+**Context:** OpenRouter continuava retornando erro de autenticação mesmo com `.env` correto e autenticação direta funcionando.
+**Problem:** A linha `user_ai_configs(provider='openrouter')` tinha uma chave Groq (`gsk_...`). Como a config do usuário tem prioridade, o runtime ignorava `OPENROUTER_API_KEY`.
+**Solution:** Limpar a chave errada no banco, validar prefixo no salvamento e ignorar override incompatível quando há fallback `.env`.
+**Prevents:** Diagnóstico falso de problema em URL/header OpenRouter quando a causa é estado salvo incorreto.
+
+### L-005: Alguns endpoints OpenAI-compatible ignoram `tool_choice="none"` se `tools` é enviado (2026-05-15)
+
+**Context:** Ollama pesquisava "oi" na internet mesmo após tentar bloquear tools.
+**Problem:** Enviar o schema completo de tools ainda influenciava o modelo local.
+**Solution:** Para mensagens conversacionais simples, omitir completamente `tools` e `tool_choice`.
+**Prevents:** Chamadas de tools indesejadas em saudações, small talk e mensagens curtas sem intenção operacional.
+
 ### L-001: Current frontend persists renderable tool results inside assistant message markers (2026-05-13)
 
 **Context:** Existing generated dashboard, weather, web and Metabase results are parsed from AG-UI tool results and persisted as hidden `<!--LOGOS_TOOL_RESULT:...-->` markers in assistant message content.
@@ -177,6 +286,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | Bug: `getAiClient()` sem provider em `ai.service.ts` — client HTTP sempre apontava para o provider padrão do `.env` mesmo quando outro provider estava selecionado. Fix: passar `context?.aiProvider` e `context?.userAiConfig` à chamada. | 2026-05-15 | — | ✅ |
 | 2 | Feature: User AI Provider & Model Settings — tabela `user_ai_configs`, endpoints CRUD, aba "Modelos" na UI. Configs por usuário sobrescrevem env vars. | 2026-05-15 | — | ✅ |
+| 3 | Runtime hardening: validar chaves por provider, limpar OpenRouter com chave Groq salva, omitir tools para mensagens simples no Ollama e ajustar UX do input do chat. | 2026-05-15 | `81e6806` | ✅ |
 
 ---
 
@@ -199,6 +309,17 @@
 - [x] Wave 2 (image_search): análise visual via LLM implementada em `image_search_service.py` — paridade com TypeScript completa.
 - [x] Plot agent LLM ativado: `create_plot_agent_composition` usa `OpenAIChatClient` automaticamente quando API key disponível; `_make_llm_runner(plot_agent)` delega planejamento ao MAF PlotAgent.
 - [x] Remover implementações TypeScript legadas das tools (weather, browser, web, image-search) — todas delegam diretamente ao Python.
+- [x] T1: `UserAiConfigOverride` em `shared/ai_provider_config.py` + override em `plot/agent.py` e `image_search/service.py`.
+- [x] T2: `agents/coordinator/contracts.py` — modelos Pydantic com aliases camelCase (CoordinatorRunRequest, CoordinatorContext, CoordinatorAttachment, CoordinatorAiConfig, CoordinatorRunResponse).
+- [x] T3: `agents/coordinator/agent.py` — `run_coordinator()` com LLM formatter (AsyncOpenAI) + roteamento para 6 especialistas + fallback determinístico.
+- [x] T4: Endpoint `POST /agents/coordinator/run` em `app.py`.
+- [x] T5: `agents/chat/contracts.py` — AgUiEventType (10 valores), ChatAgentRunRequest, ChatContext, ChatEnrichedMessage.
+- [x] T6: `agents/chat/agent.py` — loop de streaming AG-UI com AsyncOpenAI.
+- [x] T7: Endpoint `POST /agents/chat/run` SSE em `app.py`.
+- [x] T8: TypeScript proxy fino — `streamAgUiChatReply` delega ao Python, intercepta `generate_plot` para `persistPlotArtifact`.
+- [x] T9: Atualizar STATE.md final + MEMORY.md após T8. (`MEMORY.md` não existe no repositório atual.)
+- [x] T10: Garantir fallback de credenciais por `.env` e aplicar override do usuário apenas quando configurado.
+- [x] T11: Hardening pós-UAT — validar prefixo de API key por provider, impedir web_search desnecessário no Ollama e commitar polish de input do chat.
 
 ## Preferences
 

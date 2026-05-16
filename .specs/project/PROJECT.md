@@ -10,6 +10,7 @@
 - Migrar gradualmente tools do backend TypeScript/Mastra para agentes especializados em Python usando Microsoft Agent Framework.
 - Manter o Supervisor como ponto unico de conversa com o usuario final, delegando processamento a agentes especialistas.
 - Fazer a primeira migracao multiagente com uma tool de plot que retorna PNG inline no chat.
+- Permitir selecao robusta de provider/modelo por usuario, com fallback seguro para `.env` e validacao de credenciais por provider.
 
 ## Tech Stack
 
@@ -36,6 +37,8 @@
 - Upload and processing of text, tabular and image attachments.
 - Existing TypeScript tools for web, image search, Metabase and generated dashboards.
 - New Python plot-agent vertical slice using Microsoft Agent Framework.
+- Configuracao por usuario de provider/modelo/API key, incluindo Groq, OpenRouter e Ollama.
+- Chat agent Python com controle conservador de tools para evitar chamadas desnecessarias em mensagens conversacionais simples.
 
 **Explicitly out of scope:**
 
@@ -50,3 +53,4 @@
 - The final PNG must be displayed inline in chat, not only downloadable.
 - Plot artifacts must be persisted in the authenticated user's chat data.
 - The first implementation should be faithful to the future multiagent architecture, not only a mock.
+- Credenciais salvas por usuario nao podem sobrescrever o `.env` quando vazias ou incompatíveis com o provider selecionado.
