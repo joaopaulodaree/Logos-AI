@@ -667,7 +667,7 @@ export function ChatWindow() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
 
-  const handleSendMessage = async (content: string, pendingAttachments: PendingAttachment[] = [], webSearch = false) => {
+  const handleSendMessage = async (content: string, pendingAttachments: PendingAttachment[] = []) => {
     const trimmed = content.trim();
     const validPendingAttachments = pendingAttachments.filter(
       attachment => attachment.status !== 'error'
@@ -1058,7 +1058,7 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      }, language, selectedProvider, webSearch);
+      }, language, selectedProvider, true);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>
