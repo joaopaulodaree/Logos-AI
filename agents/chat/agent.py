@@ -114,6 +114,51 @@ def _map_tool_name_to_coordinator(tool_name: str) -> str:
     return tool_name
 
 
+def _build_coordinator_request(
+    request: ChatAgentRunRequest,
+    tool_call: dict,
+    parsed_args: dict,
+) -> CoordinatorRunRequest:
+    return CoordinatorRunRequest(
+        request_id=request.request_id,
+        tool=_map_tool_name_to_coordinator(tool_call["name"]),
+        user_message=_extract_text_from_content(request.context.messages[-1].content) if request.context.messages else "",
+        context=CoordinatorContext.model_validate(
+            {
+                "chatId": request.context.chat_id,
+                "userId": request.context.user_id,
+                "locale": request.context.locale,
+                "messages": [
+                    {"id": m.id, "role": m.role, "content": m.content}
+                    for m in request.context.messages
+                ],
+                "attachments": [
+                    attachment.model_dump(by_alias=True)
+                    for message in request.context.messages
+                    for attachment in message.attachments
+                ],
+            }
+        ),
+        ai_provider=request.ai_provider,
+        ai_config=request.ai_config,
+        tool_params=parsed_args,
+    )
+
+
+def _model_content_for_tool_result(tool_name: str, tool_result: dict) -> str:
+    """Return the tool result JSON the LLM sees, with generate_plot binary stripped."""
+    if tool_name == "generate_plot" and tool_result.get("status") == "ready":
+        model_result = {k: v for k, v in tool_result.items() if k != "png_base64"}
+        model_result["message"] = (
+            "Gráfico gerado e exibido ao usuário com sucesso. "
+            "Confirme em uma frase curta que o gráfico foi criado. "
+            "NÃO inclua imagens, markdown de imagem, descrições visuais "
+            "ou disclaimers sobre não conseguir visualizar o gráfico."
+        )
+        return json.dumps(model_result, ensure_ascii=False)
+    return json.dumps(tool_result, ensure_ascii=False)
+
+
 def _normalize_optional(value: str | None) -> str | None:
     if value is None:
         return None
@@ -306,48 +351,10 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                 except json.JSONDecodeError:
                     parsed_args = {}
 
-                coordinator_request = CoordinatorRunRequest(
-                    request_id=request.request_id,
-                    tool=_map_tool_name_to_coordinator(tool_call["name"]),
-                    user_message=_extract_text_from_content(request.context.messages[-1].content) if request.context.messages else "",
-                    context=CoordinatorContext.model_validate(
-                        {
-                            "chatId": request.context.chat_id,
-                            "userId": request.context.user_id,
-                            "locale": request.context.locale,
-                            "messages": [
-                                {"id": m.id, "role": m.role, "content": m.content}
-                                for m in request.context.messages
-                            ],
-                            "attachments": [
-                                attachment.model_dump(by_alias=True)
-                                for message in request.context.messages
-                                for attachment in message.attachments
-                            ],
-                        }
-                    ),
-                    ai_provider=request.ai_provider,
-                    ai_config=request.ai_config,
-                    tool_params=parsed_args,
-                )
+                coordinator_request = _build_coordinator_request(request, tool_call, parsed_args)
                 tool_result = await run_coordinator(coordinator_request)
                 tool_content = json.dumps(tool_result, ensure_ascii=False)
-
-                # Strip png_base64 from what the LLM sees: the model doesn't need the
-                # base64 blob and it causes it to retry thinking the chart wasn't shown.
-                # Note: PlotRunResponse.png_base64 has no alias, so model_dump(by_alias=True)
-                # still produces "png_base64" (snake_case).
-                if tool_name == "generate_plot" and tool_result.get("status") == "ready":
-                    model_result = {k: v for k, v in tool_result.items() if k != "png_base64"}
-                    model_result["message"] = (
-                        "Gráfico gerado e exibido ao usuário com sucesso. "
-                        "Confirme em uma frase curta que o gráfico foi criado. "
-                        "NÃO inclua imagens, markdown de imagem, descrições visuais "
-                        "ou disclaimers sobre não conseguir visualizar o gráfico."
-                    )
-                    model_content = json.dumps(model_result, ensure_ascii=False)
-                else:
-                    model_content = tool_content
+                model_content = _model_content_for_tool_result(tool_name, tool_result)
 
                 yield _sse_event(
                     AgUiEventType.TOOL_CALL_RESULT.value,
