@@ -86,6 +86,8 @@ def _sse_event(event_type: str, **kwargs) -> str:
 
 def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
     model_messages: list[dict] = [{"role": "system", "content": TOOL_USE_GUIDANCE}]
+    if request.context.enable_web_search:
+        model_messages.append({"role": "system", "content": "O usuário ativou a busca web para esta mensagem. Você DEVE chamar web_search pelo menos uma vez antes de responder, mesmo que julgue conhecer a resposta."})
     if request.context.user_instructions:
         model_messages.append({"role": "system", "content": request.context.user_instructions})
     if request.context.project_context:

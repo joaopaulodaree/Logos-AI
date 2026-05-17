@@ -35,6 +35,7 @@ class ChatContext(AliasedModel):
     locale: str = "pt-BR"
     project_context: str | None = Field(default=None, alias="projectContext")
     user_instructions: str | None = Field(default=None, alias="userInstructions")
+    enable_web_search: bool = Field(default=False, alias="enableWebSearch")
     messages: list[ChatEnrichedMessage] = Field(default_factory=list)
 
 

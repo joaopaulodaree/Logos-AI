@@ -687,6 +687,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
     runId: z.string().optional(),
     parentRunId: z.string().optional(),
     aiProvider: z.string().optional(),
+    enableWebSearch: z.boolean().optional(),
     messages: z.array(agUiMessageSchema).min(1),
   });
 
@@ -787,6 +788,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
             ].join('\n\n')
           : undefined,
         userInstructions: userSettings?.instructions ?? undefined,
+        enableWebSearch: parsed.data.enableWebSearch ?? false,
         messages: enrichedMessages,
       },
       aiProvider: selectedAiProvider,
