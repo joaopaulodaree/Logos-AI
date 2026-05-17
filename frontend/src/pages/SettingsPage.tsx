@@ -334,7 +334,7 @@ export function SettingsPage() {
     <MainLayout>
       <div className="settings-page">
         <header className="settings-hero">
-          <button className="settings-back" onClick={() => navigate('/')}>
+          <button className="settings-back" onClick={() => navigate('/chat')}>
             <ArrowLeft size={16} />
             {t(language, 'settings.backToChat')}
           </button>
