@@ -3,12 +3,17 @@
    ============================================================ */
 
 .landing-page {
-  min-height: 100vh;
+  width: 100%;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   position: relative;
   z-index: 2;
   font-family: var(--sans);
+  /* smooth scroll for anchor links */
+  scroll-behavior: smooth;
 }
 
 /* ── Nav ─────────────────────────────────────────────────── */
@@ -495,11 +500,11 @@
 /* ── Footer ──────────────────────────────────────────────── */
 .lp-footer {
   margin-top: 0;
-  padding: 80px 40px 40px;
+  padding: 80px 40px 48px;
   border-top: 1px solid var(--line);
   background: linear-gradient(to bottom, transparent, var(--bg-1));
   position: relative;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .lp-footer-orn {
@@ -509,6 +514,7 @@
   pointer-events: none;
   opacity: 0.4;
   color: var(--acc);
+  overflow: hidden;
 }
 
 .lp-footer-inner {
@@ -517,6 +523,7 @@
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;
   gap: 60px;
+  align-items: start;
 }
 
 .lp-footer-brand {
@@ -541,6 +548,11 @@
 }
 
 .lp-footer-tag em { color: var(--acc); }
+
+.lp-footer-col {
+  display: flex;
+  flex-direction: column;
+}
 
 .lp-footer-col h4 {
   font-family: var(--mono);
@@ -573,7 +585,7 @@
 
 .lp-footer-bottom {
   max-width: 1280px;
-  margin: 60px auto 0;
+  margin: 48px auto 0;
   padding-top: 28px;
   border-top: 1px solid var(--line);
   display: flex;
@@ -606,7 +618,7 @@
   .lp-hero-sub { font-size: 17px; }
   .demo-body { height: 460px; }
 
-  .lp-footer { padding: 50px 22px 30px; }
+  .lp-footer { padding: 50px 22px 36px; }
   .lp-footer-inner {
     grid-template-columns: 1fr 1fr;
     gap: 36px;
@@ -618,6 +630,10 @@
   .lp-hero-title { font-size: clamp(38px, 11vw, 60px); }
   .lp-hero-meta { font-size: 10px; }
   .lp-hero-foot { gap: 14px; }
-  .lp-footer-inner { grid-template-columns: 1fr; }
+  .lp-footer-inner {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .lp-footer-brand { grid-column: 1 / -1; }
   .lp-nav-login { display: none; }
 }
