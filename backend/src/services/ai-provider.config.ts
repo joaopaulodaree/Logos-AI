@@ -5,8 +5,9 @@ export type AiProvider = 'groq' | 'openrouter' | 'ollama';
 
 type ProviderDef = { defaultBaseUrl: string; defaultModel: string; apiKeyPrefix?: string };
 
+// providers.json is kept in sync with agents/shared/providers.json — update both when adding a provider.
 const _PROVIDERS = JSON.parse(
-  readFileSync(resolve(__dirname, '../../../agents/shared/providers.json'), 'utf-8')
+  readFileSync(resolve(__dirname, '../../providers.json'), 'utf-8')
 ) as Record<AiProvider, ProviderDef>;
 
 type AiProviderConfig = {
