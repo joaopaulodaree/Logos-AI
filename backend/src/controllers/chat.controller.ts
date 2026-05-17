@@ -28,7 +28,7 @@ import { getUserSettings } from '../services/user-settings.service.js';
 import { getUserAiConfig } from '../services/user-ai-config.service.js';
 import { enrichMessagesWithAttachments } from '../services/attachment-context.service.js';
 import { getProjectContextForChat } from '../services/projects.repository.js';
-import { streamChatAgent } from '../services/chat-agent.client.js';
+import { streamChatAgent } from '../services/chat-agent-gateway.js';
 import { proxyChatStream } from '../services/chat-proxy.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
