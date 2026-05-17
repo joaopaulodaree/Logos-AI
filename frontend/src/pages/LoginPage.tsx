@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, User, Eye, EyeOff, AlertCircle, Zap } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { t } from '../i18n';
@@ -17,10 +17,13 @@ function getPasswordStrength(password: string): { level: number; label: Strength
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login, register, settings } = useAuth();
   const language = settings.language;
 
-  const [tab, setTab] = useState<Tab>('login');
+  const [tab, setTab] = useState<Tab>(() =>
+    searchParams.get('tab') === 'register' ? 'register' : 'login'
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -80,7 +83,7 @@ export function LoginPage() {
       } else {
         await register({ name, email, password });
       }
-      navigate('/', { replace: true });
+      navigate('/chat', { replace: true });
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : t(language, 'login.unknownError'));
     } finally {
