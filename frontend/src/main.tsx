@@ -9,6 +9,12 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
+        <div className="logos-atmosphere">
+          <div className="logos-blob logos-blob-a" />
+          <div className="logos-blob logos-blob-b" />
+          <div className="logos-blob logos-blob-c" />
+        </div>
+        <div className="logos-grain" />
         <App />
       </AuthProvider>
     </BrowserRouter>
