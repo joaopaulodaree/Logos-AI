@@ -287,7 +287,6 @@ export function ChatMessage({
               )}
               {plotImage && <PlotImageCard plotImage={plotImage} chatId={chatId} />}
               {query && <MetabaseQueryCard query={query} />}
-              {webSources && <WebSourcesCard webSources={webSources} />}
 
               <div className="markdown-body">
                 <ReactMarkdown
@@ -318,6 +317,8 @@ export function ChatMessage({
                   {markdownContent}
                 </ReactMarkdown>
               </div>
+
+              {webSources && <WebSourcesCard webSources={webSources} />}
 
               <div className="message-actions" aria-label={t(language, 'message.messageActions')}>
                 <button
