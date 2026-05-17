@@ -147,16 +147,16 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   function openChat(chatId: string | null) {
     selectChat(chatId);
 
-    if (location.pathname !== '/') {
-      navigate('/');
+    if (location.pathname !== '/chat') {
+      navigate('/chat');
     }
   }
 
   function openProject(projectId: string) {
     selectProject(projectId);
 
-    if (location.pathname !== '/') {
-      navigate('/');
+    if (location.pathname !== '/chat') {
+      navigate('/chat');
     }
   }
 
