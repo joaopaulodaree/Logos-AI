@@ -1,4 +1,13 @@
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+
 export type AiProvider = 'groq' | 'openrouter' | 'ollama';
+
+type ProviderDef = { defaultBaseUrl: string; defaultModel: string; apiKeyPrefix?: string };
+
+const _PROVIDERS = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../agents/shared/providers.json'), 'utf-8')
+) as Record<AiProvider, ProviderDef>;
 
 type AiProviderConfig = {
   provider: AiProvider;
@@ -8,22 +17,12 @@ type AiProviderConfig = {
   defaultHeaders?: Record<string, string>;
 };
 
-const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-const DEFAULT_GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
-
-const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-const DEFAULT_OPENROUTER_MODEL = 'qwen/qwen3.5-9b';
-const DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1';
-const DEFAULT_OLLAMA_MODEL = 'llama3.1:8b';
-
 export function readAiProvider(value: string | undefined): AiProvider {
   const normalized = value?.trim().toLowerCase();
-
   if (!normalized) return 'groq';
   if (normalized === 'groq' || normalized === 'openrouter' || normalized === 'ollama') {
     return normalized;
   }
-
   throw new Error('AI_PROVIDER deve ser "groq", "openrouter" ou "ollama".');
 }
 
@@ -46,9 +45,9 @@ function readApiKey(provider: AiProvider, env: NodeJS.ProcessEnv) {
 export function isAiApiKeyCompatible(provider: AiProvider, apiKey: string) {
   const normalized = apiKey.trim();
   if (!normalized) return true;
-  if (provider === 'openrouter') return normalized.startsWith('sk-or-');
-  if (provider === 'groq') return normalized.startsWith('gsk_');
-  return true;
+  const prefix = _PROVIDERS[provider]?.apiKeyPrefix;
+  if (!prefix) return true;
+  return normalized.startsWith(prefix);
 }
 
 export type UserAiConfigOverride = {
@@ -63,6 +62,7 @@ export function getAiProviderConfig(
   userConfig?: UserAiConfigOverride
 ): AiProviderConfig {
   const provider = preferredProvider ?? readAiProvider(env.AI_PROVIDER);
+  const p = _PROVIDERS[provider];
   const envApiKey = readApiKey(provider, env);
   const userApiKey = userConfig?.apiKey?.trim();
   const apiKey = userApiKey && isAiApiKeyCompatible(provider, userApiKey) ? userApiKey : envApiKey;
@@ -81,8 +81,8 @@ export function getAiProviderConfig(
     return {
       provider,
       apiKey,
-      baseURL: userConfig?.baseUrl || env.OPENROUTER_BASE_URL || env.AI_BASE_URL || DEFAULT_OPENROUTER_BASE_URL,
-      model: userConfig?.model || env.OPENROUTER_MODEL || env.AI_MODEL || DEFAULT_OPENROUTER_MODEL,
+      baseURL: userConfig?.baseUrl || env.OPENROUTER_BASE_URL || env.AI_BASE_URL || p.defaultBaseUrl,
+      model: userConfig?.model || env.OPENROUTER_MODEL || env.AI_MODEL || p.defaultModel,
       defaultHeaders: {
         ...(env.OPENROUTER_SITE_URL ? { 'HTTP-Referer': env.OPENROUTER_SITE_URL } : {}),
         ...(env.OPENROUTER_APP_NAME ? { 'X-Title': env.OPENROUTER_APP_NAME } : {}),
@@ -94,16 +94,16 @@ export function getAiProviderConfig(
     return {
       provider,
       apiKey,
-      baseURL: userConfig?.baseUrl || env.OLLAMA_BASE_URL || env.AI_BASE_URL || DEFAULT_OLLAMA_BASE_URL,
-      model: userConfig?.model || env.OLLAMA_MODEL || env.AI_MODEL || DEFAULT_OLLAMA_MODEL,
+      baseURL: userConfig?.baseUrl || env.OLLAMA_BASE_URL || env.AI_BASE_URL || p.defaultBaseUrl,
+      model: userConfig?.model || env.OLLAMA_MODEL || env.AI_MODEL || p.defaultModel,
     };
   }
 
   return {
     provider,
     apiKey,
-    baseURL: userConfig?.baseUrl || env.GROQ_BASE_URL || env.AI_BASE_URL || DEFAULT_GROQ_BASE_URL,
-    model: userConfig?.model || env.GROQ_MODEL || env.AI_MODEL || DEFAULT_GROQ_MODEL,
+    baseURL: userConfig?.baseUrl || env.GROQ_BASE_URL || env.AI_BASE_URL || p.defaultBaseUrl,
+    model: userConfig?.model || env.GROQ_MODEL || env.AI_MODEL || p.defaultModel,
   };
 }
 

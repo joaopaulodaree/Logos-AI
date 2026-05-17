@@ -1,14 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
-DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
-DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_OPENROUTER_MODEL = "qwen/qwen3.5-9b"
-DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
-DEFAULT_OLLAMA_MODEL = "llama3.2"
+_PROVIDERS: dict = json.loads((Path(__file__).parent / "providers.json").read_text())
 
 
 class AiProviderConfig:
@@ -31,9 +28,10 @@ def read_ai_provider(value: str | None) -> str:
     normalized = (value or "").strip().lower()
     if not normalized:
         return "groq"
-    if normalized in {"groq", "openrouter", "ollama"}:
+    if normalized in _PROVIDERS:
         return normalized
-    raise ValueError(f'AI_PROVIDER deve ser "groq", "openrouter" ou "ollama", recebeu: {value!r}')
+    valid = ", ".join(f'"{p}"' for p in _PROVIDERS)
+    raise ValueError(f"AI_PROVIDER deve ser {valid}, recebeu: {value!r}")
 
 
 def _read_nonempty_env(name: str) -> str | None:
@@ -45,15 +43,17 @@ def _read_nonempty_env(name: str) -> str | None:
 
 
 def _is_api_key_compatible(provider: str, api_key: str) -> bool:
-    if provider == "openrouter":
-        return api_key.startswith("sk-or-")
-    if provider == "groq":
-        return api_key.startswith("gsk_")
-    return True
+    prefix = _PROVIDERS.get(provider, {}).get("apiKeyPrefix")
+    if prefix is None:
+        return True
+    return api_key.startswith(prefix)
 
 
 def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderConfig:
     provider = preferred_provider or read_ai_provider(os.environ.get("AI_PROVIDER"))
+    p = _PROVIDERS[provider]
+    default_base_url: str = p["defaultBaseUrl"]
+    default_model: str = p["defaultModel"]
 
     if provider == "openrouter":
         api_key = _read_nonempty_env("OPENROUTER_API_KEY") or _read_nonempty_env("AI_API_KEY")
@@ -67,8 +67,8 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
         return AiProviderConfig(
             provider="openrouter",
             api_key=api_key,
-            base_url=os.environ.get("OPENROUTER_BASE_URL") or os.environ.get("AI_BASE_URL") or DEFAULT_OPENROUTER_BASE_URL,
-            model=os.environ.get("OPENROUTER_MODEL") or os.environ.get("AI_MODEL") or DEFAULT_OPENROUTER_MODEL,
+            base_url=os.environ.get("OPENROUTER_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
+            model=os.environ.get("OPENROUTER_MODEL") or os.environ.get("AI_MODEL") or default_model,
             default_headers=headers,
         )
 
@@ -77,8 +77,8 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
         return AiProviderConfig(
             provider="ollama",
             api_key=api_key,
-            base_url=os.environ.get("OLLAMA_BASE_URL") or os.environ.get("AI_BASE_URL") or DEFAULT_OLLAMA_BASE_URL,
-            model=os.environ.get("OLLAMA_MODEL") or os.environ.get("AI_MODEL") or DEFAULT_OLLAMA_MODEL,
+            base_url=os.environ.get("OLLAMA_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
+            model=os.environ.get("OLLAMA_MODEL") or os.environ.get("AI_MODEL") or default_model,
         )
 
     # default: groq
@@ -88,8 +88,8 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
     return AiProviderConfig(
         provider="groq",
         api_key=api_key,
-        base_url=os.environ.get("GROQ_BASE_URL") or os.environ.get("AI_BASE_URL") or DEFAULT_GROQ_BASE_URL,
-        model=os.environ.get("GROQ_MODEL") or os.environ.get("AI_MODEL") or DEFAULT_GROQ_MODEL,
+        base_url=os.environ.get("GROQ_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
+        model=os.environ.get("GROQ_MODEL") or os.environ.get("AI_MODEL") or default_model,
     )
 
 
@@ -120,15 +120,12 @@ def get_ai_provider_config_with_override(
             raise
         if not _is_api_key_compatible(provider, override.api_key):
             raise RuntimeError(f"API key incompatível com o provedor {provider}.")
-        _defaults = {
-            "openrouter": (DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL),
-            "ollama": (DEFAULT_OLLAMA_BASE_URL, DEFAULT_OLLAMA_MODEL),
-        }.get(provider, (DEFAULT_GROQ_BASE_URL, DEFAULT_GROQ_MODEL))
+        p = _PROVIDERS[provider]
         config = AiProviderConfig(
             provider=provider,
             api_key=override.api_key,
-            base_url=os.environ.get("AI_BASE_URL") or _defaults[0],
-            model=os.environ.get("AI_MODEL") or _defaults[1],
+            base_url=os.environ.get("AI_BASE_URL") or p["defaultBaseUrl"],
+            model=os.environ.get("AI_MODEL") or p["defaultModel"],
         )
 
     if override is None:
