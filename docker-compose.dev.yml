@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: logos-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: logos_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: node:22-alpine
+    container_name: logos-ai-backend
+    working_dir: /app
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env.example
+        required: true
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/logos_ai
+      CORS_ORIGIN: http://localhost:5173
+      CHAT_AGENT_BASE_URL: http://agents:8001
+      WEB_AGENT_BASE_URL: http://agents:8001
+      IMAGE_AGENT_BASE_URL: http://agents:8001
+      BROWSER_AGENT_BASE_URL: http://agents:8001
+      WEATHER_AGENT_BASE_URL: http://agents:8001
+      PLOT_AGENT_BASE_URL: http://agents:8001
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    command: sh -c "npm install && npx tsx watch src/server.ts"
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agents:
+    image: python:3.11-slim
+    container_name: logos-ai-agents
+    working_dir: /app
+    restart: unless-stopped
+    env_file:
+      - path: ./agents/.env.example
+        required: true
+      - path: ./agents/.env
+        required: false
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+    volumes:
+      - ./agents:/app
+    command: sh -c "pip install --quiet -r requirements.txt && uvicorn app:app --reload --host 0.0.0.0 --port 8001"
+    ports:
+      - "8001:8001"
+
+  frontend:
+    image: node:22-alpine
+    container_name: logos-ai-frontend
+    working_dir: /app
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    command: sh -c "npm install && npx vite --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  backend_node_modules:
+  frontend_node_modules:

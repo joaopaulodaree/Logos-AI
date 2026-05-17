@@ -22,7 +22,10 @@ services:
     container_name: logos-ai-backend
     restart: unless-stopped
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env.example
+        required: true
+      - path: ./backend/.env
+        required: false
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/logos_ai
       CORS_ORIGIN: http://localhost:5173
@@ -44,7 +47,10 @@ services:
     container_name: logos-ai-agents
     restart: unless-stopped
     env_file:
-      - ./agents/.env
+      - path: ./agents/.env.example
+        required: true
+      - path: ./agents/.env
+        required: false
     environment:
       OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
     ports:
