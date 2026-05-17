@@ -28,7 +28,7 @@ services:
         required: false
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/logos_ai
-      CORS_ORIGIN: http://localhost:5173
+      CORS_ORIGIN: "*"
       CHAT_AGENT_BASE_URL: http://agents:8001
       WEB_AGENT_BASE_URL: http://agents:8001
       IMAGE_AGENT_BASE_URL: http://agents:8001
@@ -60,7 +60,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:3001
+        VITE_API_URL: /api
     container_name: logos-ai-frontend
     restart: unless-stopped
     ports:
