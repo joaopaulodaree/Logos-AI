@@ -758,7 +758,8 @@ export async function streamAgUiChatReply(
   messages: ChatMessagePayload[],
   handlers: StreamHandlers,
   language: UserLanguage = 'pt-BR',
-  aiProvider?: AiProvider
+  aiProvider?: AiProvider,
+  enableWebSearch?: boolean
 ) {
   const resolvedLanguage = language || loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
@@ -774,6 +775,7 @@ export async function streamAgUiChatReply(
       threadId: chatId,
       aiProvider,
       messages,
+      ...(enableWebSearch ? { enableWebSearch: true } : {}),
     }),
     signal: handlers.signal,
   });

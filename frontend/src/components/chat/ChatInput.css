@@ -87,6 +87,44 @@
 .attach-button:active { transform: scale(0.94); }
 .attach-button:disabled { cursor: not-allowed; opacity: 0.45; }
 
+/* ── Web search chip ─────────────────────────────────── */
+.web-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--t-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  transition: border-color 0.2s, background 0.2s, color 0.2s, box-shadow 0.2s;
+  flex-shrink: 0;
+}
+
+.web-chip:hover:not(:disabled) {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--acc-soft);
+}
+
+.web-chip.on {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  color: var(--acc);
+  box-shadow: 0 0 0 2px var(--acc-ring);
+}
+
+.web-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ── Provider picker ─────────────────────────────────── */
 .provider-menu { position: relative; }
 

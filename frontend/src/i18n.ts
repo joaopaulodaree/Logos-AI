@@ -140,6 +140,9 @@ type TranslationKey =
   | 'chatinput.typeMessage'
   | 'chatinput.stopResponse'
   | 'chatinput.sendMessage'
+  | 'chatinput.web'
+  | 'chatinput.webSearchOn'
+  | 'chatinput.webSearchOff'
   | 'message.editActions'
   | 'message.cancelEdit'
   | 'message.saveAndResend'
@@ -382,6 +385,9 @@ const ptBR: TranslationMap = {
   'chatinput.typeMessage': 'Digite sua mensagem...',
   'chatinput.stopResponse': 'Parar resposta',
   'chatinput.sendMessage': 'Enviar mensagem',
+  'chatinput.web': 'Web',
+  'chatinput.webSearchOn': 'Desativar busca web',
+  'chatinput.webSearchOff': 'Ativar busca web',
   'message.editActions': 'Acoes da edicao',
   'message.cancelEdit': 'Cancelar edicao',
   'message.saveAndResend': 'Salvar e reenviar',
@@ -623,6 +629,9 @@ const enUS: TranslationMap = {
   'chatinput.typeMessage': 'Type your message...',
   'chatinput.stopResponse': 'Stop response',
   'chatinput.sendMessage': 'Send message',
+  'chatinput.web': 'Web',
+  'chatinput.webSearchOn': 'Disable web search',
+  'chatinput.webSearchOff': 'Enable web search',
   'message.editActions': 'Edit actions',
   'message.cancelEdit': 'Cancel edit',
   'message.saveAndResend': 'Save and resend',

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ChangeEvent,
 } from 'react';
-import { AlertCircle, ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, ChevronDown, FileText, Globe2, Paperclip, Square, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
 import './ChatInput.css';
@@ -21,7 +21,7 @@ export type PendingAttachment = {
 };
 
 interface ChatInputProps {
-  onSend: (message: string, files: PendingAttachment[]) => void;
+  onSend: (message: string, files: PendingAttachment[], webSearch: boolean) => void;
   onStop?: () => void;
   isStreaming?: boolean;
   selectedProvider: AiProvider;
@@ -89,6 +89,7 @@ export function ChatInput({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isProviderMenuOpen, setIsProviderMenuOpen] = useState(false);
+  const [webSearch, setWebSearch] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
@@ -116,9 +117,10 @@ export function ChatInput({
     const validAttachments = attachments.filter((attachment) => attachment.status !== 'error');
 
     if (input.trim() || validAttachments.length > 0) {
-      onSend(input, attachments);
+      onSend(input, attachments, webSearch);
       setInput('');
       setAttachments([]);
+      setWebSearch(false);
       setIsProviderMenuOpen(false);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
@@ -286,6 +288,18 @@ export function ChatInput({
               title={t(language, 'chatinput.addFiles')}
             >
               <Paperclip size={19} />
+            </button>
+
+            <button
+              type="button"
+              className={`web-chip${webSearch ? ' on' : ''}`}
+              onClick={() => setWebSearch(v => !v)}
+              disabled={isStreaming}
+              aria-pressed={webSearch}
+              title={webSearch ? t(language, 'chatinput.webSearchOn') : t(language, 'chatinput.webSearchOff')}
+            >
+              <Globe2 size={11} strokeWidth={1.8} />
+              {t(language, 'chatinput.web')}
             </button>
 
             <div className="provider-menu" ref={providerMenuRef}>
