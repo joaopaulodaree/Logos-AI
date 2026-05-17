@@ -25,7 +25,7 @@ import {
 import { getPlotArtifactForDisplay } from '../services/plot-artifacts.repository.js';
 import { readAiProvider, type AiProvider } from '../services/ai-provider.config.js';
 import { getUserSettings } from '../services/user-settings.service.js';
-import { getUserAiConfig } from '../services/user-ai-config.service.js';
+import { getUserAiConfigOverride } from '../services/user-ai-config.service.js';
 import { enrichMessagesWithAttachments } from '../services/attachment-context.service.js';
 import { getProjectContextForChat } from '../services/projects.repository.js';
 import { streamChatAgent } from '../services/chat-agent-gateway.js';
@@ -732,15 +732,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
       })()
     : null;
   const selectedAiProvider: AiProvider = requestedProvider ?? userSettings.aiProvider;
-  const userAiConfig = await getUserAiConfig(user.id, selectedAiProvider);
-  const aiConfigOverride =
-    userAiConfig && (userAiConfig.apiKey || userAiConfig.model || userAiConfig.baseUrl)
-      ? {
-          apiKey: userAiConfig.apiKey,
-          model: userAiConfig.model,
-          baseUrl: userAiConfig.baseUrl,
-        }
-      : undefined;
+  const aiConfigOverride = await getUserAiConfigOverride(user.id, selectedAiProvider);
 
   reply.raw.on('close', () => {
     abortController.abort();

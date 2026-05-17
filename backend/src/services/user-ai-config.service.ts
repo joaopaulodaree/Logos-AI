@@ -81,6 +81,15 @@ export async function upsertUserAiConfig(
   return mapRow(row);
 }
 
+export async function getUserAiConfigOverride(
+  userId: string,
+  provider: AiProvider
+): Promise<{ apiKey: string | null; model: string | null; baseUrl: string | null } | undefined> {
+  const config = await getUserAiConfig(userId, provider);
+  if (!config || (!config.apiKey && !config.model && !config.baseUrl)) return undefined;
+  return { apiKey: config.apiKey, model: config.model, baseUrl: config.baseUrl };
+}
+
 export async function deleteUserAiConfig(userId: string, provider: AiProvider): Promise<void> {
   await db
     .prepare(`DELETE FROM user_ai_configs WHERE user_id = ? AND provider = ?`)
