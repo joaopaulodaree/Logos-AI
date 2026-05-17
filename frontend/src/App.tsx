@@ -1,19 +1,29 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GenerateDashboardReplayPage } from './pages/GenerateDashboardReplayPage';
 import { PrivateRoute } from './components/auth/PrivateRoute';
 import { ChatProvider } from './contexts/ChatContext';
+import { useAuth } from './contexts/AuthContext';
 import './styles/App.css';
+
+function PublicRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return <div className="auth-loading"><div className="auth-loading-spinner" /></div>;
+  if (isAuthenticated) return <Navigate to="/chat" replace />;
+  return <>{children}</>;
+}
 
 function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
+      <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
       <Route path="/replay/generate-dashboard" element={<GenerateDashboardReplayPage />} />
       <Route
-        path="/"
+        path="/chat"
         element={
           <PrivateRoute>
             <ChatProvider>
@@ -33,7 +43,7 @@ function App() {
         }
       />
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="/chat" replace />} />
     </Routes>
   );
 }
