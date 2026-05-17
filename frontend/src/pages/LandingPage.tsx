@@ -30,18 +30,18 @@ const COPY = {
       {
         title: 'Acadêmico',
         links: [
-          { label: 'UFLA · SI', href: 'https://ufla.br' },
-          { label: 'Documentação', href: '#' },
-          { label: 'Repositório', href: 'https://github.com/joaopaulodare/TCC' },
+          { label: 'UFLA · SI', href: 'https://dcc.ufla.br' },
+          { label: 'Documentação', href: 'https://github.com/joaopaulodaree/TCC/blob/main/README.md' },
+          { label: 'Repositório', href: 'https://github.com/joaopaulodaree/TCC' },
         ],
       },
       {
         title: 'Contato',
         links: [
           { label: 'Email', href: 'mailto:joaopaulodare@gmail.com' },
-          { label: 'GitHub', href: 'https://github.com/joaopaulodare' },
-          { label: 'LinkedIn', href: '#' },
-          { label: 'Bug report', href: '#' },
+          { label: 'GitHub', href: 'https://github.com/joaopaulodaree' },
+          { label: 'LinkedIn', href: 'https://linkedin.com/in/joaopaulodare' },
+          { label: 'Bug report', href: 'https://github.com/joaopaulodaree/TCC/issues' },
         ],
       },
     ],
@@ -71,18 +71,18 @@ const COPY = {
       {
         title: 'Academic',
         links: [
-          { label: 'UFLA · IS', href: 'https://ufla.br' },
-          { label: 'Documentation', href: '#' },
-          { label: 'Repository', href: 'https://github.com/joaopaulodare/TCC' },
+          { label: 'UFLA · IS', href: 'https://dcc.ufla.br' },
+          { label: 'Documentation', href: 'https://github.com/joaopaulodaree/TCC/blob/main/README.md' },
+          { label: 'Repository', href: 'https://github.com/joaopaulodaree/TCC' },
         ],
       },
       {
         title: 'Contact',
         links: [
           { label: 'Email', href: 'mailto:joaopaulodare@gmail.com' },
-          { label: 'GitHub', href: 'https://github.com/joaopaulodare' },
-          { label: 'LinkedIn', href: '#' },
-          { label: 'Bug report', href: '#' },
+          { label: 'GitHub', href: 'https://github.com/joaopaulodaree' },
+          { label: 'LinkedIn', href: 'https://linkedin.com/in/joaopaulodare' },
+          { label: 'Bug report', href: 'https://github.com/joaopaulodaree/TCC/issues' },
         ],
       },
     ],
