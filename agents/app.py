@@ -18,6 +18,16 @@ from chat.agent import stream_chat_reply
 from chat.contracts import ChatAgentRunRequest
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
+from metabase.contracts import MetabaseRunRequest, MetabaseRunResponse, MetabaseConfig
+from metabase.service import (
+    run_metabase_search,
+    run_list_dashboards,
+    run_get_dashboard,
+    run_list_cards,
+    run_get_card,
+    run_list_databases,
+    run_preview_query,
+)
 from plot.agent import run_plot_request
 from plot.contracts import PlotError, PlotRunRequest, PlotRunResponse
 from weather.contracts import WeatherRunRequest, WeatherRunResponse
@@ -197,6 +207,34 @@ async def run_weather(request: WeatherRunRequest) -> WeatherRunResponse:
             status_code=500,
             content={"error": "Serviço de clima temporariamente indisponível."},
         )
+
+
+@app.post("/agents/metabase/run")
+async def run_metabase(request: MetabaseRunRequest) -> dict:
+    config = request.metabase_config or MetabaseConfig()
+    params = request.tool_params
+    try:
+        if request.tool == "search_metabase":
+            result = await run_metabase_search(params.get("query", ""), config)
+        elif request.tool == "list_dashboards":
+            result = await run_list_dashboards(config)
+        elif request.tool == "list_cards":
+            result = await run_list_cards(config)
+        elif request.tool == "list_databases":
+            result = await run_list_databases(config)
+        elif request.tool == "get_dashboard":
+            result = await run_get_dashboard(int(params.get("dashboardId", 0)), params.get("filters"), config)
+        elif request.tool == "get_card":
+            result = await run_get_card(int(params.get("cardId", 0)), config)
+        elif request.tool == "preview_metabase_query":
+            result = await run_preview_query(int(params.get("databaseId", 0)), params.get("sql", ""), config)
+        else:
+            return {"tool": request.tool, "output": {}, "success": False, "message": f"Unknown tool: {request.tool}"}
+        output = result.model_dump(by_alias=True, exclude_none=True)
+        return {"tool": request.tool, "output": output, "success": result.status == "ready", "message": result.message}
+    except Exception as exc:
+        logger.exception("metabase_run_unhandled_exception tool=%s", request.tool)
+        return {"tool": request.tool, "output": {}, "success": False, "message": str(exc)}
 
 
 @app.post("/agents/coordinator/run")

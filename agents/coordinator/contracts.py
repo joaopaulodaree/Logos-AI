@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from metabase.contracts import MetabaseConfig
 from plot.contracts import AliasedModel, AgentMessage, ProcessingStatus
 
 CoordinatorTool = Literal[
@@ -13,6 +14,13 @@ CoordinatorTool = Literal[
     "image_search",
     "get_weather",
     "open_browser",
+    "search_metabase",
+    "list_databases",
+    "list_dashboards",
+    "list_cards",
+    "get_dashboard",
+    "get_card",
+    "preview_metabase_query",
 ]
 
 
@@ -39,6 +47,7 @@ class CoordinatorContext(AliasedModel):
     locale: str = "pt-BR"
     messages: list[AgentMessage] = Field(default_factory=list)
     attachments: list[CoordinatorAttachment] = Field(default_factory=list)
+    metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")
 
 
 class CoordinatorRunRequest(AliasedModel):

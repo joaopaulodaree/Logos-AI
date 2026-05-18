@@ -82,6 +82,10 @@ def _build_coordinator_request(
                     for message in request.context.messages
                     for attachment in message.attachments
                 ],
+                "metabaseConfig": (
+                    request.context.metabase_config.model_dump(by_alias=True)
+                    if request.context.metabase_config else None
+                ),
             }
         ),
         ai_provider=request.ai_provider,
@@ -140,6 +144,13 @@ _TOOL_INTENT_HINTS = (
     "chart",
     "dashboard",
     "plot",
+    "metabase",
+    "card",
+    "query sql",
+    "banco metabase",
+    "database metabase",
+    "mostre o dashboard",
+    "mostrar dashboard",
 )
 
 

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from coordinator.contracts import CoordinatorAiConfig, CoordinatorAttachment
+from metabase.contracts import MetabaseConfig
 from plot.contracts import AliasedModel
 
 
@@ -36,6 +37,7 @@ class ChatContext(AliasedModel):
     project_context: str | None = Field(default=None, alias="projectContext")
     user_instructions: str | None = Field(default=None, alias="userInstructions")
     enable_web_search: bool = Field(default=False, alias="enableWebSearch")
+    metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")
     messages: list[ChatEnrichedMessage] = Field(default_factory=list)
 
 

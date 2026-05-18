@@ -3,15 +3,6 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { generateDashboardTool } from './generate-dashboard.tool.js';
 import { generatePlotTool } from './generate-plot.tool.js';
-import {
-  getCardTool,
-  getDashboardTool,
-  listCardsTool,
-  listDatabasesTool,
-  listDashboardsTool,
-  metabaseQueryPreviewTool,
-  searchMetabaseTool,
-} from './dashboard.tools.js';
 import type { AiProvider } from '../services/ai-provider.config.js';
 
 export type ToolExecutionContext = {
@@ -36,13 +27,6 @@ type ToolDefinition = {
 const staticTools = [
   generateDashboardTool,
   generatePlotTool,
-  searchMetabaseTool,
-  listDatabasesTool,
-  listDashboardsTool,
-  listCardsTool,
-  getDashboardTool,
-  getCardTool,
-  metabaseQueryPreviewTool,
 ];
 
 export const availableTools = staticTools as ToolDefinition[];

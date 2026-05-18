@@ -289,6 +289,46 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             result = await run_browser_operation(tool_input["url"])
             return result.model_dump(by_alias=True, exclude_none=True)
 
+        elif tool in (
+            "search_metabase", "list_databases", "list_dashboards",
+            "list_cards", "get_dashboard", "get_card", "preview_metabase_query",
+        ):
+            from metabase.service import (
+                run_metabase_search, run_list_dashboards, run_get_dashboard,
+                run_list_cards, run_get_card, run_list_databases, run_preview_query,
+            )
+            from metabase.contracts import MetabaseConfig
+
+            mb_cfg = request.context.metabase_config
+            mb_config = (
+                MetabaseConfig.model_validate(mb_cfg.model_dump(by_alias=True))
+                if mb_cfg else MetabaseConfig()
+            )
+
+            if tool == "search_metabase":
+                result = await run_metabase_search(tool_input.get("query", ""), mb_config)
+            elif tool == "list_dashboards":
+                result = await run_list_dashboards(mb_config)
+            elif tool == "list_cards":
+                result = await run_list_cards(mb_config)
+            elif tool == "list_databases":
+                result = await run_list_databases(mb_config)
+            elif tool == "get_dashboard":
+                result = await run_get_dashboard(
+                    int(tool_input.get("dashboardId", 0)),
+                    tool_input.get("filters"),
+                    mb_config,
+                )
+            elif tool == "get_card":
+                result = await run_get_card(int(tool_input.get("cardId", 0)), mb_config)
+            elif tool == "preview_metabase_query":
+                result = await run_preview_query(
+                    int(tool_input.get("databaseId", 0)),
+                    tool_input.get("sql", ""),
+                    mb_config,
+                )
+            return result.model_dump(by_alias=True, exclude_none=True)
+
         else:
             return {"success": False, "message": f"Unknown tool: {tool}"}
 

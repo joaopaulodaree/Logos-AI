@@ -1,4 +1,14 @@
-TOOL_USE_GUIDANCE = "Use tools only when they materially improve the answer."
+TOOL_USE_GUIDANCE = (
+    "Use tools only when they materially improve the answer.\n\n"
+    "Metabase tools:\n"
+    "- Use search_metabase, list_dashboards, list_cards, or list_databases when you do not know an id.\n"
+    "- For dashboards, call get_dashboard with a real id from Metabase.\n"
+    "- For cards/questions, call get_card.\n"
+    "- For data tables from SQL, use list_databases then preview_metabase_query.\n"
+    "- Do not invent ids.\n"
+    "- Do not create, edit, or add anything in Metabase.\n"
+    "- If Metabase is not configured, tell the user to open Configurações > Conectores."
+)
 
 CHAT_TOOL_DEFINITIONS: list[dict] = [
     {
@@ -49,6 +59,85 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                 "type": "object",
                 "properties": {"location": {"type": "string"}},
                 "required": ["location"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_metabase",
+            "description": "Search Metabase items by name (dashboards, cards, collections, databases). Use to discover items when you do not know the id.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Search term"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_dashboards",
+            "description": "List all Metabase dashboards visible to the current API key. Use when you do not know the dashboard id.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_cards",
+            "description": "List Metabase cards/questions visible to the current API key.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_databases",
+            "description": "List Metabase databases visible to the current API key. Use to discover database ids for SQL queries.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_dashboard",
+            "description": "Return an embeddable Metabase dashboard by id. Use list_dashboards first if you do not know the id.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "dashboardId": {"type": "integer", "description": "Metabase dashboard id"},
+                    "dashboardName": {"type": "string"},
+                    "filters": {"type": "object", "description": "Optional dashboard filter values"},
+                },
+                "required": ["dashboardId"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_card",
+            "description": "Fetch a Metabase card/question by id.",
+            "parameters": {
+                "type": "object",
+                "properties": {"cardId": {"type": "integer", "description": "Metabase card id"}},
+                "required": ["cardId"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "preview_metabase_query",
+            "description": "Execute SQL against a Metabase database and return the result rows. Use only for reading data.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "databaseId": {"type": "integer", "description": "Metabase database id"},
+                    "sql": {"type": "string", "description": "SQL query to execute"},
+                },
+                "required": ["databaseId", "sql"],
             },
         },
     },
