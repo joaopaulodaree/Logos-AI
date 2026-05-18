@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-05-15  
-**Current Work:** Diagnóstico de 4 bugs em agentes especialistas (image_search, generate_plot, open_browser). Spec + tasks em `.specs/features/agent-bugs-fix/`. Pronto para implementar T1→T4.
+**Last Updated:** 2026-05-18  
+**Current Work:** Migração das tools Metabase para Python concluída (AD-031). Limpeza total do código TypeScript órfão finalizada. Próximo: definir próxima feature ou migrar `generate_dashboard`.
 
 ---
 
@@ -97,6 +97,13 @@
 **Reason:** Toda lógica de IA fica em Python (coordinator + especialistas + agente central), eliminando a divisão de responsabilidade de IA entre TypeScript e Python. Mesmo padrão de framework em toda a cadeia.
 **Trade-off:** TypeScript continua necessário para auth (JWT) e persistência (BD). Python não tem acesso ao banco. `generate_dashboard` e Metabase permanecem no TypeScript (AD-009).
 **Impact:** `streamAgentReplyWithTools` removida do TypeScript. Novo `agents/chat/`. Novo `backend/src/services/chat-proxy.service.ts`. `modelTools` TypeScript reduzido às tools remanescentes.
+
+### AD-031: Migração das tools Metabase para Python — config via ChatAgentRunRequest (2026-05-18)
+
+**Decision:** As 7 tools Metabase (`search_metabase`, `list_dashboards`, `list_cards`, `list_databases`, `get_dashboard`, `get_card`, `preview_metabase_query`) foram portadas para `agents/metabase/service.py`. A config Metabase (siteUrl, apiKey, secretKey) é resolvida pelo backend TypeScript antes de chamar `/agents/chat/run` e propagada como `metabaseConfig` no `ChatAgentRunRequest` → `CoordinatorContext` → `metabase/service.py`.
+**Reason:** As tools Metabase estavam em TypeScript mas eram código morto — o fluxo de chat migrou para Python (AD-019) sem incluí-las. Manter código morto confunde leitores e dificulta a escrita do TCC. A migração completa elimina a divisão de responsabilidade de IA entre TypeScript e Python.
+**Trade-off:** A config Metabase (incluindo `secretKey` para embed) trafega no body HTTP TypeScript→Python. Sem encriptação adicional além do TLS.
+**Impact:** `dashboard.tools.ts` e `metabase.service.ts` deletados. Arquivos órfãos de web/weather/browser/image TypeScript também deletados. `tools/index.ts` contém apenas `generate_dashboard` e `generate_plot`. 85/85 testes Python passando.
 
 ### AD-020: Precedência de credenciais de IA — env por padrão, override só com valor real (2026-05-15)
 
@@ -215,19 +222,27 @@
 
 ---
 
-## Paridade das Tools Python vs TypeScript (revisão 2026-05-14 → migração completa 2026-05-14)
+## Paridade das Tools Python vs TypeScript (atualizado 2026-05-18)
 
 | Tool | TypeScript (removido) | Python | Status |
 |------|----------------------|--------|--------|
-| `web_search` + `web_extract` | ~~`web.tools.ts` (Brave/Tavily)~~ | `web/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
-| `get_weather` | ~~`weather.tools.ts` (Open-Meteo)~~ | `weather/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
-| `open_browser` | ~~`browser.tools.ts` (`open` package)~~ | `browser/service.py` | ✅ Implementação TypeScript removida — tool delega direto ao Python |
-| `image_search` | ~~`image-search.service.ts` (OpenAI vision + web)~~ | `image_search/service.py` | ✅ Implementação TypeScript removida — service delega direto ao Python |
-| `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega planejamento/renderização ao Python, persiste PNG no BD |
+| `web_search` + `web_extract` | ~~`web.tools.ts` + arquivos órfãos~~ | `web/service.py` | ✅ Arquivos TS deletados |
+| `get_weather` | ~~`weather.tools.ts` + arquivos órfãos~~ | `weather/service.py` | ✅ Arquivos TS deletados |
+| `open_browser` | ~~`browser.tools.ts` + arquivos órfãos~~ | `browser/service.py` | ✅ Arquivos TS deletados |
+| `image_search` | ~~`image-search.service.ts` + arquivos órfãos~~ | `image_search/service.py` | ✅ Arquivos TS deletados |
+| `generate_plot` | `generate-plot.tool.ts` (permanece — DB/artefato) | `plot/agent.py` | ✅ Delega ao Python, persiste PNG no BD |
+| `search_metabase` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `list_dashboards` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `list_cards` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `list_databases` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `get_dashboard` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `get_card` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `preview_metabase_query` | ~~`dashboard.tools.ts`~~ | `metabase/service.py` | ✅ Migrado para Python (AD-031) |
+| `generate_dashboard` | `generate-dashboard.tool.ts` (permanece — deferred) | — | ⏳ Deferred |
 
-**Status dos testes Python:** 92/92 passando (2026-05-16, pós-wave-2 de agent-bugs-fix: AD-027/028/029/030).
-**Status dos testes backend:** `npm run build` passando; `npx tsx --test tests/ai-provider-config.test.ts` 2/2 passando (2026-05-15).
-**Status frontend:** `npm run build` passando (2026-05-15, após polish do `ChatInput`).
+**Status dos testes Python:** 85/85 passando (2026-05-18, pós-migração Metabase).
+**Status do backend TypeScript:** `npm run build` passando (2026-05-18).
+**Status frontend:** `npm run build` passando (2026-05-15).
 
 ---
 
@@ -292,7 +307,7 @@
 
 ## Deferred Ideas
 
-- [x] Migrate all existing TypeScript tools to Python specialist agents — concluído (2026-05-14).
+- [x] Migrate all existing TypeScript tools to Python specialist agents — concluído (2026-05-18, inclui Metabase via AD-031 e limpeza total de código TS órfão).
 - [ ] Adicionar testes de integração end-to-end cobrindo o caminho backend → agente Python para cada tool.
 - [ ] Add external object storage for generated artifacts if database storage becomes too heavy.
 - [ ] Add full Microsoft Agent Framework handoff workflow for domains where specialist agents should own multi-turn conversation state.
