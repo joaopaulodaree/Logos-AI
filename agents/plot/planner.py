@@ -67,7 +67,17 @@ def plan_plot(dataset: Any, request: PlotRunRequest) -> PlotSpec:
     chart_type = explicit_chart or _infer_chart_type(
         numeric_columns, categorical_columns, date_columns
     )
-    x, y = _select_columns(
+
+    series = _select_series(mentioned_columns, numeric_columns)
+
+    if chart_type in {"pie", "donut"} and len(series) > 1:
+        raise _planning_error(
+            "UNSUPPORTED_DATA",
+            "Pie/donut charts do not support multiple series.",
+            "Escolha um tipo de grafico diferente para comparar multiplas series, como linha ou barra.",
+        )
+
+    x, _ = _select_columns(
         chart_type,
         mentioned_columns,
         numeric_columns,
@@ -75,15 +85,15 @@ def plan_plot(dataset: Any, request: PlotRunRequest) -> PlotSpec:
         date_columns,
     )
 
-    if not _supports(chart_type, x, y):
+    if not _supports(chart_type, x, series[0]):
         raise _planning_error(
             "UNSUPPORTED_DATA",
             f"Dataset does not have enough supported columns for {chart_type}.",
             "Peça outro tipo de grafico ou envie colunas compativeis.",
         )
 
-    rationale = _rationale(chart_type, x, y, explicit_chart is not None)
-    return PlotSpec(chartType=chart_type, x=x, y=y, series=[y], rationale=rationale)
+    rationale = _rationale(chart_type, x, series[0], explicit_chart is not None)
+    return PlotSpec(chartType=chart_type, x=x, y=series[0], series=series, rationale=rationale)
 
 
 def _explicit_chart_type(prompt: str) -> str | None:
@@ -112,6 +122,14 @@ def _infer_chart_type(
         "Could not infer chart type from available columns.",
         "Envie ao menos uma coluna numerica e uma coluna para comparar.",
     )
+
+
+def _select_series(
+    mentioned_columns: list[str],
+    numeric_columns: list[str],
+) -> list[str]:
+    mentioned_numeric = [c for c in mentioned_columns if c in numeric_columns]
+    return mentioned_numeric if mentioned_numeric else list(numeric_columns)
 
 
 def _select_columns(

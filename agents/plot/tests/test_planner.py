@@ -228,3 +228,89 @@ def test_two_date_two_numeric_with_date_mentioned_is_not_ambiguous() -> None:
     spec = plan_plot(dataset, _request("mostre receita por data"))
 
     assert spec.x == "data"
+
+
+# --- T3: _select_series and multi-series support ---
+
+
+def test_multi_series_returns_mentioned_numeric_columns() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "Ano": pd.to_datetime(["2020-01-01", "2021-01-01"]),
+                "Brasil": [100, 120],
+                "China": [200, 220],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("comparar brasil e china"))
+
+    assert sorted(spec.series) == ["Brasil", "China"]
+    assert spec.y == spec.series[0]
+
+
+def test_no_numeric_mentioned_series_contains_all_numeric_columns() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "data": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("mostre dados"))
+
+    assert sorted(spec.series) == ["custo", "receita"]
+    assert spec.y == spec.series[0]
+
+
+def test_pie_with_two_numeric_columns_raises_unsupported_data() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "produto": ["A", "B"],
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    with pytest.raises(PlotPlanningError) as exc_info:
+        plan_plot(dataset, _request("grafico de pizza com receita e custo"))
+
+    assert exc_info.value.error.code == "UNSUPPORTED_DATA"
+
+
+def test_donut_with_two_numeric_columns_raises_unsupported_data() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "produto": ["A", "B"],
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    with pytest.raises(PlotPlanningError) as exc_info:
+        plan_plot(dataset, _request("grafico de rosca com receita e custo"))
+
+    assert exc_info.value.error.code == "UNSUPPORTED_DATA"
+
+
+def test_spec_y_equals_series_first_element() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "produto": ["A", "B"],
+                "vendas": [10, 20],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("grafico de barra"))
+
+    assert spec.y == spec.series[0]
