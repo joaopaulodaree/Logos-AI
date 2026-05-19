@@ -1,4 +1,4 @@
-agent-framework
+agent-framework-openai
 fastapi
 uvicorn
 pydantic
