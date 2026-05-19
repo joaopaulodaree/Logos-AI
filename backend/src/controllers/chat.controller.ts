@@ -206,7 +206,9 @@ export async function suggestChatTitle(request: FastifyRequest, reply: FastifyRe
       return reply.send({ chat });
     }
 
-    const title = await generateChatTitle([firstUserMessage]);
+    const userSettings = await getUserSettings(user.id);
+    const aiConfigOverride = await getUserAiConfigOverride(user.id, userSettings.aiProvider);
+    const title = await generateChatTitle([firstUserMessage], userSettings.aiProvider, aiConfigOverride);
     const now = new Date().toISOString();
 
     await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(

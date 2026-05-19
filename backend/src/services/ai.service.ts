@@ -26,10 +26,6 @@ function getAiClient(preferredProvider?: AiProvider, userConfig?: UserAiConfigOv
   return aiClient;
 }
 
-function getAiModel() {
-  return getAiProviderConfig(process.env).model;
-}
-
 function sanitizeGeneratedTitle(rawTitle: string) {
   const cleaned = rawTitle
     .replace(/^["'`]+|["'`]+$/g, '')
@@ -39,9 +35,14 @@ function sanitizeGeneratedTitle(rawTitle: string) {
   return cleaned.slice(0, 200);
 }
 
-export async function generateChatTitle(messages: ChatMessage[]) {
-  const completion = await getAiClient().chat.completions.create({
-    model: getAiModel(),
+export async function generateChatTitle(
+  messages: ChatMessage[],
+  provider?: AiProvider,
+  userConfig?: UserAiConfigOverride
+) {
+  const config = getAiProviderConfig(process.env, provider, userConfig);
+  const completion = await getAiClient(provider, userConfig).chat.completions.create({
+    model: config.model,
     temperature: 0.2,
     messages: [
       {
