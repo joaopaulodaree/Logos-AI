@@ -11,6 +11,7 @@ CoordinatorTool = Literal[
     "generate_plot",
     "analyze_plot",
     "analyze_stock_chart",
+    "analyze_spreadsheet",
     "web_search",
     "web_extract",
     "image_search",
