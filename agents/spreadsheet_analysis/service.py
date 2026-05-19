@@ -192,14 +192,12 @@ async def _analyze_with_llm(
     stats = _extract_stats(df)
     context = _build_context(df, stats, available_sheets)
 
-    if input.user_question.strip() == "":
-        return _auto_summary_output(df, stats, available_sheets)
-
     user_message = f"Contexto da planilha:\n{context}\n\nPergunta: {input.user_question}"
 
     client = AsyncOpenAI(
         api_key=config.api_key,
         base_url=config.base_url or None,
+        default_headers=config.default_headers or {},
     )
 
     response = await client.chat.completions.create(
@@ -245,7 +243,7 @@ async def run_spreadsheet_analysis_agent(
             df, available_sheets = _parse_file(target)
             stats = _extract_stats(df)
             return _auto_summary_output(df, stats, available_sheets)
-        except Exception as exc:
+        except Exception:
             logger.exception(
                 "spreadsheet_analysis_parse_error original_name=%s", target.original_name
             )
@@ -263,7 +261,7 @@ async def run_spreadsheet_analysis_agent(
             SpreadsheetAnalysisInput(user_question=user_question, target=target),
             config,
         )
-    except Exception as exc:
+    except Exception:
         logger.exception(
             "spreadsheet_analysis_llm_error original_name=%s", target.original_name
         )
