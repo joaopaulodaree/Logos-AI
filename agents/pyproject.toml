@@ -17,6 +17,7 @@ dependencies = [
   "httpx",
   "beautifulsoup4",
   "openai",
+  "openpyxl",
 ]
 
 [project.optional-dependencies]
