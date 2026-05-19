@@ -22,6 +22,8 @@ from plot_analysis.contracts import PlotAnalysisRunRequest, PlotAnalysisRunRespo
 from plot_analysis.service import run_plot_analysis_agent
 from stock_chart_analysis.contracts import StockChartRunRequest, StockChartRunResponse, StockChartOutput
 from stock_chart_analysis.service import run_stock_chart_analysis_agent
+from spreadsheet_analysis.contracts import SpreadsheetAnalysisRunRequest, SpreadsheetAnalysisRunResponse
+from spreadsheet_analysis.service import run_spreadsheet_analysis_agent
 from metabase.contracts import MetabaseRunRequest, MetabaseRunResponse, MetabaseConfig
 from metabase.service import (
     run_metabase_search,
@@ -318,6 +320,51 @@ async def run_stock_chart_analysis(request: StockChartRunRequest) -> StockChartR
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         logger.info(
             "stock_chart_analysis_run request_id=%s duration_ms=%s",
+            request.request_id,
+            duration_ms,
+        )
+
+
+@app.post(
+    "/agents/spreadsheet-analysis/run",
+    response_model=SpreadsheetAnalysisRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_spreadsheet_analysis(request: SpreadsheetAnalysisRunRequest) -> SpreadsheetAnalysisRunResponse:
+    start = time.perf_counter()
+    try:
+        override = None
+        if request.ai_config:
+            from shared.ai_provider_config import UserAiConfigOverride
+            override = UserAiConfigOverride(
+                api_key=request.ai_config.get("apiKey"),
+                model=request.ai_config.get("model"),
+                base_url=request.ai_config.get("baseUrl"),
+            )
+        output = await run_spreadsheet_analysis_agent(
+            user_question=request.input.user_question,
+            target=request.input.target,
+            preferred_provider=request.ai_provider,
+            override=override,
+        )
+        return SpreadsheetAnalysisRunResponse(output=output)
+    except Exception:
+        from spreadsheet_analysis.contracts import SpreadsheetAnalysisOutput
+        logger.exception(
+            "spreadsheet_analysis_run_unhandled_exception request_id=%s", request.request_id
+        )
+        return SpreadsheetAnalysisRunResponse(
+            output=SpreadsheetAnalysisOutput(
+                success=False,
+                message="Serviço de análise de planilhas temporariamente indisponível.",
+                confidence="low",
+            )
+        )
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info(
+            "spreadsheet_analysis_run request_id=%s duration_ms=%s",
             request.request_id,
             duration_ms,
         )
