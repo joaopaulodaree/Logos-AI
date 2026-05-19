@@ -96,9 +96,10 @@ async def _analyze_with_llm(
         default_headers=config.default_headers or {},
     )
     data_url = f"data:{target.mime_type};base64,{b64}"
-    logger.info(
-        "plot_analysis_llm_call provider=%s model=%s image_b64_len=%d",
-        config.provider, config.model, len(b64),
+    print(
+        f"[PLOT_ANALYSIS] calling LLM provider={config.provider!r} model={config.model!r} "
+        f"base_url={config.base_url!r} b64_len={len(b64)} mime={target.mime_type!r}",
+        flush=True,
     )
     response = await client.chat.completions.create(
         model=config.model,
@@ -153,7 +154,11 @@ async def run_plot_analysis_agent(
         return _fallback_output(target)
     try:
         return await _analyze_with_llm(target, user_question, config)
-    except Exception:
+    except Exception as exc:
+        print(
+            f"[PLOT_ANALYSIS] exception caught type={type(exc).__name__!r} msg={str(exc)[:300]}",
+            flush=True,
+        )
         logger.exception("plot_analysis_llm_error original_name=%s", target.original_name)
         return PlotAnalysisOutput(
             success=False,

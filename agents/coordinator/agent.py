@@ -299,6 +299,12 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             from plot_analysis.service import run_plot_analysis_agent
 
             base64_content = tool_input.get("base64Content", "")
+            print(
+                f"[COORDINATOR][ANALYZE_PLOT] base64_len={len(base64_content)} "
+                f"mime={tool_input.get('mimeType')!r} name={tool_input.get('originalName')!r} "
+                f"provider={request.ai_provider!r}",
+                flush=True,
+            )
             if not base64_content:
                 return {
                     "success": False,
@@ -318,6 +324,10 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
                 target=target,
                 preferred_provider=request.ai_provider,
                 override=override,
+            )
+            print(
+                f"[COORDINATOR][ANALYZE_PLOT] result success={result.success} msg={result.message!r}",
+                flush=True,
             )
             return result.model_dump(by_alias=True, exclude_none=True)
 
@@ -365,4 +375,8 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             return {"success": False, "message": f"Unknown tool: {tool}"}
 
     except Exception as exc:
+        print(
+            f"[COORDINATOR] unhandled exception type={type(exc).__name__!r} msg={str(exc)[:300]}",
+            flush=True,
+        )
         return {"success": False, "message": str(exc)}
