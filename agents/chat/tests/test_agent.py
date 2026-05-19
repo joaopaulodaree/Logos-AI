@@ -7,7 +7,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from chat.agent import (
     _build_coordinator_request,
+    _build_model_messages,
     _extract_image_from_messages,
+    _last_user_message_has_image,
     _should_disable_tools_for_message,
     stream_chat_reply,
 )
@@ -189,6 +191,56 @@ def test_analyze_plot_intent_hint_does_not_disable_tools():
     result = _should_disable_tools_for_message(request)
 
     assert result is False
+
+
+def _image_request(question: str = "interprete esse gráfico") -> ChatAgentRunRequest:
+    return ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}},
+                        ],
+                    }
+                ],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+
+def test_last_user_message_has_image_returns_true_when_image_present():
+    request = _image_request()
+    assert _last_user_message_has_image(request) is True
+
+
+def test_last_user_message_has_image_returns_false_when_no_image():
+    request = _request("só texto")
+    assert _last_user_message_has_image(request) is False
+
+
+def test_build_model_messages_injects_image_system_message():
+    request = _image_request()
+    messages = _build_model_messages(request)
+    system_contents = [m["content"] for m in messages if m["role"] == "system"]
+    assert any("analyze_plot" in c and "web_search" not in c.split("analyze_plot")[0] for c in system_contents)
+    assert any("NÃO" in c and "web_search" in c for c in system_contents)
+
+
+def test_build_model_messages_no_image_system_message_without_image():
+    request = _request("o que é machine learning?")
+    messages = _build_model_messages(request)
+    system_contents = [m["content"] for m in messages if m["role"] == "system"]
+    assert not any("NÃO chame web_search" in c for c in system_contents)
 
 
 def test_analyze_plot_tool_params_enriched_with_base64():

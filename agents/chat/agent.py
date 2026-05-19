@@ -29,8 +29,30 @@ def _sse_event(event_type: str, **kwargs) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+def _last_user_message_has_image(request: ChatAgentRunRequest) -> bool:
+    for message in reversed(request.context.messages):
+        if message.role == "user":
+            content = message.content
+            if isinstance(content, list):
+                return any(
+                    isinstance(p, dict) and p.get("type") == "image_url"
+                    for p in content
+                )
+            return False
+    return False
+
+
 def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
     model_messages: list[dict] = [{"role": "system", "content": TOOL_USE_GUIDANCE}]
+    if _last_user_message_has_image(request):
+        model_messages.append({
+            "role": "system",
+            "content": (
+                "O usuário enviou uma imagem nesta mensagem. "
+                "Se a pergunta for sobre o conteúdo da imagem, use APENAS analyze_plot. "
+                "NÃO chame web_search junto com analyze_plot — a imagem é a fonte dos dados."
+            ),
+        })
     if request.context.enable_web_search:
         model_messages.append({"role": "system", "content": "O usuário ativou a busca web para esta mensagem. Você DEVE chamar web_search pelo menos uma vez antes de responder, mesmo que julgue conhecer a resposta."})
     if request.context.user_instructions:
