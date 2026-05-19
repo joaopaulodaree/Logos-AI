@@ -144,5 +144,8 @@ test-results/
 **/.claude
 **/.codex
 
-# Arquivos de documentação (provisório)
-**/docs
+# Arquivos de build Látex (provisório)
+/docs/Latex
+/docs/texmf
+/docs/build
+/docs/template-ufla

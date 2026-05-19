@@ -1,11 +1,20 @@
 # State
 
 **Last Updated:** 2026-05-18  
-**Current Work:** Migração das tools Metabase para Python concluída (AD-031). Limpeza total do código TypeScript órfão finalizada. Próximo: definir próxima feature ou migrar `generate_dashboard`.
+**Current Work:** Spec do agente `plot_analysis` gerada (AD-032). Implementação em andamento. Feature analisa imagens de gráficos via visão LLM e retorna análise estruturada.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-032: Novo agente especialista `plot_analysis` — análise de imagens de gráficos (2026-05-18)
+
+**Decision:** Novo módulo `agents/plot_analysis/` com endpoint `POST /agents/plot-analysis/run`. Recebe imagem de gráfico em base64, usa LLM vision para extrair tipo, eixos, resumo, insights e data points. Tool `analyze_plot` registrada no coordinator e no chat agent.
+**Reason:** O sistema já gera gráficos (`plot/`) e busca informações sobre imagens na web (`image_search/`), mas não analisa o conteúdo de dados de um gráfico existente. Usuários frequentemente têm capturas de tela de dashboards e precisam de interpretação.
+**Trade-off:** Requer LLM com capacidade de visão (GPT-4o, Claude, etc.). Sem provider configurado, retorna fallback `success=false` sem crash.
+**Impact:** 5 novos arquivos Python, 4 arquivos modificados, ≥10 testes novos, total Python ≥ 95.
+
+---
 
 ### AD-001: Use Python Microsoft Agent Framework for new specialist agents (2026-05-13)
 

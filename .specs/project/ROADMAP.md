@@ -6,6 +6,23 @@
 
 ---
 
+## Plot Analysis Agent
+
+**Goal:** Analisar imagens de gráficos/plots enviadas pelo usuário usando visão LLM, retornando tipo, eixos, resumo, insights e data points de forma estruturada.  
+**Status:** IN PROGRESS (spec gerada 2026-05-18)
+
+### Features
+
+**plot-analysis-agent** - IN PROGRESS
+
+- Novo especialista Python `plot_analysis/` com `contracts.py` + `service.py`.
+- Endpoint `POST /agents/plot-analysis/run`.
+- Tool `analyze_plot` registrada no coordinator e no chat agent.
+- Fallback gracioso sem LLM (retorna `success=false` com mensagem clara).
+- ≥10 testes unitários e de integração mockada.
+
+---
+
 ## Multiagent Plot Vertical Slice
 
 **Goal:** Prove the target architecture with one real Python Microsoft Agent Framework specialist that generates a PNG plot and returns it inline to the existing chat.
