@@ -68,7 +68,36 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
       grouped.set(chat.project_id, bucket);
     }
 
-    return { grouped, looseChats };
+    const sorted = [...looseChats].sort(
+      (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+    );
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
+    const startOf7DaysAgo = new Date(startOfToday.getTime() - 6 * 86400000);
+
+    const groupedByDate: { key: 'today' | 'yesterday' | 'last7days' | 'older'; chats: typeof chats }[] = [
+      { key: 'today', chats: [] },
+      { key: 'yesterday', chats: [] },
+      { key: 'last7days', chats: [] },
+      { key: 'older', chats: [] },
+    ];
+
+    for (const chat of sorted) {
+      const updatedAt = new Date(chat.updated_at);
+      if (updatedAt >= startOfToday) {
+        groupedByDate[0].chats.push(chat);
+      } else if (updatedAt >= startOfYesterday) {
+        groupedByDate[1].chats.push(chat);
+      } else if (updatedAt >= startOf7DaysAgo) {
+        groupedByDate[2].chats.push(chat);
+      } else {
+        groupedByDate[3].chats.push(chat);
+      }
+    }
+
+    return { grouped, looseChats: sorted, groupedByDate };
   }, [chats]);
 
   useEffect(() => {
@@ -310,10 +339,16 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
           ) : null}
 
           {chatsByProject.looseChats.length > 0 ? (
-            <div className="history-group">
-              <p className="history-title">{t(language, 'sidebar.looseChats')}</p>
-              {chatsByProject.looseChats.map(renderChatItem)}
-            </div>
+            <>
+              {chatsByProject.groupedByDate.map(({ key, chats: groupChats }) =>
+                groupChats.length > 0 ? (
+                  <div key={key} className="history-group">
+                    <p className="history-title">{t(language, `sidebar.${key}`)}</p>
+                    {groupChats.map(renderChatItem)}
+                  </div>
+                ) : null
+              )}
+            </>
           ) : null}
         </div>
 

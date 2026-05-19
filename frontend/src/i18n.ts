@@ -46,6 +46,10 @@ type TranslationKey =
   | 'sidebar.deleteProjectTitle'
   | 'sidebar.deleteProjectBody'
   | 'sidebar.deletingProject'
+  | 'sidebar.today'
+  | 'sidebar.yesterday'
+  | 'sidebar.last7days'
+  | 'sidebar.older'
   | 'settings.title'
   | 'settings.subtitle'
   | 'settings.backToChat'
@@ -108,6 +112,13 @@ type TranslationKey =
   | 'settings.otherConnectorsDesc'
   | 'settings.comingSoon'
   | 'settings.moreConnectorsSoon'
+  | 'settings.tavilyTitle'
+  | 'settings.tavilyDesc'
+  | 'settings.tavilyApiKey'
+  | 'settings.tavilyApiKeyPlaceholder'
+  | 'settings.saveTavily'
+  | 'settings.tavilyConnected'
+  | 'settings.tavilyNotConnected'
   | 'login.emailPlaceholder'
   | 'sidebar.createProjectFailed'
   | 'sidebar.removeProjectFailed'
@@ -288,6 +299,10 @@ const ptBR: TranslationMap = {
   'sidebar.deleteProjectBody':
     'Projeto {name} sera removido com todas as fontes e chats vinculados. Tem certeza que deseja excluir? Essa acao nao pode ser desfeita.',
   'sidebar.deletingProject': 'Excluindo...',
+  'sidebar.today': 'Hoje',
+  'sidebar.yesterday': 'Ontem',
+  'sidebar.last7days': 'Últimos 7 dias',
+  'sidebar.older': 'Mais antigos',
   'sidebar.createProjectFailed': 'Falha ao criar projeto.',
   'sidebar.removeProjectFailed': 'Falha ao remover projeto.',
   'settings.title': 'Configuracoes',
@@ -356,6 +371,13 @@ const ptBR: TranslationMap = {
     'Estrutura pronta para Salesforce, Postgres, BigQuery e outros.',
   'settings.comingSoon': 'Em breve',
   'settings.moreConnectorsSoon': 'Novos conectores aparecerao aqui.',
+  'settings.tavilyTitle': 'Tavily Search',
+  'settings.tavilyDesc': 'Habilite busca na web usando a API do Tavily.',
+  'settings.tavilyApiKey': 'API Key',
+  'settings.tavilyApiKeyPlaceholder': 'tvly-...',
+  'settings.saveTavily': 'Salvar Tavily',
+  'settings.tavilyConnected': 'Conectado',
+  'settings.tavilyNotConnected': 'Não conectado',
   'chat.activeProject': 'Projeto ativo',
   'chat.noProject': 'Sem projeto',
   'chat.sourcesTab': 'Sources',
@@ -532,6 +554,10 @@ const enUS: TranslationMap = {
   'sidebar.deleteProjectBody':
     'Project {name} will be removed together with all linked sources and chats. Are you sure? This action cannot be undone.',
   'sidebar.deletingProject': 'Deleting...',
+  'sidebar.today': 'Today',
+  'sidebar.yesterday': 'Yesterday',
+  'sidebar.last7days': 'Last 7 days',
+  'sidebar.older': 'Older',
   'sidebar.createProjectFailed': 'Failed to create project.',
   'sidebar.removeProjectFailed': 'Failed to remove project.',
   'settings.title': 'Settings',
@@ -600,6 +626,13 @@ const enUS: TranslationMap = {
     'Scaffold ready for Salesforce, Postgres, BigQuery, and others.',
   'settings.comingSoon': 'Coming soon',
   'settings.moreConnectorsSoon': 'New connectors will appear here.',
+  'settings.tavilyTitle': 'Tavily Search',
+  'settings.tavilyDesc': 'Enable web search using the Tavily API.',
+  'settings.tavilyApiKey': 'API Key',
+  'settings.tavilyApiKeyPlaceholder': 'tvly-...',
+  'settings.saveTavily': 'Save Tavily',
+  'settings.tavilyConnected': 'Connected',
+  'settings.tavilyNotConnected': 'Not connected',
   'chat.activeProject': 'Active project',
   'chat.noProject': 'No project',
   'chat.sourcesTab': 'Sources',

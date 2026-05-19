@@ -37,6 +37,7 @@ class ChatContext(AliasedModel):
     project_context: str | None = Field(default=None, alias="projectContext")
     user_instructions: str | None = Field(default=None, alias="userInstructions")
     enable_web_search: bool = Field(default=False, alias="enableWebSearch")
+    tavily_api_key: str | None = Field(default=None, alias="tavilyApiKey")
     metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")
     messages: list[ChatEnrichedMessage] = Field(default_factory=list)
 

@@ -241,7 +241,18 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
                     "query": "",
                     "results": [],
                 }
-            result = await run_web_search(WebSearchInput(query=tool_input["query"]))
+            from web.service import WebToolConfig, get_web_tool_config
+            base_config = get_web_tool_config()
+            web_config = WebToolConfig(
+                search_provider="tavily",
+                brave_search_api_key=None,
+                tavily_api_key=request.context.tavily_api_key or base_config.tavily_api_key,
+                fetch_timeout_ms=base_config.fetch_timeout_ms,
+                extract_max_chars=base_config.extract_max_chars,
+                extract_max_bytes=base_config.extract_max_bytes,
+                user_agent=base_config.user_agent,
+            )
+            result = await run_web_search(WebSearchInput(query=tool_input["query"]), web_config)
             return result.model_dump(by_alias=True, exclude_none=True)
 
         elif tool == "web_extract":

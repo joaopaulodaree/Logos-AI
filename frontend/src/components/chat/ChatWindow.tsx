@@ -153,7 +153,7 @@ function parseWebSearchToolResult(content: string): WebSearchToolResult | null {
       typeof value.success === 'boolean' &&
       typeof value.message === 'string' &&
       typeof value.query === 'string' &&
-      (value.provider === 'brave' || value.provider === 'tavily') &&
+      value.provider === 'tavily' &&
       Array.isArray(value.results)
     ) {
       return {

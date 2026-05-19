@@ -1,11 +1,20 @@
 # State
 
 **Last Updated:** 2026-05-19  
-**Current Work:** Agente `stock_chart_analysis` implementado (AD-033). 152/152 testes passando. Branch: `feature/stock-chart-analysis-agent`.
+**Current Work:** Fix multi-séries no plot agent implementado (AD-034). 192/192 testes passando. Branch: `fix/plot-multi-series`.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-034: Plot agent suporta múltiplas séries em todos os tipos de gráfico (2026-05-19)
+
+**Decision:** `planner.py` agora popula `spec.series` com todas as colunas numéricas relevantes (mencionadas no prompt via match parcial por tokens, ou todas disponíveis como fallback). `renderer.py` itera sobre `spec.series` para renderizar múltiplas linhas/barras/pontos/histogramas. Pie/donut com múltiplas séries retorna erro `UNSUPPORTED_DATA`. Bar multi-série usa grouped (lado a lado). Histogram multi-série usa sobreposição com `alpha=0.6`.
+**Reason:** O agente gerava silenciosamente apenas uma série mesmo quando o usuário pedia comparação entre múltiplas colunas (ex: PIB Brasil vs EUA). O campo `spec.series` já existia no contrato mas era ignorado pelo renderer e hardcodado como `[y]` no planner.
+**Trade-off:** Match parcial por tokens em `_mentioned_columns` pode causar false positives quando colunas compartilham tokens longos (ex: "milhoes" em múltiplas colunas). Documentado via teste explícito — o comportamento é aceitável dado que `_is_ambiguous` limita o caso a múltiplas dimensões x, não múltiplas numéricas.
+**Impact:** `planner.py` e `renderer.py` modificados. +39 novos testes. 192/192 testes passando. Branch: `fix/plot-multi-series`.
+
+---
 
 ### AD-033: Novo agente especialista `stock_chart_analysis` — análise de gráficos de mercado financeiro (2026-05-19)
 
