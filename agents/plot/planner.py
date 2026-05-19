@@ -57,9 +57,7 @@ def plan_plot(dataset: Any, request: PlotRunRequest) -> PlotSpec:
     ]
     mentioned_columns = _mentioned_columns(prompt, columns)
 
-    if _is_ambiguous(
-        mentioned_columns, numeric_columns, categorical_columns, date_columns
-    ):
+    if _is_ambiguous(mentioned_columns, categorical_columns, date_columns):
         raise _planning_error(
             "AMBIGUOUS_DATA",
             "Multiple categorical/date-like and numeric columns need x/y selection.",
@@ -159,13 +157,12 @@ def _supports(chart_type: str, x: str | None, y: str | None) -> bool:
 
 def _is_ambiguous(
     mentioned_columns: list[str],
-    numeric_columns: list[str],
     categorical_columns: list[str],
     date_columns: list[str],
 ) -> bool:
-    dimension_columns = categorical_columns + date_columns
-    mentioned_dimensions = [c for c in mentioned_columns if c in dimension_columns]
-    return len(dimension_columns) > 1 and not mentioned_dimensions
+    dimension_set = set(categorical_columns + date_columns)
+    mentioned_dimensions = [c for c in mentioned_columns if c in dimension_set]
+    return len(dimension_set) > 1 and not mentioned_dimensions
 
 
 def _mentioned_columns(prompt: str, columns: list[str]) -> list[str]:

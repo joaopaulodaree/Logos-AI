@@ -78,7 +78,6 @@ def test_returns_clarification_error_when_columns_are_ambiguous() -> None:
                 "produto": ["A", "B"],
                 "regiao": ["Sul", "Norte"],
                 "vendas": [10, 20],
-                "lucro": [3, 4],
             }
         )
     )
