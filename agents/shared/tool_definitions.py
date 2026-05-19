@@ -1,5 +1,8 @@
 TOOL_USE_GUIDANCE = (
     "Use tools only when they materially improve the answer.\n\n"
+    "Chart analysis:\n"
+    "- Use analyze_plot when the user sends a chart image and asks about its content, data, or trends.\n"
+    "- Do not use analyze_plot to generate new charts — use generate_plot for that.\n\n"
     "Metabase tools:\n"
     "- Use search_metabase, list_dashboards, list_cards, or list_databases when you do not know an id.\n"
     "- For dashboards, call get_dashboard with a real id from Metabase.\n"
@@ -138,6 +141,28 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                     "sql": {"type": "string", "description": "SQL query to execute"},
                 },
                 "required": ["databaseId", "sql"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_plot",
+            "description": (
+                "Analyze a chart or graph image sent by the user. "
+                "Use when the user sends a chart image and asks for analysis, "
+                "data interpretation, trends, values, or insights from the chart. "
+                "Do NOT use for generating new charts — use generate_plot for that."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "user_question": {
+                        "type": "string",
+                        "description": "The user's question about the chart.",
+                    },
+                },
+                "required": ["user_question"],
             },
         },
     },

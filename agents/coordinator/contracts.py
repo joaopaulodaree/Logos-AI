@@ -9,6 +9,7 @@ from plot.contracts import AliasedModel, AgentMessage, ProcessingStatus
 
 CoordinatorTool = Literal[
     "generate_plot",
+    "analyze_plot",
     "web_search",
     "web_extract",
     "image_search",

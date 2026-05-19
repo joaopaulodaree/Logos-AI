@@ -59,11 +59,35 @@ def _map_tool_name_to_coordinator(tool_name: str) -> str:
     return tool_name
 
 
+def _extract_image_from_messages(
+    messages: list,
+) -> tuple[str, str, str]:
+    """Retorna (base64, mimeType, originalName) da imagem mais recente nas mensagens."""
+    for msg in reversed(messages):
+        content = msg.content if hasattr(msg, "content") else ""
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            url = part.get("image_url", {}).get("url", "")
+            if url.startswith("data:") and ";base64," in url:
+                header, b64 = url.split(";base64,", 1)
+                mime = header.replace("data:", "")
+                ext = mime.split("/")[-1] if "/" in mime else "png"
+                return b64, mime, f"chart.{ext}"
+    return "", "image/png", "chart.png"
+
+
 def _build_coordinator_request(
     request: ChatAgentRunRequest,
     tool_call: dict,
     parsed_args: dict,
 ) -> CoordinatorRunRequest:
+    if tool_call["name"] == "analyze_plot":
+        b64, mime, name = _extract_image_from_messages(request.context.messages)
+        parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
+
     return CoordinatorRunRequest(
         request_id=request.request_id,
         tool=_map_tool_name_to_coordinator(tool_call["name"]),
@@ -151,6 +175,13 @@ _TOOL_INTENT_HINTS = (
     "database metabase",
     "mostre o dashboard",
     "mostrar dashboard",
+    "analise",
+    "analisa",
+    "interprete",
+    "interpreta",
+    "o que mostra",
+    "extraia os dados",
+    "leia o gráfico",
 )
 
 

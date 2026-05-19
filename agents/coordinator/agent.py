@@ -81,6 +81,11 @@ def _get_tool_user_prompt(tool: str, request: CoordinatorRunRequest) -> str:
             'Return: {"url": "<URL>"}\n'
             f"User message: {user_message}"
         )
+    elif tool == "analyze_plot":
+        return (
+            'Return: {"user_question": "<question about the chart>"}\n'
+            f"User message: {user_message}"
+        )
     else:
         return f"User message: {user_message}"
 
@@ -287,6 +292,33 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             if tool_input.get("error"):
                 return {"success": False, "message": tool_input["error"]}
             result = await run_browser_operation(tool_input["url"])
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "analyze_plot":
+            from plot_analysis.contracts import PlotAnalysisTarget
+            from plot_analysis.service import run_plot_analysis_agent
+
+            base64_content = tool_input.get("base64Content", "")
+            if not base64_content:
+                return {
+                    "success": False,
+                    "message": "Nenhuma imagem de gráfico encontrada. Por favor envie uma imagem de gráfico.",
+                }
+            att = next(iter(request.context.attachments), None)
+            target = PlotAnalysisTarget(
+                attachment_id=att.id if att else "unknown",
+                original_name=tool_input.get("originalName") or (att.name if att else "chart.png"),
+                mime_type=tool_input.get("mimeType") or (att.mime_type if att else "image/png"),
+                message_id=None,
+                base64_content=base64_content,
+            )
+            user_q = tool_input.get("user_question") or request.user_message
+            result = await run_plot_analysis_agent(
+                user_q,
+                target=target,
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
             return result.model_dump(by_alias=True, exclude_none=True)
 
         elif tool in (

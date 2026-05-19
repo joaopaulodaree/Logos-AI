@@ -3,9 +3,14 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from chat.agent import stream_chat_reply
+from chat.agent import (
+    _build_coordinator_request,
+    _extract_image_from_messages,
+    _should_disable_tools_for_message,
+    stream_chat_reply,
+)
 from chat.contracts import ChatAgentRunRequest
 
 
@@ -135,3 +140,80 @@ def test_short_greeting_disables_tools():
     assert events[-1]["type"] == "RUN_FINISHED"
     assert "tool_choice" not in client.chat.completions.create.call_args.kwargs
     assert "tools" not in client.chat.completions.create.call_args.kwargs
+
+
+# ── T7 tests ────────────────────────────────────────────────────────────────
+
+
+def test_extract_image_from_messages_returns_empty_when_no_image():
+    # Arrange: mensagem sem imagem (só texto)
+    msg = MagicMock()
+    msg.content = "texto simples sem imagem"
+
+    # Act
+    result = _extract_image_from_messages([msg])
+
+    # Assert
+    assert result == ("", "image/png", "chart.png")
+
+
+def test_extract_image_from_messages_returns_base64_from_image_url():
+    # Arrange: mensagem com content=[{"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}]
+    msg = MagicMock()
+    msg.content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}]
+
+    # Act
+    result = _extract_image_from_messages([msg])
+
+    # Assert
+    assert result == ("abc123", "image/png", "chart.png")
+
+
+def test_analyze_plot_intent_hint_does_not_disable_tools():
+    # "analise este gráfico" → _should_disable_tools_for_message retorna False
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": "analise este gráfico"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    result = _should_disable_tools_for_message(request)
+
+    assert result is False
+
+
+def test_analyze_plot_tool_params_enriched_with_base64():
+    # Mock de _extract_image_from_messages retornando ("b64data", "image/png", "chart.png")
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": "analise este gráfico"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+    tool_call = {"id": "tc1", "name": "analyze_plot", "arguments": '{"question": "quais os valores?"}'}
+    parsed_args = {"question": "quais os valores?"}
+
+    with patch("chat.agent._extract_image_from_messages", return_value=("b64data", "image/png", "chart.png")):
+        coordinator_req = _build_coordinator_request(request, tool_call, parsed_args)
+
+    assert coordinator_req.tool_params is not None
+    assert coordinator_req.tool_params.get("base64Content") == "b64data"
+    assert coordinator_req.tool_params.get("mimeType") == "image/png"
+    assert coordinator_req.tool_params.get("originalName") == "chart.png"
