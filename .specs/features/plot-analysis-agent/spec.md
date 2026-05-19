@@ -1,7 +1,7 @@
 # Spec: Plot Analysis Agent
 
 **Feature ID:** plot-analysis-agent  
-**Status:** Specified  
+**Status:** Ready for implementation  
 **Complexity:** Medium  
 **Last Updated:** 2026-05-18  
 
