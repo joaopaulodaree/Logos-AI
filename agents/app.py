@@ -127,7 +127,7 @@ async def run_web(request: WebRunRequest) -> dict:
                     "success": False,
                     "message": str(exc),
                     "query": request.input.get("query", ""),
-                    "provider": "brave",
+                    "provider": "tavily",
                     "results": [],
                 },
             }

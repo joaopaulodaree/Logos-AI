@@ -343,7 +343,7 @@ export type WebSearchToolResult = {
   success: boolean;
   message: string;
   query: string;
-  provider: 'brave' | 'tavily';
+  provider: 'tavily';
   results: WebSource[];
 };
 

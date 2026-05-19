@@ -134,6 +134,7 @@ def _build_coordinator_request(
                     request.context.metabase_config.model_dump(by_alias=True)
                     if request.context.metabase_config else None
                 ),
+                "tavilyApiKey": request.context.tavily_api_key,
             }
         ),
         ai_provider=request.ai_provider,

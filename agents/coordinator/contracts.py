@@ -50,6 +50,7 @@ class CoordinatorContext(AliasedModel):
     messages: list[AgentMessage] = Field(default_factory=list)
     attachments: list[CoordinatorAttachment] = Field(default_factory=list)
     metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")
+    tavily_api_key: str | None = Field(default=None, alias="tavilyApiKey")
 
 
 class CoordinatorRunRequest(AliasedModel):

@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 WebOperation = Literal["search", "extract"]
-WebSearchProvider = Literal["brave", "tavily"]
+WebSearchProvider = Literal["tavily"]
 
 
 class AliasedModel(BaseModel):
