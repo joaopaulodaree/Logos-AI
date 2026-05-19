@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from plot.contracts import PlotSpec
@@ -76,26 +77,51 @@ def _draw_plot(ax: Any, dataframe: pd.DataFrame, spec: PlotSpec) -> None:
     chart_type = spec.chart_type
 
     if chart_type == "bar":
-        x = _category_column(dataframe, spec.x)
-        y = _numeric_column(dataframe, spec.y, exclude={x})
-        ax.bar(dataframe[x].astype(str), dataframe[y])
-        _apply_axis_labels(ax, x, y)
+        x_col = _category_column(dataframe, spec.x)
+        series = spec.series or [spec.y]
+        if len(series) == 1:
+            y_col = _numeric_column(dataframe, series[0], exclude={x_col})
+            ax.bar(dataframe[x_col].astype(str), dataframe[y_col])
+            _apply_axis_labels(ax, x_col, y_col)
+        else:
+            x_labels = dataframe[x_col].astype(str).tolist()
+            n = len(series)
+            x_pos = np.arange(len(x_labels))
+            width = 0.8 / n
+            for i, col in enumerate(series):
+                offset = (i - n / 2 + 0.5) * width
+                ax.bar(x_pos + offset, dataframe[col], width, label=col)
+            ax.set_xticks(x_pos)
+            ax.set_xticklabels(x_labels)
+            ax.legend()
+            _apply_axis_labels(ax, x_col, "")
         ax.tick_params(axis="x", rotation=30)
         return
 
     if chart_type == "line":
-        x = _column(dataframe, spec.x) if spec.x else dataframe.index
-        y = _numeric_column(dataframe, spec.y)
-        ax.plot(dataframe[x] if isinstance(x, str) else x, dataframe[y], marker="o")
-        _apply_axis_labels(ax, x if isinstance(x, str) else "index", y)
+        x_col = _column(dataframe, spec.x) if spec.x else None
+        x_data = dataframe[x_col] if x_col else dataframe.index
+        series = spec.series or [spec.y]
+        for col in series:
+            y_col = _numeric_column(dataframe, col)
+            ax.plot(x_data, dataframe[y_col], marker="o", label=col)
+        if len(series) > 1:
+            ax.legend()
+        _apply_axis_labels(ax, x_col or "index", series[0])
         ax.tick_params(axis="x", rotation=30)
         return
 
     if chart_type == "scatter":
-        x = _numeric_column(dataframe, spec.x)
-        y = _numeric_column(dataframe, spec.y, exclude={x})
-        ax.scatter(dataframe[x], dataframe[y])
-        _apply_axis_labels(ax, x, y)
+        x_col = _numeric_column(dataframe, spec.x)
+        series = spec.series or [spec.y]
+        y_series = [col for col in series if col != x_col]
+        if not y_series:
+            y_series = [_numeric_column(dataframe, spec.y, exclude={x_col})]
+        for col in y_series:
+            ax.scatter(dataframe[x_col], dataframe[col], label=col)
+        if len(y_series) > 1:
+            ax.legend()
+        _apply_axis_labels(ax, x_col, y_series[0])
         return
 
     if chart_type in {"pie", "donut"}:
@@ -118,9 +144,14 @@ def _draw_plot(ax: Any, dataframe: pd.DataFrame, spec: PlotSpec) -> None:
         return
 
     if chart_type == "histogram":
-        value = _numeric_column(dataframe, spec.x or spec.y)
-        ax.hist(dataframe[value].dropna(), bins="auto", edgecolor="black")
-        ax.set_xlabel(value)
+        series = spec.series or [spec.x or spec.y]
+        alpha = 0.6 if len(series) > 1 else 1.0
+        for col in series:
+            value = _numeric_column(dataframe, col)
+            ax.hist(dataframe[value].dropna(), bins="auto", edgecolor="black", alpha=alpha, label=col)
+        if len(series) > 1:
+            ax.legend()
+        ax.set_xlabel(series[0])
         ax.set_ylabel("Frequency")
         return
 
