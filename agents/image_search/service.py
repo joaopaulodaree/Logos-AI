@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass
 
 from openai import AsyncOpenAI
 
 from shared.ai_provider_config import AiProviderConfig, UserAiConfigOverride, try_get_ai_provider_config_with_override
+from shared.utils import sanitize_model_json as _sanitize_model_json
 from image_search.contracts import (
     ImageSearchHypothesis,
     ImageSearchOutput,
@@ -64,18 +64,6 @@ def _should_extract(user_question: str) -> bool:
             "marca", "empresa", "produto", "origem", "fabrica", "historia", "sobre",
         ]
     )
-
-
-def _sanitize_model_json(raw: str) -> str:
-    trimmed = raw.strip()
-    if trimmed.startswith("```"):
-        m = re.match(r"^```(?:json)?\s*([\s\S]*?)\s*```$", trimmed, re.IGNORECASE)
-        if m:
-            return m.group(1).strip()
-    m = re.search(r"\{[\s\S]*\}", trimmed)
-    if m:
-        return m.group(0)
-    return trimmed
 
 
 def _normalize_hypotheses(raw: list[dict]) -> list[ImageSearchHypothesis]:
