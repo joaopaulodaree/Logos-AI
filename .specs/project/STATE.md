@@ -1,11 +1,20 @@
 # State
 
-**Last Updated:** 2026-05-18  
-**Current Work:** Spec do agente `plot_analysis` gerada (AD-032). Implementação em andamento. Feature analisa imagens de gráficos via visão LLM e retorna análise estruturada.
+**Last Updated:** 2026-05-19  
+**Current Work:** Agente `stock_chart_analysis` implementado (AD-033). 152/152 testes passando. Branch: `feature/stock-chart-analysis-agent`.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-033: Novo agente especialista `stock_chart_analysis` — análise de gráficos de mercado financeiro (2026-05-19)
+
+**Decision:** Novo módulo `agents/stock_chart_analysis/` com endpoint `POST /agents/stock-chart-analysis/run`. Recebe imagem de gráfico de mercado (candlestick/OHLC) em base64, usa LLM vision para retornar análise técnica estruturada em 9 seções (overview, trend, upward/downward movements, support/resistance, volatility, patterns, risk_notes, summary). Tool `analyze_stock_chart` registrada no coordinator, no chat agent e em `shared/tool_definitions.py`.
+**Reason:** O agente `plot_analysis` (AD-032) é especializado em gráficos genéricos de dados. Gráficos de mercado financeiro requerem análise técnica especializada (tendência, suporte/resistência, padrões de candle, etc.) com prompt diferente e schema de resposta diferente. Separar em tool distinta melhora precisão do roteamento pelo LLM.
+**Trade-off:** Dois agents de análise de imagem. Usuário/LLM precisa distinguir tipo de gráfico. Mitigado via system hint e descriptions das tools.
+**Impact:** 5 novos arquivos Python, 5 arquivos modificados, 18 novos testes. Total: 152/152 testes passando.
+
+---
 
 ### AD-032: Novo agente especialista `plot_analysis` — análise de imagens de gráficos (2026-05-18)
 

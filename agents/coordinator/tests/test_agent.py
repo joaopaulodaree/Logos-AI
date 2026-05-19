@@ -297,6 +297,52 @@ class TestGeneratePlotUserRequestKey:
         assert "bar chart of sales" in captured_prompt["prompt"]
 
 
+class TestAnalyzePlot:
+    def test_analyze_plot_returns_error_when_no_base64(self):
+        request = _make_request(
+            tool="analyze_plot",
+            user_message="o que é isso?",
+            tool_params={"user_question": "o que é isso?"},
+        )
+
+        result = asyncio.run(run_coordinator(request))
+
+        assert result.get("success") is False
+        assert "imagem" in result.get("message", "").lower()
+
+    def test_analyze_plot_calls_specialist_with_target(self):
+        from plot_analysis.contracts import PlotAnalysisOutput
+
+        attachment = CoordinatorAttachment(
+            id="att-plot-1",
+            name="chart.png",
+            mime_type="image/png",
+            size_bytes=500,
+            extracted_text=None,
+            processing_status="ready",
+        )
+        request = _make_request(
+            tool="analyze_plot",
+            user_message="o que mostra?",
+            tool_params={
+                "base64Content": "abc123",
+                "user_question": "o que mostra?",
+                "mimeType": "image/png",
+                "originalName": "chart.png",
+            },
+            context=_make_context(attachments=[attachment]),
+        )
+
+        mock_output = PlotAnalysisOutput(success=True, message="ok", confidence="high")
+
+        with patch("plot_analysis.service.run_plot_analysis_agent", new_callable=AsyncMock) as mock_specialist:
+            mock_specialist.return_value = mock_output
+            result = asyncio.run(run_coordinator(request))
+
+        mock_specialist.assert_called_once()
+        assert result.get("success") is True
+
+
 class TestNoConfigNoToolParams:
     def test_no_config_no_tool_params_returns_error_for_web_search(self):
         # Ensure no env vars are set for AI providers

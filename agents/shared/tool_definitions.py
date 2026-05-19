@@ -1,13 +1,24 @@
 TOOL_USE_GUIDANCE = (
-    "Use tools only when they materially improve the answer.\n\n"
-    "Metabase tools:\n"
-    "- Use search_metabase, list_dashboards, list_cards, or list_databases when you do not know an id.\n"
-    "- For dashboards, call get_dashboard with a real id from Metabase.\n"
-    "- For cards/questions, call get_card.\n"
-    "- For data tables from SQL, use list_databases then preview_metabase_query.\n"
-    "- Do not invent ids.\n"
-    "- Do not create, edit, or add anything in Metabase.\n"
-    "- If Metabase is not configured, tell the user to open Configurações > Conectores."
+    "You have access to tools. Call a tool ONLY when the user message explicitly requires it.\n\n"
+    "DO NOT call any tool for:\n"
+    "- Greetings, small talk, or conversational messages (e.g. 'hello', 'bom dia', 'how are you', 'testing').\n"
+    "- Questions you can answer accurately from your training data alone.\n"
+    "- Short or ambiguous messages that do not mention a specific action, location, URL, or dataset.\n"
+    "When in doubt, respond in plain text without calling any tool.\n\n"
+    "WHEN to call a tool:\n"
+    "- web_search: user explicitly asks to search the web, or needs current/real-time information.\n"
+    "- web_extract: user provides a URL and asks to read or summarise it.\n"
+    "- get_weather: user asks for current weather in a specific location.\n"
+    "- generate_plot: user asks to generate a chart from tabular data.\n"
+    "- analyze_plot: user sends a generic chart image (bar, line, pie, scatter, etc.) and asks about its content, data, or trends. "
+    "Call analyze_plot ONLY — do NOT combine with web_search.\n"
+    "- analyze_stock_chart: user sends a stock market chart image (candlestick, OHLC, price chart) and asks for technical analysis, "
+    "trend interpretation, support/resistance, patterns, or volatility. "
+    "Call analyze_stock_chart ONLY — do NOT combine with web_search.\n"
+    "- Metabase tools: user asks for dashboard, card, or database data from Metabase. "
+    "Use search_metabase / list_* to discover ids before calling get_dashboard or get_card. "
+    "Do not invent ids. Do not create or edit anything. "
+    "If Metabase is not configured, tell the user to open Configurações > Conectores."
 )
 
 CHAT_TOOL_DEFINITIONS: list[dict] = [
@@ -138,6 +149,53 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                     "sql": {"type": "string", "description": "SQL query to execute"},
                 },
                 "required": ["databaseId", "sql"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_plot",
+            "description": (
+                "Analyze a generic chart or graph image (bar, line, pie, scatter, histogram, area, etc.) sent by the user. "
+                "Use when the user sends a chart image and asks for analysis, "
+                "data interpretation, trends, values, or insights from the chart. "
+                "Do NOT use for stock market / candlestick charts — use analyze_stock_chart for those. "
+                "Do NOT use for generating new charts — use generate_plot for that."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "user_question": {
+                        "type": "string",
+                        "description": "The user's question about the chart.",
+                    },
+                },
+                "required": ["user_question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_stock_chart",
+            "description": (
+                "Analyze a stock market chart image (candlestick, OHLC, price chart) sent by the user. "
+                "Use when the user sends a stock chart and asks about price movements, trends, "
+                "support and resistance zones, volatility, technical patterns, or short/medium-term outlook. "
+                "Returns a structured technical interpretation. "
+                "Does NOT provide definitive buy/sell recommendations. "
+                "Do NOT use for generic charts (bar, pie, line, etc.) — use analyze_plot for those."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "user_question": {
+                        "type": "string",
+                        "description": "The user's question about the stock market chart.",
+                    },
+                },
+                "required": ["user_question"],
             },
         },
     },

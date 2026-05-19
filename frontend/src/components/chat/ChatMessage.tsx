@@ -312,7 +312,7 @@ export function ChatMessage({
                       },
                     ],
                   ]}
-                  remarkPlugins={[remarkGfm, remarkMath]}
+                  remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
                 >
                   {markdownContent}
                 </ReactMarkdown>

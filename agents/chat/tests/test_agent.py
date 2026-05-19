@@ -3,9 +3,16 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from chat.agent import stream_chat_reply
+from chat.agent import (
+    _build_coordinator_request,
+    _build_model_messages,
+    _extract_image_from_messages,
+    _last_user_message_has_image,
+    _should_disable_tools_for_message,
+    stream_chat_reply,
+)
 from chat.contracts import ChatAgentRunRequest
 
 
@@ -135,3 +142,168 @@ def test_short_greeting_disables_tools():
     assert events[-1]["type"] == "RUN_FINISHED"
     assert "tool_choice" not in client.chat.completions.create.call_args.kwargs
     assert "tools" not in client.chat.completions.create.call_args.kwargs
+
+
+# ── T7 tests ────────────────────────────────────────────────────────────────
+
+
+def test_extract_image_from_messages_returns_empty_when_no_image():
+    # Arrange: mensagem sem imagem (só texto)
+    msg = MagicMock()
+    msg.content = "texto simples sem imagem"
+
+    # Act
+    result = _extract_image_from_messages([msg])
+
+    # Assert
+    assert result == ("", "image/png", "chart.png")
+
+
+def test_extract_image_from_messages_returns_base64_from_image_url():
+    # Arrange: mensagem com content=[{"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}]
+    msg = MagicMock()
+    msg.content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}]
+
+    # Act
+    result = _extract_image_from_messages([msg])
+
+    # Assert
+    assert result == ("abc123", "image/png", "chart.png")
+
+
+def test_analyze_plot_intent_hint_does_not_disable_tools():
+    # "analise este gráfico" → _should_disable_tools_for_message retorna False
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": "analise este gráfico"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    result = _should_disable_tools_for_message(request)
+
+    assert result is False
+
+
+def _image_request(question: str = "interprete esse gráfico") -> ChatAgentRunRequest:
+    return ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": question},
+                            {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}},
+                        ],
+                    }
+                ],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+
+def test_last_user_message_has_image_returns_true_when_image_present():
+    request = _image_request()
+    assert _last_user_message_has_image(request) is True
+
+
+def test_last_user_message_has_image_returns_false_when_no_image():
+    request = _request("só texto")
+    assert _last_user_message_has_image(request) is False
+
+
+def test_build_model_messages_injects_image_system_message():
+    request = _image_request()
+    messages = _build_model_messages(request)
+    system_contents = [m["content"] for m in messages if m["role"] == "system"]
+    assert any("analyze_plot" in c and "web_search" not in c.split("analyze_plot")[0] for c in system_contents)
+    assert any("NÃO" in c and "web_search" in c for c in system_contents)
+
+
+def test_build_model_messages_no_image_system_message_without_image():
+    request = _request("o que é machine learning?")
+    messages = _build_model_messages(request)
+    system_contents = [m["content"] for m in messages if m["role"] == "system"]
+    assert not any("NÃO chame web_search" in c for c in system_contents)
+
+
+def test_analyze_plot_tool_params_enriched_with_base64():
+    # Mock de _extract_image_from_messages retornando ("b64data", "image/png", "chart.png")
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": "analise este gráfico"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+    tool_call = {"id": "tc1", "name": "analyze_plot", "arguments": '{"question": "quais os valores?"}'}
+    parsed_args = {"question": "quais os valores?"}
+
+    with patch("chat.agent._extract_image_from_messages", return_value=("b64data", "image/png", "chart.png")):
+        coordinator_req = _build_coordinator_request(request, tool_call, parsed_args)
+
+    assert coordinator_req.tool_params is not None
+    assert coordinator_req.tool_params.get("base64Content") == "b64data"
+    assert coordinator_req.tool_params.get("mimeType") == "image/png"
+    assert coordinator_req.tool_params.get("originalName") == "chart.png"
+
+
+def test_image_stripped_from_model_messages_after_analyze_plot():
+    """After analyze_plot completes, the image_url part is removed from model_messages
+    so the follow-up LLM call doesn't resend the base64 payload."""
+    request = _image_request()
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "analyze_plot", '{"user_question": "o que mostra?"}')
+
+    async def second_stream():
+        yield _text_chunk("O gráfico mostra vendas mensais.")
+
+    client = AsyncMock()
+    client.chat.completions.create = AsyncMock(side_effect=[first_stream(), second_stream()])
+
+    coordinator_result = {
+        "success": True,
+        "message": "Análise concluída com sucesso.",
+        "chartType": "bar",
+        "confidence": "high",
+    }
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client), patch(
+        "chat.agent.run_coordinator", new_callable=AsyncMock, return_value=coordinator_result
+    ):
+        events = asyncio.run(_collect_events(request))
+
+    # Second LLM call should NOT contain an image_url in the messages
+    second_call_messages = client.chat.completions.create.call_args_list[1][1]["messages"]
+    for msg in second_call_messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            assert not any(
+                isinstance(p, dict) and p.get("type") == "image_url" for p in content
+            ), "image_url should be stripped before the follow-up LLM call"
+
+    assert events[-1]["type"] == "RUN_FINISHED"

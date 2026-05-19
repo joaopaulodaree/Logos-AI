@@ -18,6 +18,10 @@ from chat.agent import stream_chat_reply
 from chat.contracts import ChatAgentRunRequest
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
+from plot_analysis.contracts import PlotAnalysisRunRequest, PlotAnalysisRunResponse, PlotAnalysisOutput
+from plot_analysis.service import run_plot_analysis_agent
+from stock_chart_analysis.contracts import StockChartRunRequest, StockChartRunResponse, StockChartOutput
+from stock_chart_analysis.service import run_stock_chart_analysis_agent
 from metabase.contracts import MetabaseRunRequest, MetabaseRunResponse, MetabaseConfig
 from metabase.service import (
     run_metabase_search,
@@ -168,6 +172,44 @@ async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResp
 
 
 @app.post(
+    "/agents/plot-analysis/run",
+    response_model=PlotAnalysisRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_plot_analysis(request: PlotAnalysisRunRequest) -> PlotAnalysisRunResponse:
+    start = time.perf_counter()
+    try:
+        override = None
+        if request.ai_config:
+            from shared.ai_provider_config import UserAiConfigOverride
+            override = UserAiConfigOverride(
+                api_key=request.ai_config.get("apiKey"),
+                model=request.ai_config.get("model"),
+                base_url=request.ai_config.get("baseUrl"),
+            )
+        output = await run_plot_analysis_agent(
+            request.input.user_question,
+            request.input.target,
+            preferred_provider=request.ai_provider,
+            override=override,
+        )
+        return PlotAnalysisRunResponse(output=output)
+    except Exception:
+        logger.exception("plot_analysis_run_unhandled_exception request_id=%s", request.request_id)
+        return PlotAnalysisRunResponse(
+            output=PlotAnalysisOutput(
+                success=False,
+                message="Serviço de análise de gráficos temporariamente indisponível.",
+                confidence="low",
+            )
+        )
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info("plot_analysis_run request_id=%s duration_ms=%s", request.request_id, duration_ms)
+
+
+@app.post(
     "/agents/browser/run",
     response_model=BrowserRunResponse,
     response_model_by_alias=True,
@@ -235,6 +277,50 @@ async def run_metabase(request: MetabaseRunRequest) -> dict:
     except Exception as exc:
         logger.exception("metabase_run_unhandled_exception tool=%s", request.tool)
         return {"tool": request.tool, "output": {}, "success": False, "message": str(exc)}
+
+
+@app.post(
+    "/agents/stock-chart-analysis/run",
+    response_model=StockChartRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_stock_chart_analysis(request: StockChartRunRequest) -> StockChartRunResponse:
+    start = time.perf_counter()
+    try:
+        override = None
+        if request.ai_config:
+            from shared.ai_provider_config import UserAiConfigOverride
+            override = UserAiConfigOverride(
+                api_key=request.ai_config.get("apiKey"),
+                model=request.ai_config.get("model"),
+                base_url=request.ai_config.get("baseUrl"),
+            )
+        output = await run_stock_chart_analysis_agent(
+            request.input.user_question,
+            request.input.target,
+            preferred_provider=request.ai_provider,
+            override=override,
+        )
+        return StockChartRunResponse(output=output)
+    except Exception:
+        logger.exception(
+            "stock_chart_analysis_run_unhandled_exception request_id=%s", request.request_id
+        )
+        return StockChartRunResponse(
+            output=StockChartOutput(
+                success=False,
+                message="Serviço de análise de gráficos de mercado temporariamente indisponível.",
+                confidence="low",
+            )
+        )
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info(
+            "stock_chart_analysis_run request_id=%s duration_ms=%s",
+            request.request_id,
+            duration_ms,
+        )
 
 
 @app.post("/agents/coordinator/run")

@@ -29,8 +29,32 @@ def _sse_event(event_type: str, **kwargs) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+def _last_user_message_has_image(request: ChatAgentRunRequest) -> bool:
+    for message in reversed(request.context.messages):
+        if message.role == "user":
+            content = message.content
+            if isinstance(content, list):
+                return any(
+                    isinstance(p, dict) and p.get("type") == "image_url"
+                    for p in content
+                )
+            return False
+    return False
+
+
 def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
     model_messages: list[dict] = [{"role": "system", "content": TOOL_USE_GUIDANCE}]
+    if _last_user_message_has_image(request):
+        model_messages.append({
+            "role": "system",
+            "content": (
+                "O usuário enviou uma imagem nesta mensagem. "
+                "Se a imagem for um gráfico de mercado financeiro (candlestick, OHLC, preço de ativo), "
+                "use APENAS analyze_stock_chart. "
+                "Se for outro tipo de gráfico (barras, pizza, linhas, dispersão), use APENAS analyze_plot. "
+                "NÃO chame web_search junto com analyze_plot ou analyze_stock_chart — a imagem é a fonte dos dados."
+            ),
+        })
     if request.context.enable_web_search:
         model_messages.append({"role": "system", "content": "O usuário ativou a busca web para esta mensagem. Você DEVE chamar web_search pelo menos uma vez antes de responder, mesmo que julgue conhecer a resposta."})
     if request.context.user_instructions:
@@ -59,11 +83,35 @@ def _map_tool_name_to_coordinator(tool_name: str) -> str:
     return tool_name
 
 
+def _extract_image_from_messages(
+    messages: list,
+) -> tuple[str, str, str]:
+    """Retorna (base64, mimeType, originalName) da imagem mais recente nas mensagens."""
+    for msg in reversed(messages):
+        content = msg.content if hasattr(msg, "content") else ""
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            url = part.get("image_url", {}).get("url", "")
+            if url.startswith("data:") and ";base64," in url:
+                header, b64 = url.split(";base64,", 1)
+                mime = header.replace("data:", "")
+                ext = mime.split("/")[-1] if "/" in mime else "png"
+                return b64, mime, f"chart.{ext}"
+    return "", "image/png", "chart.png"
+
+
 def _build_coordinator_request(
     request: ChatAgentRunRequest,
     tool_call: dict,
     parsed_args: dict,
 ) -> CoordinatorRunRequest:
+    if tool_call["name"] in ("analyze_plot", "analyze_stock_chart"):
+        b64, mime, name = _extract_image_from_messages(request.context.messages)
+        parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
+
     return CoordinatorRunRequest(
         request_id=request.request_id,
         tool=_map_tool_name_to_coordinator(tool_call["name"]),
@@ -151,6 +199,24 @@ _TOOL_INTENT_HINTS = (
     "database metabase",
     "mostre o dashboard",
     "mostrar dashboard",
+    "analise",
+    "analisa",
+    "interprete",
+    "interpreta",
+    "o que mostra",
+    "extraia os dados",
+    "leia o gráfico",
+    "candle",
+    "candlestick",
+    "ohlc",
+    "ação",
+    "ativo",
+    "bolsa",
+    "mercado financeiro",
+    "suporte",
+    "resistência",
+    "tendência",
+    "volatilidade",
 )
 
 
@@ -201,9 +267,9 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
 
         tool_call_counts: dict[str, int] = {}
         _limit_exceeded = False
+        disable_tools = _should_disable_tools_for_message(request)
 
         while True:
-            disable_tools = _should_disable_tools_for_message(request)
             completion_kwargs = {
                 "model": config.model,
                 "messages": model_messages,
@@ -270,7 +336,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
             model_messages.append(
                 {
                     "role": "assistant",
-                    "content": "".join(content_parts) or None,
+                    "content": "".join(content_parts),
                     "tool_calls": [
                         {
                             "id": tool_call["id"],
@@ -325,6 +391,24 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                         "content": model_content,
                     }
                 )
+
+                if tool_name in ("analyze_plot", "analyze_stock_chart"):
+                    # Image was already processed — strip it from all user messages so the
+                    # follow-up LLM call doesn't resend the base64 payload and hit provider limits.
+                    stripped_count = 0
+                    for msg in model_messages:
+                        if msg.get("role") == "user" and isinstance(msg.get("content"), list):
+                            cleaned = [
+                                p for p in msg["content"]
+                                if not (isinstance(p, dict) and p.get("type") == "image_url")
+                            ]
+                            if len(cleaned) != len(msg["content"]):
+                                stripped_count += 1
+                            if len(cleaned) == 1 and isinstance(cleaned[0], dict) and cleaned[0].get("type") == "text":
+                                msg["content"] = cleaned[0].get("text", "")
+                            else:
+                                msg["content"] = cleaned or ""
+                    print(f"[CHAT] analyze_plot done: stripped image_url from {stripped_count} user message(s)", flush=True)
 
             if _limit_exceeded:
                 break
