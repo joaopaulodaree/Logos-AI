@@ -368,6 +368,10 @@
   gap: 10px;
 }
 
+.markdown-body ul li {
+  padding-left: 0;
+}
+
 .markdown-body ol { counter-reset: olc; }
 
 .markdown-body ol li {
@@ -389,20 +393,6 @@
   border-radius: 6px;
 }
 
-.markdown-body ul li {
-  position: relative;
-  padding-left: 22px;
-}
-
-.markdown-body ul li::before {
-  content: "";
-  position: absolute;
-  left: 4px; top: 11px;
-  width: 5px; height: 5px;
-  border-radius: 50%;
-  background: var(--acc);
-  box-shadow: 0 0 6px var(--acc-glow);
-}
 
 /* Inline code — emerald */
 .markdown-body code {

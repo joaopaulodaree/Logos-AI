@@ -267,18 +267,6 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                 completion_kwargs["tools"] = CHAT_TOOL_DEFINITIONS
                 completion_kwargs["tool_choice"] = "auto"
 
-            has_image = any(
-                isinstance(msg.get("content"), list)
-                and any(isinstance(p, dict) and p.get("type") == "image_url" for p in msg["content"])
-                for msg in model_messages
-                if msg.get("role") == "user"
-            )
-            roles_summary = [f"{m.get('role')}(tool_calls={'tool_calls' in m})" for m in model_messages]
-            print(f"[CHAT] LLM call: model={config.model!r} msgs={len(model_messages)} has_image={has_image} roles={roles_summary}", flush=True)
-            for i, m in enumerate(model_messages):
-                c = m.get("content")
-                c_summary = f"list({len(c)} parts)" if isinstance(c, list) else (repr(c[:80]) if isinstance(c, str) else repr(c))
-                print(f"[CHAT]   msg[{i}] role={m.get('role')!r} content={c_summary}", flush=True)
             stream = await client.chat.completions.create(**completion_kwargs)
 
             content_parts: list[str] = []
@@ -335,7 +323,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
             model_messages.append(
                 {
                     "role": "assistant",
-                    "content": "".join(content_parts) or None,
+                    "content": "".join(content_parts),
                     "tool_calls": [
                         {
                             "id": tool_call["id"],
