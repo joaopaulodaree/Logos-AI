@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from plot.contracts import PlotRunRequest
-from plot.planner import PlotPlanningError, plan_plot
+from plot.planner import PlotPlanningError, _mentioned_columns, plan_plot
 
 
 def _request(prompt: str) -> PlotRunRequest:
@@ -93,8 +93,6 @@ def test_returns_clarification_error_when_columns_are_ambiguous() -> None:
 
 # --- _mentioned_columns partial token match tests ---
 
-from plot.planner import _mentioned_columns  # noqa: E402
-
 
 def test_partial_token_match_returns_columns_whose_significant_tokens_appear_in_prompt() -> None:
     columns = ["Brasil (PIB trilhões USD)", "Estados Unidos (PIB trilhões USD)", "Ano"]
@@ -132,3 +130,13 @@ def test_unrelated_prompt_matches_no_columns() -> None:
     columns = ["Brasil (PIB trilhões USD)", "Estados Unidos (PIB trilhões USD)", "Ano"]
     result = _mentioned_columns("gere um grafico de barras", columns)
     assert result == []
+
+
+def test_shared_unit_token_in_prompt_matches_multiple_columns():
+    # Shared long tokens (e.g. "milhoes") match all columns that contain them.
+    # This is the accepted tradeoff of token-based matching over exact-name matching.
+    columns = ["Receita (milhões BRL)", "Lucro (milhões BRL)", "Ano"]
+    result = _mentioned_columns("mostre em milhoes", columns)
+    assert "Receita (milhões BRL)" in result
+    assert "Lucro (milhões BRL)" in result
+    assert "Ano" not in result

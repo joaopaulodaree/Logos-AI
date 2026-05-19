@@ -16,6 +16,9 @@ class PlotPlanningError(Exception):
     error: PlotError
 
 
+# tokens shorter than this are too generic to identify columns (e.g. pib, usd, ano)
+_MIN_TOKEN_LENGTH = 4
+
 _CHART_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("histogram", ("histogram", "histograma")),
     ("scatter", ("scatter", "dispersao")),
@@ -173,7 +176,7 @@ def _mentioned_columns(prompt: str, columns: list[str]) -> list[str]:
     mentioned: list[str] = []
     for column in columns:
         tokens = set(re.findall(r"[a-z0-9]+", _normalize(column)))
-        significant = {t for t in tokens if len(t) >= 4}
+        significant = {t for t in tokens if len(t) >= _MIN_TOKEN_LENGTH}
         if significant and significant & prompt_words:
             mentioned.append(column)
     return mentioned
