@@ -269,3 +269,41 @@ def test_analyze_plot_tool_params_enriched_with_base64():
     assert coordinator_req.tool_params.get("base64Content") == "b64data"
     assert coordinator_req.tool_params.get("mimeType") == "image/png"
     assert coordinator_req.tool_params.get("originalName") == "chart.png"
+
+
+def test_image_stripped_from_model_messages_after_analyze_plot():
+    """After analyze_plot completes, the image_url part is removed from model_messages
+    so the follow-up LLM call doesn't resend the base64 payload."""
+    request = _image_request()
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "analyze_plot", '{"user_question": "o que mostra?"}')
+
+    async def second_stream():
+        yield _text_chunk("O gráfico mostra vendas mensais.")
+
+    client = AsyncMock()
+    client.chat.completions.create = AsyncMock(side_effect=[first_stream(), second_stream()])
+
+    coordinator_result = {
+        "success": True,
+        "message": "Análise concluída com sucesso.",
+        "chartType": "bar",
+        "confidence": "high",
+    }
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client), patch(
+        "chat.agent.run_coordinator", new_callable=AsyncMock, return_value=coordinator_result
+    ):
+        events = asyncio.run(_collect_events(request))
+
+    # Second LLM call should NOT contain an image_url in the messages
+    second_call_messages = client.chat.completions.create.call_args_list[1][1]["messages"]
+    for msg in second_call_messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            assert not any(
+                isinstance(p, dict) and p.get("type") == "image_url" for p in content
+            ), "image_url should be stripped before the follow-up LLM call"
+
+    assert events[-1]["type"] == "RUN_FINISHED"

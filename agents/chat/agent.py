@@ -379,6 +379,20 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     }
                 )
 
+                if tool_name == "analyze_plot":
+                    # Image was already processed — strip it from all user messages so the
+                    # follow-up LLM call doesn't resend the base64 payload and hit provider limits.
+                    for msg in model_messages:
+                        if msg.get("role") == "user" and isinstance(msg.get("content"), list):
+                            cleaned = [
+                                p for p in msg["content"]
+                                if not (isinstance(p, dict) and p.get("type") == "image_url")
+                            ]
+                            if len(cleaned) == 1 and isinstance(cleaned[0], dict) and cleaned[0].get("type") == "text":
+                                msg["content"] = cleaned[0].get("text", "")
+                            else:
+                                msg["content"] = cleaned or ""
+
             if _limit_exceeded:
                 break
 
