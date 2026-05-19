@@ -149,3 +149,4 @@ test-results/
 /docs/texmf
 /docs/build
 /docs/template-ufla
+.worktrees/
