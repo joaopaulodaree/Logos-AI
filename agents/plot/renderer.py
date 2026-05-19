@@ -90,7 +90,8 @@ def _draw_plot(ax: Any, dataframe: pd.DataFrame, spec: PlotSpec) -> None:
             width = 0.8 / n
             for i, col in enumerate(series):
                 offset = (i - n / 2 + 0.5) * width
-                ax.bar(x_pos + offset, dataframe[col], width, label=col)
+                validated_col = _numeric_column(dataframe, col)
+                ax.bar(x_pos + offset, dataframe[validated_col], width, label=col)
             ax.set_xticks(x_pos)
             ax.set_xticklabels(x_labels)
             ax.legend()
@@ -118,7 +119,8 @@ def _draw_plot(ax: Any, dataframe: pd.DataFrame, spec: PlotSpec) -> None:
         if not y_series:
             y_series = [_numeric_column(dataframe, spec.y, exclude={x_col})]
         for col in y_series:
-            ax.scatter(dataframe[x_col], dataframe[col], label=col)
+            validated_col = _numeric_column(dataframe, col)
+            ax.scatter(dataframe[x_col], dataframe[validated_col], label=col)
         if len(y_series) > 1:
             ax.legend()
         _apply_axis_labels(ax, x_col, y_series[0])
@@ -151,7 +153,7 @@ def _draw_plot(ax: Any, dataframe: pd.DataFrame, spec: PlotSpec) -> None:
             ax.hist(dataframe[value].dropna(), bins="auto", edgecolor="black", alpha=alpha, label=col)
         if len(series) > 1:
             ax.legend()
-        ax.set_xlabel(series[0])
+        ax.set_xlabel(" / ".join(series) if len(series) > 1 else series[0])
         ax.set_ylabel("Frequency")
         return
 
