@@ -255,6 +255,56 @@ async def test_run_parses_insights():
     assert "Janeiro teve pico." in result.insights
 
 
+def test_supports_vision_groq_text_only_model_returns_false():
+    """Groq provider with a text-only model name must return False."""
+    from shared.ai_provider_config import AiProviderConfig
+    from plot_analysis.service import _supports_vision
+
+    config = AiProviderConfig(provider="groq", api_key="k", model="llama-3.1-8b-instant", base_url=None)
+    assert _supports_vision(config) is False
+
+
+def test_supports_vision_groq_vision_model_returns_true():
+    """Groq provider with a vision-capable model name must return True."""
+    from shared.ai_provider_config import AiProviderConfig
+    from plot_analysis.service import _supports_vision
+
+    config = AiProviderConfig(provider="groq", api_key="k", model="llama-3.2-11b-vision-preview", base_url=None)
+    assert _supports_vision(config) is True
+
+
+def test_supports_vision_openrouter_always_true():
+    """Non-Groq providers are assumed vision-capable regardless of model name."""
+    from shared.ai_provider_config import AiProviderConfig
+    from plot_analysis.service import _supports_vision
+
+    config = AiProviderConfig(provider="openrouter", api_key="k", model="some-text-only-model", base_url=None)
+    assert _supports_vision(config) is True
+
+
+@pytest.mark.anyio
+async def test_run_with_non_vision_groq_model_returns_error_without_llm_call():
+    """When Groq model doesn't support vision, agent returns error without calling LLM."""
+    from shared.ai_provider_config import AiProviderConfig
+
+    config = AiProviderConfig(provider="groq", api_key="k", model="llama-3.1-8b-instant", base_url=None)
+
+    with (
+        patch(
+            "plot_analysis.service.try_get_ai_provider_config_with_override",
+            return_value=config,
+        ),
+        patch("plot_analysis.service.AsyncOpenAI") as mock_openai,
+    ):
+        from plot_analysis.service import run_plot_analysis_agent
+
+        result = await run_plot_analysis_agent("analise", target=_make_target())
+
+    mock_openai.assert_not_called()
+    assert result.success is False
+    assert "visão" in result.message.lower() or "vision" in result.message.lower() or "suporta" in result.message.lower()
+
+
 @pytest.mark.anyio
 async def test_run_with_invalid_confidence_normalizes():
     """An unrecognised confidence value from the LLM is normalised to 'low'."""

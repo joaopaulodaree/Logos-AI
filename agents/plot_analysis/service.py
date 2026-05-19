@@ -58,16 +58,48 @@ def _fallback_output(target: PlotAnalysisTarget) -> PlotAnalysisOutput:
     )
 
 
+_VISION_CAPABLE_PROVIDERS = {"openai", "openrouter", "ollama"}
+_VISION_MODEL_HINTS = ("vision", "vl", "llava", "claude-3", "gpt-4o", "gpt-4-turbo", "gemini", "llama-4", "pixtral")
+
+
+def _supports_vision(config: AiProviderConfig) -> bool:
+    """Heuristic: return False only when we are certain the model can't handle images."""
+    provider = (config.provider or "").lower()
+    model = (config.model or "").lower()
+    if provider == "groq":
+        return any(hint in model for hint in _VISION_MODEL_HINTS)
+    return True
+
+
 async def _analyze_with_llm(
     target: PlotAnalysisTarget,
     user_question: str,
     config: AiProviderConfig,
 ) -> PlotAnalysisOutput:
+    if not _supports_vision(config):
+        return PlotAnalysisOutput(
+            success=False,
+            message=(
+                f"O modelo '{config.model}' (via {config.provider}) não suporta análise de imagens. "
+                "Configure um modelo com suporte a visão em Configurações > Modelos "
+                "(ex: llava no Ollama, llama-3.2-11b-vision-preview no Groq, ou use OpenRouter)."
+            ),
+            confidence="low",
+        )
+
+    # Strip whitespace/newlines from base64 (defensive — some paths add line breaks)
+    b64 = "".join(target.base64_content.split())
+
     client = AsyncOpenAI(
         api_key=config.api_key,
         base_url=config.base_url or None,
+        default_headers=config.default_headers or {},
     )
-    data_url = f"data:{target.mime_type};base64,{target.base64_content}"
+    data_url = f"data:{target.mime_type};base64,{b64}"
+    logger.info(
+        "plot_analysis_llm_call provider=%s model=%s image_b64_len=%d",
+        config.provider, config.model, len(b64),
+    )
     response = await client.chat.completions.create(
         model=config.model,
         temperature=0.1,
