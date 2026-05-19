@@ -18,6 +18,8 @@ from chat.agent import stream_chat_reply
 from chat.contracts import ChatAgentRunRequest
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
+from plot_analysis.contracts import PlotAnalysisRunRequest, PlotAnalysisRunResponse, PlotAnalysisOutput
+from plot_analysis.service import run_plot_analysis_agent
 from metabase.contracts import MetabaseRunRequest, MetabaseRunResponse, MetabaseConfig
 from metabase.service import (
     run_metabase_search,
@@ -165,6 +167,44 @@ async def run_image_search(request: ImageSearchRunRequest) -> ImageSearchRunResp
             status_code=500,
             content={"error": "Serviço de busca por imagem temporariamente indisponível."},
         )
+
+
+@app.post(
+    "/agents/plot-analysis/run",
+    response_model=PlotAnalysisRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_plot_analysis(request: PlotAnalysisRunRequest) -> PlotAnalysisRunResponse:
+    start = time.perf_counter()
+    try:
+        override = None
+        if request.ai_config:
+            from shared.ai_provider_config import UserAiConfigOverride
+            override = UserAiConfigOverride(
+                api_key=request.ai_config.get("apiKey"),
+                model=request.ai_config.get("model"),
+                base_url=request.ai_config.get("baseUrl"),
+            )
+        output = await run_plot_analysis_agent(
+            request.input.user_question,
+            request.input.target,
+            preferred_provider=request.ai_provider,
+            override=override,
+        )
+        return PlotAnalysisRunResponse(output=output)
+    except Exception:
+        logger.exception("plot_analysis_run_unhandled_exception request_id=%s", request.request_id)
+        return PlotAnalysisRunResponse(
+            output=PlotAnalysisOutput(
+                success=False,
+                message="Serviço de análise de gráficos temporariamente indisponível.",
+                confidence="low",
+            )
+        )
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info("plot_analysis_run request_id=%s duration_ms=%s", request.request_id, duration_ms)
 
 
 @app.post(

@@ -50,5 +50,7 @@ testpaths = [
   "plot/tests",
   "coordinator/tests",
   "chat/tests",
+  "shared/tests",
+  "plot_analysis/tests",
 ]
 pythonpath = ["."]
