@@ -140,3 +140,92 @@ def test_shared_unit_token_in_prompt_matches_multiple_columns():
     assert "Receita (milhões BRL)" in result
     assert "Lucro (milhões BRL)" in result
     assert "Ano" not in result
+
+
+# --- _is_ambiguous new dimension rule tests ---
+
+
+def test_one_date_two_numeric_columns_is_not_ambiguous() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "data": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("mostre dados"))
+
+    assert spec.chart_type == "line"
+    assert spec.x == "data"
+
+
+def test_one_categorical_two_numeric_without_mention_is_not_ambiguous() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "produto": ["A", "B"],
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("mostre dados"))
+
+    assert spec.chart_type == "bar"
+    assert spec.x == "produto"
+
+
+def test_two_dimension_one_numeric_without_mention_is_ambiguous() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "data": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+                "produto": ["A", "B"],
+                "receita": [100, 120],
+            }
+        )
+    )
+
+    with pytest.raises(PlotPlanningError) as exc_info:
+        plan_plot(dataset, _request("mostre dados"))
+
+    assert exc_info.value.error.code == "AMBIGUOUS_DATA"
+
+
+def test_two_date_two_numeric_without_mention_is_ambiguous() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "data": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+                "mes": pd.to_datetime(["2026-01-01", "2026-02-01"]),
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    with pytest.raises(PlotPlanningError) as exc_info:
+        plan_plot(dataset, _request("mostre dados"))
+
+    assert exc_info.value.error.code == "AMBIGUOUS_DATA"
+
+
+def test_two_date_two_numeric_with_date_mentioned_is_not_ambiguous() -> None:
+    dataset = SimpleNamespace(
+        dataframe=pd.DataFrame(
+            {
+                "data": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+                "mes": pd.to_datetime(["2026-01-01", "2026-02-01"]),
+                "receita": [100, 120],
+                "custo": [40, 50],
+            }
+        )
+    )
+
+    spec = plan_plot(dataset, _request("mostre receita por data"))
+
+    assert spec.x == "data"

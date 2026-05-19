@@ -164,11 +164,8 @@ def _is_ambiguous(
     date_columns: list[str],
 ) -> bool:
     dimension_columns = categorical_columns + date_columns
-    return (
-        not mentioned_columns
-        and len(dimension_columns) > 1
-        and len(numeric_columns) > 1
-    )
+    mentioned_dimensions = [c for c in mentioned_columns if c in dimension_columns]
+    return len(dimension_columns) > 1 and not mentioned_dimensions
 
 
 def _mentioned_columns(prompt: str, columns: list[str]) -> list[str]:
