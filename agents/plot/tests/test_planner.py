@@ -89,3 +89,46 @@ def test_returns_clarification_error_when_columns_are_ambiguous() -> None:
     assert exc_info.value.error.code == "AMBIGUOUS_DATA"
     assert exc_info.value.error.recoverable is True
     assert exc_info.value.error.clarification_prompt is not None
+
+
+# --- _mentioned_columns partial token match tests ---
+
+from plot.planner import _mentioned_columns  # noqa: E402
+
+
+def test_partial_token_match_returns_columns_whose_significant_tokens_appear_in_prompt() -> None:
+    columns = ["Brasil (PIB trilhões USD)", "Estados Unidos (PIB trilhões USD)", "Ano"]
+    result = _mentioned_columns(
+        "comparar brasil e estados unidos", columns
+    )
+    assert result == ["Brasil (PIB trilhões USD)", "Estados Unidos (PIB trilhões USD)"]
+
+
+def test_short_tokens_do_not_generate_false_positives() -> None:
+    columns = ["Ano", "PIB", "USD"]
+    result = _mentioned_columns("ano pib usd", columns)
+    assert result == []
+
+
+def test_single_significant_token_is_enough_to_match() -> None:
+    columns = ["Receita Bruta", "Custo"]
+    result = _mentioned_columns("mostre receita", columns)
+    assert result == ["Receita Bruta"]
+
+
+def test_column_with_no_significant_tokens_is_never_matched() -> None:
+    columns = ["PIB", "GDP"]
+    result = _mentioned_columns("pib gdp", columns)
+    assert result == []
+
+
+def test_token_match_is_accent_insensitive() -> None:
+    columns = ["Receita (milhões)"]
+    result = _mentioned_columns("mostre receita em milhoes", columns)
+    assert result == ["Receita (milhões)"]
+
+
+def test_unrelated_prompt_matches_no_columns() -> None:
+    columns = ["Brasil (PIB trilhões USD)", "Estados Unidos (PIB trilhões USD)", "Ano"]
+    result = _mentioned_columns("gere um grafico de barras", columns)
+    assert result == []

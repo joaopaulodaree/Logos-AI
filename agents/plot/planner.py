@@ -169,10 +169,12 @@ def _is_ambiguous(
 
 
 def _mentioned_columns(prompt: str, columns: list[str]) -> list[str]:
+    prompt_words = set(re.findall(r"[a-z0-9]+", _normalize(prompt)))
     mentioned: list[str] = []
     for column in columns:
-        normalized = _normalize(column)
-        if re.search(rf"(?<![a-z0-9_]){re.escape(normalized)}(?![a-z0-9_])", prompt):
+        tokens = set(re.findall(r"[a-z0-9]+", _normalize(column)))
+        significant = {t for t in tokens if len(t) >= 4}
+        if significant and significant & prompt_words:
             mentioned.append(column)
     return mentioned
 
