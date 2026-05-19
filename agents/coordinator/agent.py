@@ -86,6 +86,11 @@ def _get_tool_user_prompt(tool: str, request: CoordinatorRunRequest) -> str:
             'Return: {"user_question": "<question about the chart>"}\n'
             f"User message: {user_message}"
         )
+    elif tool == "analyze_stock_chart":
+        return (
+            'Return: {"user_question": "<question about the stock market chart>"}\n'
+            f"User message: {user_message}"
+        )
     else:
         return f"User message: {user_message}"
 
@@ -327,6 +332,43 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             )
             print(
                 f"[COORDINATOR][ANALYZE_PLOT] result success={result.success} msg={result.message!r}",
+                flush=True,
+            )
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "analyze_stock_chart":
+            from stock_chart_analysis.contracts import StockChartTarget
+            from stock_chart_analysis.service import run_stock_chart_analysis_agent
+
+            base64_content = tool_input.get("base64Content", "")
+            print(
+                f"[COORDINATOR][ANALYZE_STOCK_CHART] base64_len={len(base64_content)} "
+                f"mime={tool_input.get('mimeType')!r} name={tool_input.get('originalName')!r} "
+                f"provider={request.ai_provider!r}",
+                flush=True,
+            )
+            if not base64_content:
+                return {
+                    "success": False,
+                    "message": "Nenhuma imagem de gráfico encontrada. Por favor envie uma imagem do gráfico de mercado.",
+                }
+            att = next(iter(request.context.attachments), None)
+            target = StockChartTarget(
+                attachment_id=att.id if att else "unknown",
+                original_name=tool_input.get("originalName") or (att.name if att else "chart.png"),
+                mime_type=tool_input.get("mimeType") or (att.mime_type if att else "image/png"),
+                message_id=None,
+                base64_content=base64_content,
+            )
+            user_q = tool_input.get("user_question") or request.user_message
+            result = await run_stock_chart_analysis_agent(
+                user_q,
+                target=target,
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
+            print(
+                f"[COORDINATOR][ANALYZE_STOCK_CHART] result success={result.success} msg={result.message!r}",
                 flush=True,
             )
             return result.model_dump(by_alias=True, exclude_none=True)

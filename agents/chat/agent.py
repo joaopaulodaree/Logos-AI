@@ -49,8 +49,10 @@ def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
             "role": "system",
             "content": (
                 "O usuário enviou uma imagem nesta mensagem. "
-                "Se a pergunta for sobre o conteúdo da imagem, use APENAS analyze_plot. "
-                "NÃO chame web_search junto com analyze_plot — a imagem é a fonte dos dados."
+                "Se a imagem for um gráfico de mercado financeiro (candlestick, OHLC, preço de ativo), "
+                "use APENAS analyze_stock_chart. "
+                "Se for outro tipo de gráfico (barras, pizza, linhas, dispersão), use APENAS analyze_plot. "
+                "NÃO chame web_search junto com analyze_plot ou analyze_stock_chart — a imagem é a fonte dos dados."
             ),
         })
     if request.context.enable_web_search:
@@ -106,7 +108,7 @@ def _build_coordinator_request(
     tool_call: dict,
     parsed_args: dict,
 ) -> CoordinatorRunRequest:
-    if tool_call["name"] == "analyze_plot":
+    if tool_call["name"] in ("analyze_plot", "analyze_stock_chart"):
         b64, mime, name = _extract_image_from_messages(request.context.messages)
         parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
 
@@ -204,6 +206,17 @@ _TOOL_INTENT_HINTS = (
     "o que mostra",
     "extraia os dados",
     "leia o gráfico",
+    "candle",
+    "candlestick",
+    "ohlc",
+    "ação",
+    "ativo",
+    "bolsa",
+    "mercado financeiro",
+    "suporte",
+    "resistência",
+    "tendência",
+    "volatilidade",
 )
 
 
@@ -254,9 +267,9 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
 
         tool_call_counts: dict[str, int] = {}
         _limit_exceeded = False
+        disable_tools = _should_disable_tools_for_message(request)
 
         while True:
-            disable_tools = _should_disable_tools_for_message(request)
             completion_kwargs = {
                 "model": config.model,
                 "messages": model_messages,
@@ -379,7 +392,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     }
                 )
 
-                if tool_name == "analyze_plot":
+                if tool_name in ("analyze_plot", "analyze_stock_chart"):
                     # Image was already processed — strip it from all user messages so the
                     # follow-up LLM call doesn't resend the base64 payload and hit provider limits.
                     stripped_count = 0
