@@ -267,6 +267,13 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                 completion_kwargs["tools"] = CHAT_TOOL_DEFINITIONS
                 completion_kwargs["tool_choice"] = "auto"
 
+            has_image = any(
+                isinstance(msg.get("content"), list)
+                and any(isinstance(p, dict) and p.get("type") == "image_url" for p in msg["content"])
+                for msg in model_messages
+                if msg.get("role") == "user"
+            )
+            print(f"[CHAT] LLM call: model={config.model!r} msgs={len(model_messages)} has_image={has_image}", flush=True)
             stream = await client.chat.completions.create(**completion_kwargs)
 
             content_parts: list[str] = []
@@ -382,16 +389,20 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                 if tool_name == "analyze_plot":
                     # Image was already processed — strip it from all user messages so the
                     # follow-up LLM call doesn't resend the base64 payload and hit provider limits.
+                    stripped_count = 0
                     for msg in model_messages:
                         if msg.get("role") == "user" and isinstance(msg.get("content"), list):
                             cleaned = [
                                 p for p in msg["content"]
                                 if not (isinstance(p, dict) and p.get("type") == "image_url")
                             ]
+                            if len(cleaned) != len(msg["content"]):
+                                stripped_count += 1
                             if len(cleaned) == 1 and isinstance(cleaned[0], dict) and cleaned[0].get("type") == "text":
                                 msg["content"] = cleaned[0].get("text", "")
                             else:
                                 msg["content"] = cleaned or ""
+                    print(f"[CHAT] analyze_plot done: stripped image_url from {stripped_count} user message(s)", flush=True)
 
             if _limit_exceeded:
                 break
