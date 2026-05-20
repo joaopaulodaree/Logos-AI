@@ -165,6 +165,54 @@ Cada subagente começa com contexto limpo e focado — recebe exatamente o texto
 
 ---
 
+## Etapa 6 — Testes manuais e correções pós-implementação
+
+Após a implementação, os gráficos foram testados manualmente no app. Alguns funcionaram na primeira tentativa; outros não.
+
+### O que funcionou
+- Barras duplas e triplas
+- Linha dupla
+- Dispersão simples (single-series)
+
+### O que falhou e por quê
+
+**Linha tripla, histograma, dispersão dupla** não funcionaram. O diagnóstico revelou um problema arquitetural importante:
+
+> Os 192 testes passavam porque testavam `_run_deterministic_plot_task` (sem LLM). Em produção, o caminho real é `_make_llm_runner` — e esse caminho não tinha cobertura alguma.
+
+Os bugs no `_make_llm_runner`:
+
+1. **Prompt descrevia `series` como `[y column name]` (singular)** → LLM colocava só uma coluna em `series`; para histograma, tentava colocar múltiplas colunas em `y` como lista, causando falha de validação Pydantic.
+
+2. **`spec.series` não era normalizado** → ao contrário de `x` e `y`, os nomes de colunas em `series` não passavam pelo lookup case-insensitive.
+
+3. **LLM retornava nomes com acentos divergentes** → usuário diz "notas de matematica", LLM retorna `"Nota Matemática"` (com acento), CSV tem `"Nota Matematica"` (sem acento). O lookup falhava com `UNSUPPORTED_DATA` em todas as tentativas.
+
+### Correções aplicadas (commit `afa776d`)
+
+```python
+# Antes: lookup só por lowercase
+columns_lower = {c.lower(): c for c in columns}
+actual_x = columns_lower.get(spec.x.lower())  # falha com "Nota Matemática"
+
+# Depois: lookup por strip_accents (casefold + remove combining chars)
+columns_lookup = {_strip_accents(c): c for c in columns}
+actual_x = columns_lookup.get(_strip_accents(spec.x))  # "nota matematica" → "Nota Matematica" ✓
+```
+
+O prompt também foi atualizado com instrução explícita:
+> "CRITICAL: Use the EXACT column names from the list above. Never add, remove, or change accents or special characters in column names."
+
+### Lição: testes que não testam o caminho de produção
+
+O Claude observou que os 192 testes dão falsa confiança porque testam um caminho diferente do que roda em produção. A pergunta natural foi: **por que não usar chamadas reais de LLM nos testes?**
+
+A resposta: chamadas reais de LLM são não-determinísticas, lentas e custosas — não são adequadas para testes unitários. O que faltava eram testes com **cliente LLM mockado** que testassem o parsing, normalização e tratamento de erros do `_make_llm_runner`, sem depender do comportamento real do LLM.
+
+Para um TCC, o tradeoff foi aceito: os bugs do LLM runner foram encontrados e corrigidos via testes manuais.
+
+---
+
 ## Por que esse fluxo funciona
 
 O fluxo **Grill → Spec → Design → Tasks → Execute com revisão** evita o principal problema de implementações assistidas por IA: começar a codar antes de entender o problema completamente.
