@@ -30,7 +30,7 @@ import { enrichMessagesWithAttachments } from '../services/attachment-context.se
 import { getProjectContextForChat } from '../services/projects.repository.js';
 import { streamChatAgent } from '../services/chat-agent-gateway.js';
 import { proxyChatStream } from '../services/chat-proxy.service.js';
-import { resolveMetabaseConnectorConfig } from '../services/connectors.service.js';
+import { resolveMetabaseConnectorConfig, resolveTavilyApiKey } from '../services/connectors.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -762,6 +762,8 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         }
       : undefined;
 
+    const tavilyApiKey = await resolveTavilyApiKey(user.id);
+
     const agentRequest = {
       requestId: randomUUID(),
       threadId,
@@ -771,6 +773,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         userId: user.id,
         locale: 'pt-BR',
         metabaseConfig,
+        tavilyApiKey: tavilyApiKey ?? undefined,
         projectContext: projectContext
           ? [
               `Projeto ativo: ${projectContext.project.name}`,

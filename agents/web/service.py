@@ -22,7 +22,7 @@ from web.contracts import (
     WebSource,
 )
 
-DEFAULT_WEB_SEARCH_PROVIDER: WebSearchProvider = "brave"
+DEFAULT_WEB_SEARCH_PROVIDER: WebSearchProvider = "tavily"
 DEFAULT_WEB_SEARCH_COUNT = 5
 DEFAULT_WEB_FETCH_TIMEOUT_MS = 10_000
 DEFAULT_WEB_EXTRACT_MAX_CHARS = 12_000
@@ -88,7 +88,7 @@ def _read_positive_int(value: str | None, fallback: int) -> int:
 
 
 def _read_web_search_provider(value: str | None) -> WebSearchProvider:
-    if value in {"brave", "tavily"}:
+    if value == "tavily":
         return value
     return DEFAULT_WEB_SEARCH_PROVIDER
 
@@ -357,7 +357,7 @@ async def search_brave(input_data: WebSearchInput, config: WebToolConfig) -> Web
 
 async def run_web_search(input_data: WebSearchInput, config: WebToolConfig | None = None) -> WebSearchOutput:
     active_config = config or get_web_tool_config()
-    return await (search_tavily(input_data, active_config) if active_config.search_provider == "tavily" else search_brave(input_data, active_config))
+    return await search_tavily(input_data, active_config)
 
 
 async def fetch_extractable_content(raw_url: str, config: WebToolConfig) -> tuple[str, str, str]:

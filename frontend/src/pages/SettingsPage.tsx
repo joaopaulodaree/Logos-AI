@@ -24,9 +24,13 @@ import { t } from '../i18n';
 import { changePassword, deleteAccount } from '../services/account.service';
 import {
   getMetabaseConnector,
+  getTavilyConnector,
   removeMetabaseConnector,
+  removeTavilyConnector,
   saveMetabaseConnector,
+  saveTavilyConnector,
   type MetabaseConnector,
+  type TavilyConnector,
 } from '../services/connectors.service';
 import { getAiConfigs, patchSettings, putAiConfig, type UserAiConfig } from '../services/settings.service';
 import type { AiProvider, UserLanguage, UserTheme } from '../types/settings';
@@ -82,6 +86,11 @@ export function SettingsPage() {
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [connectorStatusMsg, setConnectorStatusMsg] = useState('');
   const [connectorErrorMsg, setConnectorErrorMsg] = useState('');
+  const [tavily, setTavily] = useState<TavilyConnector | null>(null);
+  const [tavilyApiKey, setTavilyApiKey] = useState('');
+  const [tavilyStatusMsg, setTavilyStatusMsg] = useState('');
+  const [tavilyErrorMsg, setTavilyErrorMsg] = useState('');
+  const [isSavingTavily, setIsSavingTavily] = useState(false);
   const [generalStatusMsg, setGeneralStatusMsg] = useState('');
   const [generalErrorMsg, setGeneralErrorMsg] = useState('');
   const [instructionsStatusMsg, setInstructionsStatusMsg] = useState('');
@@ -163,7 +172,19 @@ export function SettingsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    getTavilyConnector()
+      .then((res) => {
+        if (!active) return;
+        setTavily(res.connector);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const metabaseReady = useMemo(() => isConnected(metabase), [metabase]);
+  const tavilyReady = tavily?.status === 'connected';
 
   function switchTab(nextTab: TabKey) {
     setTab(nextTab);
@@ -208,6 +229,41 @@ export function SettingsPage() {
       setConnectorStatusMsg(t(language, 'settings.metabaseRemoved'));
     } catch (error) {
       setConnectorErrorMsg(error instanceof Error ? error.message : t(language, 'settings.removeConnectorFailed'));
+    }
+  }
+
+  async function handleSaveTavily(event: FormEvent) {
+    event.preventDefault();
+    setTavilyErrorMsg('');
+    setTavilyStatusMsg('');
+
+    if (!tavilyApiKey.trim()) {
+      setTavilyErrorMsg('Informe a API Key do Tavily.');
+      return;
+    }
+
+    try {
+      setIsSavingTavily(true);
+      const res = await saveTavilyConnector({ apiKey: tavilyApiKey.trim() });
+      setTavily(res.connector);
+      setTavilyApiKey('');
+      setTavilyStatusMsg('Tavily conectado com sucesso.');
+    } catch (error) {
+      setTavilyErrorMsg(error instanceof Error ? error.message : 'Erro ao salvar conector Tavily.');
+    } finally {
+      setIsSavingTavily(false);
+    }
+  }
+
+  async function handleRemoveTavily() {
+    setTavilyErrorMsg('');
+    setTavilyStatusMsg('');
+    try {
+      await removeTavilyConnector();
+      setTavily(null);
+      setTavilyStatusMsg('Tavily removido.');
+    } catch (error) {
+      setTavilyErrorMsg(error instanceof Error ? error.message : 'Erro ao remover conector Tavily.');
     }
   }
 
@@ -719,14 +775,43 @@ export function SettingsPage() {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div>
-                      <h2>{t(language, 'settings.otherConnectors')}</h2>
-                      <p>{t(language, 'settings.otherConnectorsDesc')}</p>
+                      <h2>{t(language, 'settings.tavilyTitle')}</h2>
+                      <p>{t(language, 'settings.tavilyDesc')}</p>
+                    </div>
+                    <div className={`settings-status ${tavilyReady ? 'ready' : 'idle'}`}>
+                      {tavilyReady ? t(language, 'settings.tavilyConnected') : t(language, 'settings.tavilyNotConnected')}
                     </div>
                   </div>
-                  <div className="connector-placeholder">
-                    <span>{t(language, 'settings.comingSoon')}</span>
-                    <strong>{t(language, 'settings.moreConnectorsSoon')}</strong>
-                  </div>
+
+                  <form className="connector-form" onSubmit={handleSaveTavily}>
+                    <label className="connector-field">
+                      <span>{t(language, 'settings.tavilyApiKey')}</span>
+                      <div className="connector-input-wrap">
+                        <KeyRound size={15} />
+                        <input
+                          type="password"
+                          placeholder={t(language, 'settings.tavilyApiKeyPlaceholder')}
+                          value={tavilyApiKey}
+                          onChange={(event) => setTavilyApiKey(event.target.value)}
+                        />
+                      </div>
+                    </label>
+
+                    <div className="connector-actions">
+                      <button type="submit" className="connector-save-btn" disabled={isSavingTavily}>
+                        <Save size={16} />
+                        {isSavingTavily ? t(language, 'settings.saving') : t(language, 'settings.saveTavily')}
+                      </button>
+                      {tavilyReady ? (
+                        <button type="button" className="connector-secondary-btn" onClick={() => void handleRemoveTavily()}>
+                          {t(language, 'settings.remove')}
+                        </button>
+                      ) : null}
+                    </div>
+                  </form>
+
+                  {tavilyStatusMsg ? <p className="settings-feedback success">{tavilyStatusMsg}</p> : null}
+                  {tavilyErrorMsg ? <p className="settings-feedback error">{tavilyErrorMsg}</p> : null}
                 </div>
               </div>
             ) : (

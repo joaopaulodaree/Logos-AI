@@ -71,3 +71,31 @@ export async function removeMetabaseConnector(): Promise<{ success: boolean }> {
     method: 'DELETE',
   });
 }
+
+export type TavilyConnector = {
+  id: string;
+  user_id: string;
+  provider: 'tavily';
+  name: string;
+  config: { apiKey?: string };
+  status: ConnectorStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function getTavilyConnector(): Promise<{ connector: TavilyConnector | null }> {
+  return apiFetch<{ connector: TavilyConnector | null }>('/connectors/tavily');
+}
+
+export async function saveTavilyConnector(input: { apiKey: string }): Promise<{ connector: TavilyConnector }> {
+  return apiFetch<{ connector: TavilyConnector }>('/connectors/tavily', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function removeTavilyConnector(): Promise<{ success: boolean }> {
+  return apiFetch<{ success: boolean }>('/connectors/tavily', {
+    method: 'DELETE',
+  });
+}

@@ -9,6 +9,10 @@ export type MetabaseConnectorConfig = {
   secretKey?: string;
 };
 
+export type TavilyConnectorConfig = {
+  apiKey?: string;
+};
+
 export type ConnectorRecord = {
   id: string;
   user_id: string;
@@ -162,6 +166,41 @@ export async function deleteMetabaseConnector(userId: string, name = 'Metabase')
   await db
     .prepare('DELETE FROM connectors WHERE user_id = ? AND provider = ? AND name = ?')
     .run(userId, 'metabase', name);
+}
+
+export async function saveTavilyConnector(
+  userId: string,
+  config: Pick<TavilyConnectorConfig, 'apiKey'>
+): Promise<ConnectorRecord> {
+  const existing = (await getUserConnector(userId, 'tavily', 'Tavily'))?.config as TavilyConnectorConfig ?? {};
+  const merged: TavilyConnectorConfig = {
+    ...existing,
+    apiKey: config.apiKey?.trim() || existing.apiKey,
+  };
+
+  return upsertConnectorConfig(
+    userId,
+    'tavily',
+    'Tavily',
+    merged as MetabaseConnectorConfig,
+    merged.apiKey ? 'connected' : 'disconnected'
+  );
+}
+
+export async function deleteTavilyConnector(userId: string) {
+  await db
+    .prepare('DELETE FROM connectors WHERE user_id = ? AND provider = ? AND name = ?')
+    .run(userId, 'tavily', 'Tavily');
+}
+
+export async function resolveTavilyApiKey(userId?: string): Promise<string | undefined> {
+  if (userId) {
+    const connector = await getUserConnector(userId, 'tavily', 'Tavily');
+    const config = connector?.config as TavilyConnectorConfig | undefined;
+    if (config?.apiKey?.trim()) return config.apiKey.trim();
+  }
+
+  return process.env.TAVILY_API_KEY?.trim() || undefined;
 }
 
 export async function resolveMetabaseConnectorConfig(

@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Python specialist agents service for Logos AI."
 requires-python = ">=3.11"
 dependencies = [
-  "agent-framework",
+  "agent-framework-openai",
   "fastapi",
   "uvicorn",
   "pydantic",
