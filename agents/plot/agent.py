@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -50,6 +51,11 @@ class _UnavailableChatClient:
         raise RuntimeError("Model client is not configured for plot agent service.")
 
 
+def _strip_accents(s: str) -> str:
+    normalized = unicodedata.normalize("NFKD", s.casefold())
+    return "".join(c for c in normalized if not unicodedata.combining(c))
+
+
 def _sanitize_json(raw: str) -> str:
     trimmed = raw.strip()
     if trimmed.startswith("```"):
@@ -76,12 +82,16 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
         enriched_context = (
             f"{task_context}\n\n"
             f"{column_info}\n\n"
-            "Return a JSON PlotSpec with exactly these fields: "
-            "chartType (bar|line|scatter|pie|donut|histogram), "
-            "x (column name or null for histogram), "
-            "y (numeric column name), "
-            "series ([y column name]), "
-            "rationale (short string). "
+            "Return a JSON PlotSpec with exactly these fields:\n"
+            '  "chartType": one of bar|line|scatter|pie|donut|histogram\n'
+            '  "x": column name for the x-axis, or null for histogram\n'
+            '  "y": the PRIMARY y-axis column name as a single string — NEVER a list\n'
+            '  "series": list of ALL y-axis column names to plot (one entry per line/bar-group/scatter-set).\n'
+            "           For multi-series charts include every y column here. y must equal series[0].\n"
+            "           For single-series charts, series has exactly one element.\n"
+            '  "rationale": short explanation\n'
+            "CRITICAL: Use the EXACT column names from the list above. "
+            "Never add, remove, or change accents or special characters in column names.\n"
             "Return ONLY the JSON object, no other text."
         )
 
@@ -111,10 +121,10 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
                 )
             ) from exc
 
-        # Normalizar nomes de coluna (LLM pode retornar case diferente do CSV)
-        columns_lower = {c.lower(): c for c in columns}
+        # Normalizar nomes de coluna: strip acentos e caixa para tolerar divergências da LLM
+        columns_lookup = {_strip_accents(c): c for c in columns}
         if spec.x:
-            actual_x = columns_lower.get(spec.x.lower())
+            actual_x = columns_lookup.get(_strip_accents(spec.x))
             if actual_x is None:
                 raise PlotPlanningError(
                     PlotError(
@@ -126,7 +136,7 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
                 )
             spec = spec.model_copy(update={"x": actual_x})
         if spec.y:
-            actual_y = columns_lower.get(spec.y.lower())
+            actual_y = columns_lookup.get(_strip_accents(spec.y))
             if actual_y is None:
                 raise PlotPlanningError(
                     PlotError(
@@ -138,7 +148,28 @@ def _make_llm_runner(plot_agent: Agent[Any]) -> PlotRunner:
                 )
             spec = spec.model_copy(update={"y": actual_y})
 
-        print(f"[PLOT] spec resolved: chartType={spec.chart_type} x={spec.x} y={spec.y} columns={columns}", flush=True)
+        if spec.series:
+            resolved_series = []
+            for s in spec.series:
+                actual_s = columns_lookup.get(_strip_accents(s))
+                if actual_s is None:
+                    raise PlotPlanningError(
+                        PlotError(
+                            code="UNSUPPORTED_DATA",
+                            cause=f"Column '{s}' not found in dataset.",
+                            recoverable=False,
+                            clarificationPrompt=f"Coluna '{s}' nao encontrada. Disponiveis: {', '.join(columns)}.",
+                        )
+                    )
+                resolved_series.append(actual_s)
+            spec = spec.model_copy(update={"series": resolved_series})
+        elif spec.y:
+            spec = spec.model_copy(update={"series": [spec.y]})
+
+        if spec.series and spec.y != spec.series[0]:
+            spec = spec.model_copy(update={"y": spec.series[0]})
+
+        print(f"[PLOT] spec resolved: chartType={spec.chart_type} x={spec.x} y={spec.y} series={spec.series} columns={columns}", flush=True)
         title = _title_for_spec(spec.x, spec.y)
         rendered = render_plot(
             dataframe,
