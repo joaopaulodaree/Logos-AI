@@ -11,6 +11,7 @@ import { chatRoutes } from './routes/chat.routes.js';
 import { projectRoutes } from './routes/projects.routes.js';
 import { settingsRoutes } from './routes/settings.routes.js';
 import { accountRoutes } from './routes/account.routes.js';
+import { templatesRoutes } from './routes/templates.routes.js';
 import { MAX_ATTACHMENT_SIZE_BYTES } from './utils/file-validation.js';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -43,6 +44,7 @@ app.register(chatRoutes);
 app.register(projectRoutes);
 app.register(settingsRoutes);
 app.register(accountRoutes);
+app.register(templatesRoutes);
 
 // Health check
 app.get('/health', async () => {
