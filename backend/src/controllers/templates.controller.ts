@@ -1,7 +1,7 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { randomUUID } from 'crypto';
 import { db } from '../database/db.js';
-import { validateTemplatePayload, extractVariables } from '../services/prompt-templates.service.js';
+import { validateTemplatePayload, extractVariables, seedDefaultTemplates } from '../services/prompt-templates.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -18,6 +18,8 @@ async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise
 export async function listTemplates(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);
   if (!user) return;
+
+  await seedDefaultTemplates(user.id).catch(() => undefined);
 
   const templates = await db
     .prepare('SELECT id, user_id, name, title, content, variables, is_default, created_at, updated_at FROM prompt_templates WHERE user_id = ? ORDER BY created_at ASC')

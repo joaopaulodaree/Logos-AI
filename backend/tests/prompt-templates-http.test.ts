@@ -55,6 +55,7 @@ function installDbStub(rows: TemplateRow[]) {
       if (sql.startsWith('INSERT INTO prompt_templates')) {
         const [id, userId, name, title, content, variables, isDefault, createdAt, updatedAt] = params as string[];
         if (store.some((r) => r.user_id === userId && r.name === name)) {
+          if (sql.includes('ON CONFLICT')) return { changes: 0 };
           const err = new Error('UNIQUE constraint failed: prompt_templates.user_id, prompt_templates.name') as NodeJS.ErrnoException;
           err.code = 'SQLITE_CONSTRAINT_UNIQUE';
           throw err;
@@ -144,8 +145,25 @@ test('GET /api/templates returns user templates', async () => {
   restore();
   assert.equal(res.statusCode, 200);
   const body = res.json();
-  assert.equal(body.templates.length, 1);
-  assert.equal(body.templates[0].name, 'analisar-csv');
+  assert.ok(body.templates.length >= 1);
+  assert.ok(body.templates.some((template: TemplateRow) => template.name === 'analisar-csv'));
+});
+
+test('GET /api/templates seeds default templates for existing accounts with no templates', async () => {
+  const restore = installDbStub([]);
+  const app = await createApp();
+
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/templates',
+    headers: { authorization: `Bearer ${token(app)}` },
+  });
+
+  restore();
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(body.templates.length >= 1);
+  assert.equal(body.templates[0].is_default, 1);
 });
 
 test('GET /api/templates returns 401 without token', async () => {
