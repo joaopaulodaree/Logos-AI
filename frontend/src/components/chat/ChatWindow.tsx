@@ -1043,6 +1043,15 @@ export function ChatWindow() {
                 return next;
               });
             }
+
+            setThinkingSteps(prev => {
+              const steps = prev[tempAssistantId];
+              if (!steps) return prev;
+              const next = { ...prev };
+              delete next[tempAssistantId];
+              next[savedAssistant.id] = steps;
+              return next;
+            });
           } catch (err) {
             console.error('Erro ao salvar resposta do bot', err);
           } finally {
