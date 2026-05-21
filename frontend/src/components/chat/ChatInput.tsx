@@ -2,16 +2,18 @@ import {
   useState,
   useRef,
   useEffect,
+  useCallback,
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
   type ChangeEvent,
 } from 'react';
-import { AlertCircle, ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, ChevronDown, FileText, Mic, MicOff, Paperclip, Square, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { t } from '../../i18n';
 import './ChatInput.css';
 import type { AiProvider } from '../../types/settings';
+import { useVoiceInput, formatDuration } from '../../hooks/useVoiceInput';
 
 export type PendingAttachment = {
   localId: string;
@@ -92,6 +94,16 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
+
+  const handleTranscript = useCallback(
+    (text: string) => {
+      setInput((prev) => (prev ? `${prev} ${text}` : text));
+      setTimeout(() => textareaRef.current?.focus(), 50);
+    },
+    [],
+  );
+
+  const voice = useVoiceInput({ onTranscript: handleTranscript, language });
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
@@ -252,19 +264,30 @@ export function ChatInput({
       )}
 
       <div className="input-wrapper">
-        <textarea
-          ref={textareaRef}
-          className="chat-textarea"
-          value={input}
-          onChange={handleInput}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          placeholder={
-            isStreaming ? t(language, 'chatinput.waitingResponse') : t(language, 'chatinput.typeMessage')
-          }
-          disabled={isStreaming}
-          rows={1}
-        />
+        {voice.isRecording ? (
+          <div className="voice-recording-area" aria-live="polite" aria-label="Gravando áudio">
+            <div className="voice-waveform">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <span key={i} className="voice-waveform-bar" style={{ '--bar-i': i } as React.CSSProperties} />
+              ))}
+            </div>
+            <span className="voice-duration">{formatDuration(voice.duration)}</span>
+          </div>
+        ) : (
+          <textarea
+            ref={textareaRef}
+            className="chat-textarea"
+            value={input}
+            onChange={handleInput}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={
+              isStreaming ? t(language, 'chatinput.waitingResponse') : t(language, 'chatinput.typeMessage')
+            }
+            disabled={isStreaming}
+            rows={1}
+          />
+        )}
 
         <div className="input-footer">
           <div className="input-actions-left">
@@ -325,15 +348,30 @@ export function ChatInput({
             </div>
           </div>
 
-          <button
-            className={`send-button ${isStreaming ? 'stop-button' : ''}`}
-            onClick={handleSend}
-            disabled={!isStreaming && !input.trim() && !hasValidAttachment}
-            aria-label={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
-            title={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
-          >
-            {isStreaming ? <Square size={16} fill="currentColor" /> : <ArrowUp size={20} />}
-          </button>
+          <div className="input-actions-right">
+            {voice.isSupported && (
+              <button
+                type="button"
+                className={`mic-button ${voice.isRecording ? 'recording' : ''}`}
+                onClick={voice.isRecording ? voice.stop : voice.start}
+                disabled={isStreaming}
+                aria-label={voice.isRecording ? 'Parar gravação' : 'Gravar áudio'}
+                title={voice.isRecording ? 'Parar gravação' : 'Gravar áudio'}
+              >
+                {voice.isRecording ? <MicOff size={18} /> : <Mic size={18} />}
+              </button>
+            )}
+
+            <button
+              className={`send-button ${isStreaming ? 'stop-button' : ''}`}
+              onClick={handleSend}
+              disabled={!isStreaming && !input.trim() && !hasValidAttachment && !voice.isRecording}
+              aria-label={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
+              title={isStreaming ? t(language, 'chatinput.stopResponse') : t(language, 'chatinput.sendMessage')}
+            >
+              {isStreaming ? <Square size={16} fill="currentColor" /> : <ArrowUp size={20} />}
+            </button>
+          </div>
         </div>
       </div>
     </div>
