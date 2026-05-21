@@ -208,6 +208,11 @@ export async function initializeDatabase() {
     `);
 
     await db.query(`
+      ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS source_instructions TEXT;
+    `);
+
+    await db.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_connectors_user_provider_name
         ON connectors(user_id, provider, name);
 
