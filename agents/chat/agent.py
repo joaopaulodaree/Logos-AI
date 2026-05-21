@@ -13,6 +13,7 @@ from shared.ai_provider_config import UserAiConfigOverride, get_ai_provider_conf
 from shared.tool_definitions import CHAT_TOOL_DEFINITIONS, TOOL_USE_GUIDANCE
 
 _MAX_TOOL_CALLS_PER_NAME = 2
+_UNLIMITED_TOOLS = {"read_project_source"}
 
 
 def _extract_text_from_content(content: str | list) -> str:
@@ -436,7 +437,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                 tool_call_counts[tool_name] = tool_call_counts.get(tool_name, 0) + 1
                 print(f"[CHAT] tool_call: name={tool_name} attempt={tool_call_counts[tool_name]}", flush=True)
 
-                if tool_call_counts[tool_name] > _MAX_TOOL_CALLS_PER_NAME:
+                if tool_call_counts[tool_name] > _MAX_TOOL_CALLS_PER_NAME and tool_name not in _UNLIMITED_TOOLS:
                     print(f"[CHAT] retry limit reached for '{tool_name}', encerrando loop.", flush=True)
                     yield _sse_event(
                         AgUiEventType.TEXT_MESSAGE_CONTENT.value,
@@ -450,6 +451,31 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     parsed_args = json.loads(tool_call["arguments"] or "{}")
                 except json.JSONDecodeError:
                     parsed_args = {}
+
+                if tool_name == "read_project_source":
+                    source_id = parsed_args.get("source_id", "")
+                    source = next(
+                        (s for s in request.context.project_sources if s.id == source_id),
+                        None,
+                    )
+                    if source is None:
+                        tool_result = {"error": f"Fonte '{source_id}' não encontrada no projeto."}
+                    elif not source.extracted_text:
+                        tool_result = {"error": f"Fonte '{source.name}' não possui texto extraído (formato não suportado)."}
+                    else:
+                        tool_result = {"source_name": source.name, "mime_type": source.mime_type, "content": source.extracted_text}
+                    tool_result_str = json.dumps(tool_result, ensure_ascii=False)
+                    yield _sse_event(
+                        AgUiEventType.TOOL_CALL_RESULT.value,
+                        toolCallId=tool_call["id"],
+                        content=tool_result_str,
+                    )
+                    model_messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call["id"],
+                        "content": tool_result_str,
+                    })
+                    continue
 
                 coordinator_request = _build_coordinator_request(request, tool_call, parsed_args)
                 tool_result = await run_coordinator(coordinator_request)
