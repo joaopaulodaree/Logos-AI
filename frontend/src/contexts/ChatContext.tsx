@@ -3,6 +3,7 @@ import {
   getChats,
   createChat as apiCreateChat,
   deleteChat as apiDeleteChat,
+  moveChatToProject as apiMoveChatToProject,
   type Chat,
 } from '../services/chat.service';
 import {
@@ -39,6 +40,7 @@ interface ChatContextType {
   ) => Promise<Chat>;
   syncChat: (chat: Chat) => void;
   removeChat: (id: string) => Promise<void>;
+  moveChat: (chatId: string, projectId: string | null) => Promise<void>;
 }
 
 const ChatContext = createContext<ChatContextType | null>(null);
@@ -175,6 +177,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const moveChat = useCallback(async (chatId: string, projectId: string | null) => {
+    await apiMoveChatToProject(chatId, projectId);
+    setChats(prev =>
+      prev.map(chat => chat.id === chatId ? { ...chat, project_id: projectId } : chat)
+    );
+    void loadProjects();
+  }, [loadProjects]);
+
   const removeChat = useCallback(async (id: string) => {
     try {
       await apiDeleteChat(id);
@@ -215,6 +225,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         createNewChat,
         syncChat,
         removeChat,
+        moveChat,
       }}
     >
       {children}

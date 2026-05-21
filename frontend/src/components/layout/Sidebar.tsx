@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ChevronDown,
   ChevronRight,
   FolderOpen,
   FolderPlus,
+  GripVertical,
   LogOut,
   MessageSquare,
   PanelLeftClose,
@@ -13,6 +14,16 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
@@ -37,6 +48,7 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
     createProject,
     removeProject,
     removeChat,
+    moveChat,
   } = useChat();
   const navigate = useNavigate();
   const location = useLocation();
@@ -52,6 +64,41 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   } | null>(null);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
   const [deleteProjectError, setDeleteProjectError] = useState('');
+  const [activeDragChatId, setActiveDragChatId] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  );
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveDragChatId(event.active.id as string);
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    setActiveDragChatId(null);
+    const { active, over } = event;
+    if (!over) return;
+
+    const chatId = active.id as string;
+    const targetId = over.id as string;
+
+    const chat = chats.find(c => c.id === chatId);
+    if (!chat) return;
+
+    if (targetId === 'loose-chats-drop') {
+      if (chat.project_id !== null) {
+        await moveChat(chatId, null);
+      }
+    } else {
+      const project = projects.find(p => p.id === targetId);
+      if (project && chat.project_id !== project.id) {
+        await moveChat(chatId, project.id);
+        setExpandedProjectIds(prev =>
+          prev.includes(project.id) ? prev : [...prev, project.id]
+        );
+      }
+    }
+  }
 
   const chatsByProject = useMemo(() => {
     const grouped = new Map<string, typeof chats>();
@@ -190,31 +237,13 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   }
 
   function renderChatItem(chat: (typeof chats)[number]) {
-    return (
-      <div key={chat.id} className={`history-item-wrapper ${currentChatId === chat.id ? 'active' : ''}`}>
-        <button type="button" className="history-item" onClick={() => openChat(chat.id)}>
-          <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
-          <span className="history-text">{chat.title}</span>
-        </button>
-        <button
-          type="button"
-          className="delete-chat-btn"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            void removeChat(chat.id);
-          }}
-          title={t(language, 'sidebar.deleteChat')}
-          aria-label={t(language, 'sidebar.deleteChat')}
-        >
-          <Trash2 size={14} style={{ pointerEvents: 'none' }} />
-        </button>
-      </div>
-    );
+    return <DraggableChatItem key={chat.id} chat={chat} isActive={currentChatId === chat.id} onOpen={openChat} onRemove={removeChat} language={language} />;
   }
 
+  const activeDragChat = activeDragChatId ? chats.find(c => c.id === activeDragChatId) : null;
+
   return (
-    <>
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={event => void handleDragEnd(event)}>
       <div className={`sidebar ${isOpen ? 'open' : 'closed'}`}>
         <div className="sidebar-header">
           <button className="new-chat-btn" onClick={() => openChat(null)}>
@@ -280,9 +309,10 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                 const isProjectActive =
                   currentProjectId === project.id || projectChats.some((chat) => chat.id === currentChatId);
                 const isExpanded = expandedProjectIds.includes(project.id);
+                const isDragOver = activeDragChatId !== null;
 
                 return (
-                  <div key={project.id} className="project-group">
+                  <DroppableProjectGroup key={project.id} projectId={project.id} isDragActive={isDragOver}>
                     <div className={`project-item ${isProjectActive ? 'active' : ''}`}>
                       <button
                         type="button"
@@ -332,24 +362,26 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
                         <div className="project-empty">{t(language, 'sidebar.noProjectChats')}</div>
                       )
                     ) : null}
-                  </div>
+                  </DroppableProjectGroup>
                 );
               })}
             </div>
           ) : null}
 
-          {chatsByProject.looseChats.length > 0 ? (
-            <>
-              {chatsByProject.groupedByDate.map(({ key, chats: groupChats }) =>
-                groupChats.length > 0 ? (
-                  <div key={key} className="history-group">
-                    <p className="history-title">{t(language, `sidebar.${key}`)}</p>
-                    {groupChats.map(renderChatItem)}
-                  </div>
-                ) : null
-              )}
-            </>
-          ) : null}
+          <DroppableLooseChats isDragActive={activeDragChatId !== null}>
+            {chatsByProject.looseChats.length > 0 ? (
+              <>
+                {chatsByProject.groupedByDate.map(({ key, chats: groupChats }) =>
+                  groupChats.length > 0 ? (
+                    <div key={key} className="history-group">
+                      <p className="history-title">{t(language, `sidebar.${key}`)}</p>
+                      {groupChats.map(renderChatItem)}
+                    </div>
+                  ) : null
+                )}
+              </>
+            ) : null}
+          </DroppableLooseChats>
         </div>
 
         <div className="sidebar-footer">
@@ -422,6 +454,102 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
           </div>
         </div>
       ) : null}
-    </>
+
+      <DragOverlay>
+        {activeDragChat ? (
+          <div className="drag-overlay-chat">
+            <GripVertical size={14} />
+            <MessageSquare size={14} />
+            <span>{activeDragChat.title}</span>
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+type Chat = ReturnType<typeof useChat>['chats'][number];
+
+interface DraggableChatItemProps {
+  chat: Chat;
+  isActive: boolean;
+  onOpen: (id: string) => void;
+  onRemove: (id: string) => void;
+  language: string;
+}
+
+function DraggableChatItem({ chat, isActive, onOpen, onRemove, language }: DraggableChatItemProps) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: chat.id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`history-item-wrapper ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''}`}
+    >
+      <button
+        type="button"
+        className="drag-handle"
+        aria-label="Arrastar chat"
+        {...listeners}
+        {...attributes}
+        tabIndex={-1}
+      >
+        <GripVertical size={13} />
+      </button>
+      <button type="button" className="history-item" onClick={() => onOpen(chat.id)}>
+        <MessageSquare size={16} style={{ flexShrink: 0, pointerEvents: 'none' }} />
+        <span className="history-text">{chat.title}</span>
+      </button>
+      <button
+        type="button"
+        className="delete-chat-btn"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void onRemove(chat.id);
+        }}
+        title={t(language, 'sidebar.deleteChat')}
+        aria-label={t(language, 'sidebar.deleteChat')}
+      >
+        <Trash2 size={14} style={{ pointerEvents: 'none' }} />
+      </button>
+    </div>
+  );
+}
+
+interface DroppableProjectGroupProps {
+  projectId: string;
+  isDragActive: boolean;
+  children: React.ReactNode;
+}
+
+function DroppableProjectGroup({ projectId, isDragActive, children }: DroppableProjectGroupProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: projectId });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`project-group ${isDragActive ? 'drop-target' : ''} ${isOver ? 'drop-over' : ''}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface DroppableLooseChatsProps {
+  isDragActive: boolean;
+  children: React.ReactNode;
+}
+
+function DroppableLooseChats({ isDragActive, children }: DroppableLooseChatsProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'loose-chats-drop' });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`loose-chats-drop-zone ${isDragActive ? 'drop-target' : ''} ${isOver ? 'drop-over' : ''}`}
+    >
+      {children}
+    </div>
   );
 }

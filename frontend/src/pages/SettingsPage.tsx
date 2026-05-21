@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  ChevronDown,
   Globe,
   KeyRound,
   Link2,
@@ -112,6 +113,15 @@ export function SettingsPage() {
   const [isSavingAiConfig, setIsSavingAiConfig] = useState(false);
   const [aiConfigStatusMsg, setAiConfigStatusMsg] = useState('');
   const [aiConfigErrorMsg, setAiConfigErrorMsg] = useState('');
+  const [expandedConnectors, setExpandedConnectors] = useState<Set<string>>(new Set());
+
+  function toggleConnector(id: string) {
+    setExpandedConnectors(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) { next.delete(id); } else { next.add(id); }
+      return next;
+    });
+  }
 
   useEffect(() => {
     setTab(normalizeTab(searchParams.get('tab')));
@@ -702,116 +712,140 @@ export function SettingsPage() {
               </div>
             ) : tab === 'connectors' ? (
               <div className="settings-stack">
-                <div className="settings-card">
-                  <div className="settings-card-header">
+                <div className={`settings-card connector-collapsible ${expandedConnectors.has('metabase') ? 'expanded' : ''}`}>
+                  <button
+                    type="button"
+                    className="settings-card-header connector-toggle"
+                    onClick={() => toggleConnector('metabase')}
+                    aria-expanded={expandedConnectors.has('metabase')}
+                  >
                     <div>
                       <h2>{t(language, 'settings.connectorsTitle')}</h2>
                       <p>{t(language, 'settings.connectorsDesc')}</p>
                     </div>
-                    <div className={`settings-status ${metabaseReady ? 'ready' : 'idle'}`}>
-                      {metabaseReady ? t(language, 'settings.connected') : t(language, 'settings.notConnected')}
+                    <div className="connector-header-right">
+                      <div className={`settings-status ${metabaseReady ? 'ready' : 'idle'}`}>
+                        {metabaseReady ? t(language, 'settings.connected') : t(language, 'settings.notConnected')}
+                      </div>
+                      <span className="connector-chevron">
+                        <ChevronDown size={16} />
+                      </span>
                     </div>
+                  </button>
+
+                  <div className="connector-body">
+                    <form className="connector-form" onSubmit={handleSaveConnector}>
+                      <label className="connector-field">
+                        <span>{t(language, 'settings.siteUrl')}</span>
+                        <div className="connector-input-wrap">
+                          <Link2 size={15} />
+                          <input
+                            type="url"
+                            placeholder={t(language, 'settings.siteUrlPlaceholder')}
+                            value={siteUrl}
+                            onChange={(event) => setSiteUrl(event.target.value)}
+                          />
+                        </div>
+                      </label>
+
+                      <label className="connector-field">
+                        <span>{t(language, 'settings.apiKey')}</span>
+                        <div className="connector-input-wrap">
+                          <KeyRound size={15} />
+                          <input
+                            type="password"
+                            placeholder={t(language, 'settings.apiKeyPlaceholder')}
+                            value={apiKey}
+                            onChange={(event) => setApiKey(event.target.value)}
+                          />
+                        </div>
+                      </label>
+
+                      <label className="connector-field">
+                        <span>{t(language, 'settings.embedSecretKey')}</span>
+                        <div className="connector-input-wrap">
+                          <KeyRound size={15} />
+                          <input
+                            type="password"
+                            placeholder={t(language, 'settings.secretKeyPlaceholder')}
+                            value={secretKey}
+                            onChange={(event) => setSecretKey(event.target.value)}
+                          />
+                        </div>
+                      </label>
+
+                      <div className="connector-actions">
+                        <button type="submit" className="connector-save-btn" disabled={isSavingConnector}>
+                          <Save size={16} />
+                          {isSavingConnector ? t(language, 'settings.saving') : t(language, 'settings.saveMetabase')}
+                        </button>
+                        <button type="button" className="connector-secondary-btn" onClick={handleRemoveConnector}>
+                          {t(language, 'settings.remove')}
+                        </button>
+                        <button type="button" className="connector-secondary-btn" onClick={() => window.location.reload()}>
+                          <RefreshCcw size={16} />
+                          {t(language, 'settings.reload')}
+                        </button>
+                      </div>
+                    </form>
+
+                    {connectorStatusMsg ? <p className="settings-feedback success">{connectorStatusMsg}</p> : null}
+                    {connectorErrorMsg ? <p className="settings-feedback error">{connectorErrorMsg}</p> : null}
                   </div>
-
-                  <form className="connector-form" onSubmit={handleSaveConnector}>
-                    <label className="connector-field">
-                      <span>{t(language, 'settings.siteUrl')}</span>
-                      <div className="connector-input-wrap">
-                        <Link2 size={15} />
-                        <input
-                          type="url"
-                          placeholder={t(language, 'settings.siteUrlPlaceholder')}
-                          value={siteUrl}
-                          onChange={(event) => setSiteUrl(event.target.value)}
-                        />
-                      </div>
-                    </label>
-
-                    <label className="connector-field">
-                      <span>{t(language, 'settings.apiKey')}</span>
-                      <div className="connector-input-wrap">
-                        <KeyRound size={15} />
-                        <input
-                          type="password"
-                          placeholder={t(language, 'settings.apiKeyPlaceholder')}
-                          value={apiKey}
-                          onChange={(event) => setApiKey(event.target.value)}
-                        />
-                      </div>
-                    </label>
-
-                    <label className="connector-field">
-                      <span>{t(language, 'settings.embedSecretKey')}</span>
-                      <div className="connector-input-wrap">
-                        <KeyRound size={15} />
-                        <input
-                          type="password"
-                          placeholder={t(language, 'settings.secretKeyPlaceholder')}
-                          value={secretKey}
-                          onChange={(event) => setSecretKey(event.target.value)}
-                        />
-                      </div>
-                    </label>
-
-                    <div className="connector-actions">
-                      <button type="submit" className="connector-save-btn" disabled={isSavingConnector}>
-                        <Save size={16} />
-                        {isSavingConnector ? t(language, 'settings.saving') : t(language, 'settings.saveMetabase')}
-                      </button>
-                      <button type="button" className="connector-secondary-btn" onClick={handleRemoveConnector}>
-                        {t(language, 'settings.remove')}
-                      </button>
-                      <button type="button" className="connector-secondary-btn" onClick={() => window.location.reload()}>
-                        <RefreshCcw size={16} />
-                        {t(language, 'settings.reload')}
-                      </button>
-                    </div>
-                  </form>
-
-                  {connectorStatusMsg ? <p className="settings-feedback success">{connectorStatusMsg}</p> : null}
-                  {connectorErrorMsg ? <p className="settings-feedback error">{connectorErrorMsg}</p> : null}
                 </div>
 
-                <div className="settings-card">
-                  <div className="settings-card-header">
+                <div className={`settings-card connector-collapsible ${expandedConnectors.has('tavily') ? 'expanded' : ''}`}>
+                  <button
+                    type="button"
+                    className="settings-card-header connector-toggle"
+                    onClick={() => toggleConnector('tavily')}
+                    aria-expanded={expandedConnectors.has('tavily')}
+                  >
                     <div>
                       <h2>{t(language, 'settings.tavilyTitle')}</h2>
                       <p>{t(language, 'settings.tavilyDesc')}</p>
                     </div>
-                    <div className={`settings-status ${tavilyReady ? 'ready' : 'idle'}`}>
-                      {tavilyReady ? t(language, 'settings.tavilyConnected') : t(language, 'settings.tavilyNotConnected')}
-                    </div>
-                  </div>
-
-                  <form className="connector-form" onSubmit={handleSaveTavily}>
-                    <label className="connector-field">
-                      <span>{t(language, 'settings.tavilyApiKey')}</span>
-                      <div className="connector-input-wrap">
-                        <KeyRound size={15} />
-                        <input
-                          type="password"
-                          placeholder={t(language, 'settings.tavilyApiKeyPlaceholder')}
-                          value={tavilyApiKey}
-                          onChange={(event) => setTavilyApiKey(event.target.value)}
-                        />
+                    <div className="connector-header-right">
+                      <div className={`settings-status ${tavilyReady ? 'ready' : 'idle'}`}>
+                        {tavilyReady ? t(language, 'settings.tavilyConnected') : t(language, 'settings.tavilyNotConnected')}
                       </div>
-                    </label>
-
-                    <div className="connector-actions">
-                      <button type="submit" className="connector-save-btn" disabled={isSavingTavily}>
-                        <Save size={16} />
-                        {isSavingTavily ? t(language, 'settings.saving') : t(language, 'settings.saveTavily')}
-                      </button>
-                      {tavilyReady ? (
-                        <button type="button" className="connector-secondary-btn" onClick={() => void handleRemoveTavily()}>
-                          {t(language, 'settings.remove')}
-                        </button>
-                      ) : null}
+                      <span className="connector-chevron">
+                        <ChevronDown size={16} />
+                      </span>
                     </div>
-                  </form>
+                  </button>
 
-                  {tavilyStatusMsg ? <p className="settings-feedback success">{tavilyStatusMsg}</p> : null}
-                  {tavilyErrorMsg ? <p className="settings-feedback error">{tavilyErrorMsg}</p> : null}
+                  <div className="connector-body">
+                    <form className="connector-form" onSubmit={handleSaveTavily}>
+                      <label className="connector-field">
+                        <span>{t(language, 'settings.tavilyApiKey')}</span>
+                        <div className="connector-input-wrap">
+                          <KeyRound size={15} />
+                          <input
+                            type="password"
+                            placeholder={t(language, 'settings.tavilyApiKeyPlaceholder')}
+                            value={tavilyApiKey}
+                            onChange={(event) => setTavilyApiKey(event.target.value)}
+                          />
+                        </div>
+                      </label>
+
+                      <div className="connector-actions">
+                        <button type="submit" className="connector-save-btn" disabled={isSavingTavily}>
+                          <Save size={16} />
+                          {isSavingTavily ? t(language, 'settings.saving') : t(language, 'settings.saveTavily')}
+                        </button>
+                        {tavilyReady ? (
+                          <button type="button" className="connector-secondary-btn" onClick={() => void handleRemoveTavily()}>
+                            {t(language, 'settings.remove')}
+                          </button>
+                        ) : null}
+                      </div>
+                    </form>
+
+                    {tavilyStatusMsg ? <p className="settings-feedback success">{tavilyStatusMsg}</p> : null}
+                    {tavilyErrorMsg ? <p className="settings-feedback error">{tavilyErrorMsg}</p> : null}
+                  </div>
                 </div>
               </div>
             ) : (

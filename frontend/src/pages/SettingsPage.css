@@ -175,7 +175,7 @@
 
 /* ── Cards ───────────────────────────────────────────────── */
 .settings-card {
-  background: oklch(0.13 0.005 240 / 0.55);
+  background: var(--glass-surface);
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 22px 24px;
@@ -306,7 +306,7 @@
 .settings-field:focus-within,
 .connector-field:focus-within {
   border-color: var(--acc);
-  background: oklch(0.13 0.005 240 / 0.85);
+  background: var(--glass-hover);
   box-shadow: 0 0 0 4px var(--acc-ring);
 }
 
@@ -408,7 +408,7 @@
 
 .settings-choice-card.active .settings-choice-icon {
   color: var(--acc);
-  background: oklch(0.13 0.005 240 / 0.6);
+  background: var(--glass-accent);
   border-color: var(--acc-ring);
 }
 
@@ -440,7 +440,7 @@
 .settings-choice-card.active .settings-choice-badge {
   color: var(--acc);
   border-color: var(--acc-ring);
-  background: oklch(0.13 0.005 240 / 0.4);
+  background: var(--acc-soft);
 }
 
 .settings-choice-check {
@@ -573,6 +573,68 @@
 }
 
 .connector-placeholder strong { color: var(--t); }
+
+/* ── Collapsible connector cards ────────────────────────── */
+.connector-collapsible .settings-card-header {
+  cursor: default;
+}
+
+.connector-toggle {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  transition: opacity 0.15s;
+}
+.connector-toggle:hover { opacity: 0.85; }
+.connector-toggle:focus-visible {
+  outline: 2px solid var(--acc-ring);
+  border-radius: 8px;
+}
+
+.connector-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.connector-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  color: var(--t-dim);
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), background 0.18s;
+  flex-shrink: 0;
+}
+
+.connector-collapsible.expanded .connector-chevron {
+  transform: rotate(180deg);
+  background: var(--acc-soft);
+  border-color: var(--acc-ring);
+  color: var(--acc);
+}
+
+.connector-body {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition: max-height 0.32s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease, margin-top 0.22s ease;
+  margin-top: 0;
+}
+
+.connector-collapsible.expanded .connector-body {
+  max-height: 600px;
+  opacity: 1;
+  margin-top: 20px;
+}
 
 /* ── Responsive ──────────────────────────────────────────── */
 @media (max-width: 900px) {

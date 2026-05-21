@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: oklch(0.13 0.005 240 / 0.55);
+  background: var(--glass-surface);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-right: 1px solid var(--line);
@@ -456,7 +456,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(0,0,0,0.6);
+  background: var(--overlay);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   z-index: 1000;
@@ -471,9 +471,9 @@
   width: min(100%, 420px);
   padding: 28px;
   border-radius: 20px;
-  background: oklch(0.13 0.005 240 / 0.95);
+  background: var(--glass-modal);
   border: 1px solid var(--line-2);
-  box-shadow: 0 32px 80px rgba(0,0,0,0.55);
+  box-shadow: 0 32px 80px var(--shadow-lg);
   animation: cardIn 0.3s cubic-bezier(0.2,0.7,0.3,1);
 }
 
@@ -531,4 +531,77 @@
 .confirm-delete-confirm-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* ── Drag and drop ───────────────────────────────────── */
+.drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  min-width: 22px;
+  padding: 0 2px;
+  color: var(--t-faint);
+  opacity: 0;
+  cursor: grab;
+  border-radius: 5px;
+  transition: opacity 0.2s, color 0.2s, background 0.2s;
+  touch-action: none;
+}
+.history-item-wrapper:hover .drag-handle { opacity: 1; }
+.drag-handle:hover { color: var(--t-dim); background: var(--bg-2); }
+.drag-handle:active { cursor: grabbing; }
+
+.history-item-wrapper.dragging {
+  opacity: 0.35;
+}
+
+.project-group.drop-target,
+.loose-chats-drop-zone.drop-target {
+  position: relative;
+}
+
+.project-group.drop-over {
+  border-radius: 12px;
+  outline: 1.5px dashed var(--acc);
+  outline-offset: 2px;
+  background: var(--acc-soft);
+}
+
+.loose-chats-drop-zone {
+  flex: 1;
+  min-height: 40px;
+  border-radius: 12px;
+  transition: background 0.18s, outline 0.18s;
+}
+
+.loose-chats-drop-zone.drop-over {
+  outline: 1.5px dashed var(--acc);
+  outline-offset: 2px;
+  background: var(--acc-soft);
+}
+
+.drag-overlay-chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--glass-hover);
+  border: 1px solid var(--acc-ring);
+  color: var(--t);
+  font-size: 13.5px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45), 0 0 0 1px var(--acc-ring);
+  backdrop-filter: blur(12px);
+  max-width: 240px;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drag-overlay-chat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

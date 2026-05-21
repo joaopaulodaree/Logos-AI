@@ -132,14 +132,20 @@ export async function createChat(request: FastifyRequest, reply: FastifyReply) {
   });
 }
 
-// PATCH /chats/:chatId — update chat title
+// PATCH /chats/:chatId — update chat title and/or project
 export async function updateChatTitle(request: FastifyRequest, reply: FastifyReply) {
   const user = await verifyAuth(request, reply);
   if (!user) return;
 
   const { chatId } = request.params as { chatId: string };
 
-  const bodySchema = z.object({ title: z.string().min(1).max(200) });
+  const bodySchema = z.object({
+    title: z.string().min(1).max(200).optional(),
+    projectId: z.string().uuid().nullable().optional(),
+  }).refine(data => data.title !== undefined || data.projectId !== undefined, {
+    message: 'title or projectId is required',
+  });
+
   const parsed = bodySchema.safeParse(request.body);
   if (!parsed.success) {
     return reply.status(400).send({ error: parsed.error.issues[0].message });
@@ -153,12 +159,35 @@ export async function updateChatTitle(request: FastifyRequest, reply: FastifyRep
     return reply.status(404).send({ error: 'Chat não encontrado.' });
   }
 
+  if (parsed.data.projectId !== undefined) {
+    const projectId = parsed.data.projectId;
+    if (projectId !== null) {
+      const project = await db
+        .prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?')
+        .get(projectId, user.id);
+      if (!project) {
+        return reply.status(404).send({ error: 'Projeto não encontrado.' });
+      }
+    }
+  }
+
   const now = new Date().toISOString();
-  await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
-    parsed.data.title,
-    now,
-    chatId
-  );
+
+  if (parsed.data.title !== undefined && parsed.data.projectId !== undefined) {
+    await db
+      .prepare('UPDATE chats SET title = ?, project_id = ?, updated_at = ? WHERE id = ?')
+      .run(parsed.data.title, parsed.data.projectId, now, chatId);
+  } else if (parsed.data.title !== undefined) {
+    await db.prepare('UPDATE chats SET title = ?, updated_at = ? WHERE id = ?').run(
+      parsed.data.title,
+      now,
+      chatId
+    );
+  } else {
+    await db
+      .prepare('UPDATE chats SET project_id = ?, updated_at = ? WHERE id = ?')
+      .run(parsed.data.projectId, now, chatId);
+  }
 
   return reply.send({ success: true });
 }

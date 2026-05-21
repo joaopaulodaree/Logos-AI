@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, User, Eye, EyeOff, AlertCircle, Zap } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { t } from '../i18n';
+import { LoginLogosViz } from '../components/login/LoginLogosViz';
 import './LoginPage.css';
 
 type Tab = 'login' | 'register';
@@ -99,6 +100,9 @@ export function LoginPage() {
         <div className="login-blob login-blob-3" />
       </div>
 
+      <LoginLogosViz />
+
+      <div className="login-layout">
       <div className="login-card">
         <div className="login-brand">
           <div className="login-brand-icon">
@@ -279,6 +283,8 @@ export function LoginPage() {
           </button>
         </form>
       </div>
+      </div>
     </div>
   );
 }
+

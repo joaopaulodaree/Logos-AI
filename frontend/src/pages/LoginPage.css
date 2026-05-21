@@ -18,6 +18,22 @@
 .login-bg { display: none; }
 .login-blob { display: none; }
 
+/* ── Centered card layout ────────────────────────────── */
+.login-layout {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 32px 24px;
+}
+
+@media (max-width: 560px) {
+  .login-layout { padding: 24px 16px; }
+}
+
 /* ── Glass card ──────────────────────────────────────── */
 .login-card {
   position: relative;

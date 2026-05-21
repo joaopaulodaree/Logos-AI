@@ -2,7 +2,7 @@
   margin-top: 10px;
   border: 1px solid var(--line-2);
   border-radius: 10px;
-  background: oklch(0.13 0.005 240 / 0.45);
+  background: var(--glass-surface);
   backdrop-filter: blur(12px);
   overflow: hidden;
   width: min(680px, 100%);
