@@ -10,6 +10,7 @@ export type ProjectRecord = {
   updatedAt: string;
   chatCount?: number;
   sourceCount?: number;
+  sourceInstructions?: string;
 };
 
 export type ProjectSourceRecord = {
@@ -47,6 +48,7 @@ type ProjectRow = {
   updated_at: string | Date;
   chat_count?: string | number;
   source_count?: string | number;
+  source_instructions?: string | null;
 };
 
 type ProjectSourceRow = {
@@ -80,6 +82,7 @@ function toProjectRecord(row: ProjectRow): ProjectRecord {
       row.chat_count === undefined ? undefined : Number(row.chat_count),
     sourceCount:
       row.source_count === undefined ? undefined : Number(row.source_count),
+    sourceInstructions: row.source_instructions ?? undefined,
   };
 }
 
@@ -345,14 +348,14 @@ export async function deleteProjectSource(projectId: string, userId: string, sou
 export async function getProjectContextForChat(chatId: string, userId: string) {
   const project = await db
     .prepare(
-      `SELECT projects.id, projects.name
+      `SELECT projects.id, projects.name, projects.source_instructions
        FROM chats
        INNER JOIN projects ON projects.id = chats.project_id
        WHERE chats.id = ?
          AND chats.user_id = ?
          AND projects.user_id = ?`
     )
-    .get<{ id: string; name: string }>(chatId, userId, userId);
+    .get<{ id: string; name: string; source_instructions: string | null }>(chatId, userId, userId);
 
   if (!project) {
     return null;
@@ -382,7 +385,26 @@ export async function getProjectContextForChat(chatId: string, userId: string) {
     .all<ProjectSourceRow>(project.id, userId);
 
   return {
-    project,
+    project: { id: project.id, name: project.name },
+    sourceInstructions: project.source_instructions ?? undefined,
     sources: rows.map(toProjectSourceRecord),
   };
+}
+
+export async function updateProjectInstructions(
+  projectId: string,
+  userId: string,
+  instructions: string
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `UPDATE projects
+       SET source_instructions = $1, updated_at = $2
+       WHERE id = $3
+         AND user_id = $4
+       RETURNING id`
+    )
+    .get<{ id: string }>(instructions, new Date().toISOString(), projectId, userId);
+
+  return Boolean(row);
 }
