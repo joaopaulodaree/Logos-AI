@@ -7,6 +7,89 @@ type ChatMessage = {
   content: string;
 };
 
+export function shouldForceGenerateDashboardTool(messages: ChatMessage[]) {
+  return getForcedVisualizationTool(messages) === 'generate_dashboard';
+}
+
+export function shouldForceGeneratePlotTool(messages: ChatMessage[]) {
+  return getForcedVisualizationTool(messages) === 'generate_plot';
+}
+
+function getForcedVisualizationTool(messages: ChatMessage[]): 'generate_dashboard' | 'generate_plot' | null {
+  const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+  if (!latestUserMessage) return null;
+
+  const latestContent = normalizeForToolRouting(latestUserMessage.content);
+  const asksForVisualization =
+    /\b(dashboard|painel|grafico|graficos|graph|graphs|plot|plots|chart|charts|barra|barras|linha|linhas|scatter|dispersao|histograma|histogram|pizza|pie|donut|rosca|tabela|table|kpi|visualizacao|visualizar)\b/.test(latestContent);
+
+  if (!asksForVisualization) return null;
+
+  if (!hasRoutableTabularData(messages, latestUserMessage, latestContent)) return null;
+
+  if (asksForDashboardArtifact(latestContent)) return 'generate_dashboard';
+  if (asksForSingleStaticPlot(latestContent)) return 'generate_plot';
+
+  return 'generate_dashboard';
+}
+
+function hasRoutableTabularData(
+  messages: ChatMessage[],
+  latestUserMessage: ChatMessage,
+  latestContent: string
+) {
+  if (hasInlineTabularData(latestUserMessage.content)) return true;
+
+  if (
+    /\b(csv|xlsx|xls|planilha|arquivo anexado|anexo|anexado|attached file|spreadsheet)\b/.test(
+      latestContent
+    )
+  ) {
+    return true;
+  }
+
+  return messages.some(
+    (message) => message.role === 'user' && message !== latestUserMessage && hasInlineTabularData(message.content)
+  );
+}
+
+function asksForDashboardArtifact(latestContent: string) {
+  return /\b(dashboard|painel|tabela|table|kpi|ranking|rankings|total|totais|summary|resumo|analise|analise|breakdown|agrupado|agrupamento|multiplos|multiplas|varios|varias|graficos|charts|plots|graphs)\b/.test(
+    latestContent
+  );
+}
+
+function asksForSingleStaticPlot(latestContent: string) {
+  return /\b(grafico|graph|plot|chart|barra|barras|linha|linhas|scatter|dispersao|histograma|histogram|pizza|pie|donut|rosca|visualizacao|visualizar)\b/.test(
+    latestContent
+  );
+}
+
+function normalizeForToolRouting(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+function hasInlineTabularData(value: string) {
+  const lines = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const csvLikeLines = lines.filter((line) => line.split(',').length >= 2);
+  if (csvLikeLines.length >= 2) return true;
+
+  const markdownTableLines = lines.filter((line) => line.includes('|') && line.split('|').length >= 3);
+  if (markdownTableLines.length >= 2) return true;
+
+  const tsvLikeLines = lines.filter((line) => line.split('\t').length >= 2);
+  if (tsvLikeLines.length >= 2) return true;
+
+  return /^\s*\[\s*\{[\s\S]+\}\s*\]\s*$/.test(value);
+}
+
 let aiClient: OpenAI | null = null;
 let aiClientCacheKey: string | null = null;
 
