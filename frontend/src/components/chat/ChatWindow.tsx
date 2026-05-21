@@ -24,6 +24,7 @@ import {
   type MetabaseQueryToolResult,
   type Message,
   type PlotImageToolResult,
+  type ThinkingStep,
   type WebExtractToolResult,
   type WebSearchToolResult,
   type WebSource,
@@ -39,6 +40,7 @@ type GeneratedDashboardCardsByMessageId = Record<string, GeneratedDashboardToolR
 type PlotImageCardsByMessageId = Record<string, PlotImageToolResult | undefined>;
 type QueryCardsByMessageId = Record<string, MetabaseQueryToolResult | undefined>;
 type WebSourcesCardsByMessageId = Record<string, WebSourcesToolResult | undefined>;
+type ThinkingStepsByMessageId = Record<string, ThinkingStep[] | undefined>;
 
 function parseWeatherToolResult(content: string): WeatherToolResult | null {
   try {
@@ -542,6 +544,8 @@ export function ChatWindow() {
   const [plotImageCards, setPlotImageCards] = useState<PlotImageCardsByMessageId>({});
   const [queryCards, setQueryCards] = useState<QueryCardsByMessageId>({});
   const [webSourcesCards, setWebSourcesCards] = useState<WebSourcesCardsByMessageId>({});
+  const [thinkingSteps, setThinkingSteps] = useState<ThinkingStepsByMessageId>({});
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [activityStatus, setActivityStatus] = useState<string | null>(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -800,11 +804,21 @@ export function ChatWindow() {
       let webSourcesForAssistant: WebSourcesToolResult | undefined;
       const persistedToolResults: Array<{ name: string; content: string }> = [];
       const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
+      const liveThinkingSteps = new Map<string, ThinkingStep>();
+
+      setStreamingMessageId(tempAssistantId);
 
       await streamAgUiChatReply(activeChatId, payload, {
         signal: streamController.signal,
         onStatus: status => {
           setActivityStatus(status.label);
+        },
+        onThinkingStep: step => {
+          liveThinkingSteps.set(step.toolCallId, step);
+          setThinkingSteps(prev => ({
+            ...prev,
+            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
+          }));
         },
         onChunk: chunk => {
           finalAssistantText += chunk;
@@ -1037,6 +1051,7 @@ export function ChatWindow() {
             if (activeStreamControllerRef.current === streamController) {
               activeStreamControllerRef.current = null;
             }
+            setStreamingMessageId(null);
             setIsTyping(false);
             setActivityStatus(null);
           }
@@ -1055,6 +1070,7 @@ export function ChatWindow() {
           if (activeStreamControllerRef.current === streamController) {
             activeStreamControllerRef.current = null;
           }
+          setStreamingMessageId(null);
           setIsTyping(false);
           setActivityStatus(null);
         },
@@ -1941,6 +1957,8 @@ export function ChatWindow() {
                 content={msg.content}
                 chatId={currentChatId}
                 attachments={msg.attachments ?? []}
+                steps={thinkingSteps[msg.id]}
+                isStreaming={streamingMessageId === msg.id}
                 weather={weatherCards[msg.id]}
                 dashboard={dashboardCards[msg.id]}
                 generatedDashboard={generatedDashboardCards[msg.id]}

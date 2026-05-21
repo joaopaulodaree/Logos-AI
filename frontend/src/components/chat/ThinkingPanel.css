@@ -1,0 +1,143 @@
+/* ─── Thinking Panel ─────────────────────────────────────────────────────── */
+
+.thinking-panel {
+  margin-bottom: 10px;
+}
+
+/* ─── Chip (colapsado) ───────────────────────────────────────────────────── */
+
+.thinking-panel__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--line-2, rgba(255,255,255,0.1));
+  background: var(--bg-1, rgba(255,255,255,0.05));
+  color: var(--t-faint, rgba(255,255,255,0.45));
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.thinking-panel__chip:hover {
+  background: var(--bg-2, rgba(255,255,255,0.08));
+  border-color: var(--acc-ring, rgba(120,100,255,0.35));
+  color: var(--t, rgba(255,255,255,0.75));
+}
+
+.thinking-panel__chip-brain {
+  font-size: 0.74rem;
+  opacity: 0.9;
+}
+
+.thinking-panel__chip-tools {
+  display: inline-flex;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.thinking-panel__chip-tool {
+  opacity: 0.8;
+}
+
+.thinking-panel__chip-total {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+
+.thinking-panel__chip-arrow {
+  font-size: 0.7rem;
+  opacity: 0.5;
+  transform: rotate(0deg);
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+
+.thinking-panel__chip[aria-expanded="true"] .thinking-panel__chip-arrow {
+  transform: rotate(90deg);
+}
+
+/* ─── Header durante streaming ───────────────────────────────────────────── */
+
+.thinking-panel__streaming-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--line-2, rgba(255,255,255,0.1));
+  background: var(--bg-1, rgba(255,255,255,0.05));
+  color: var(--t-faint, rgba(255,255,255,0.45));
+  font-size: 0.76rem;
+  margin-bottom: 6px;
+}
+
+/* ─── Lista de steps ─────────────────────────────────────────────────────── */
+
+.thinking-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 2px solid var(--line-2, rgba(255,255,255,0.08));
+  margin-top: 4px;
+}
+
+.thinking-panel__step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--t-faint, rgba(255,255,255,0.5));
+  min-height: 22px;
+}
+
+.thinking-panel__step-emoji {
+  font-size: 0.85rem;
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.thinking-panel__step-label {
+  flex: 1;
+  color: var(--t, rgba(255,255,255,0.75));
+  font-size: 0.79rem;
+}
+
+.thinking-panel__step-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.thinking-panel__step-duration {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  opacity: 0.5;
+}
+
+.thinking-panel__status-icon {
+  font-size: 0.78rem;
+}
+
+/* ─── Spinner animado (running) ──────────────────────────────────────────── */
+
+.thinking-panel__spinner {
+  display: inline-block;
+  animation: thinking-spin 1.4s linear infinite;
+  font-size: 0.78rem;
+}
+
+@keyframes thinking-spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}

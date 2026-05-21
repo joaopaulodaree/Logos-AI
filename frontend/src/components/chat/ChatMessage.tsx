@@ -26,9 +26,11 @@ import type {
   GeneratedDashboardToolResult,
   MetabaseQueryToolResult,
   PlotImageToolResult,
+  ThinkingStep,
   WebSourcesToolResult,
   WeatherToolResult,
 } from '../../services/chat.service';
+import { ThinkingPanel } from './ThinkingPanel';
 
 interface ChatMessageProps {
   role: string;
@@ -41,6 +43,8 @@ interface ChatMessageProps {
   plotImage?: PlotImageToolResult;
   query?: MetabaseQueryToolResult;
   webSources?: WebSourcesToolResult;
+  steps?: ThinkingStep[];
+  isStreaming?: boolean;
   canRegenerate?: boolean;
   isRegenerating?: boolean;
   onRegenerate?: () => void;
@@ -136,6 +140,8 @@ export function ChatMessage({
   content,
   chatId,
   attachments = [],
+  steps,
+  isStreaming = false,
   weather,
   dashboard,
   generatedDashboard,
@@ -277,6 +283,7 @@ export function ChatMessage({
             </div>
           ) : (
             <>
+              <ThinkingPanel steps={steps ?? []} isStreaming={isStreaming} />
               {weather && <WeatherCard weather={weather} />}
               {dashboard && <DashboardCard dashboard={dashboard} />}
               {generatedDashboard && (

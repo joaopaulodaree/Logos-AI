@@ -745,6 +745,14 @@ export async function updateUserMessage(
 
 type ChatRole = "system" | "user" | "assistant";
 
+export interface ThinkingStep {
+  toolCallId: string;
+  toolName: string;
+  status: 'running' | 'done' | 'error';
+  startedAt: number;
+  duration?: number;
+}
+
 export type ChatMessagePayload = {
   id?: string;
   role: ChatRole;
@@ -755,6 +763,7 @@ type StreamHandlers = {
   onChunk: (chunk: string) => void;
   onStatus?: (status: { type: string; label: string; toolName?: string }) => void;
   onToolResult?: (tool: { name: string; content: string }) => void;
+  onThinkingStep?: (step: ThinkingStep) => void;
   onDone?: () => void | Promise<void>;
   onError?: (message: string) => void | Promise<void>;
   signal?: AbortSignal;
@@ -795,6 +804,7 @@ export async function streamAgUiChatReply(
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   const toolCallNames = new Map<string, string>();
+  const toolCallStartTimes = new Map<string, number>();
   let buffer = '';
   let completed = false;
 
@@ -850,6 +860,29 @@ export async function streamAgUiChatReply(
       typeof parsed.toolCallName === 'string'
     ) {
       toolCallNames.set(parsed.toolCallId, parsed.toolCallName);
+      const startedAt = Date.now();
+      toolCallStartTimes.set(parsed.toolCallId, startedAt);
+      handlers.onThinkingStep?.({
+        toolCallId: parsed.toolCallId,
+        toolName: parsed.toolCallName,
+        status: 'running',
+        startedAt,
+      });
+    }
+
+    if (
+      parsed.type === 'TOOL_CALL_END' &&
+      typeof parsed.toolCallId === 'string'
+    ) {
+      const toolName = toolCallNames.get(parsed.toolCallId) ?? '';
+      const startedAt = toolCallStartTimes.get(parsed.toolCallId) ?? Date.now();
+      handlers.onThinkingStep?.({
+        toolCallId: parsed.toolCallId,
+        toolName,
+        status: 'done',
+        startedAt,
+        duration: Date.now() - startedAt,
+      });
     }
 
     if (
