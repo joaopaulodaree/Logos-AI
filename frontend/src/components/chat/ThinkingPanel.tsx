@@ -38,6 +38,7 @@ function getToolConfig(toolName: string) {
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
 function formatDuration(ms: number): string {
+  if (ms < 100) return '< 0.1s';
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
