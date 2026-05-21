@@ -35,9 +35,11 @@ import {
 } from '../services/connectors.service';
 import { getAiConfigs, patchSettings, putAiConfig, type UserAiConfig } from '../services/settings.service';
 import type { AiProvider, UserLanguage, UserTheme } from '../types/settings';
+import type { PromptTemplate } from '../hooks/usePromptTemplates';
+import { usePromptTemplates } from '../hooks/usePromptTemplates';
 import './SettingsPage.css';
 
-type TabKey = 'general' | 'instructions' | 'account' | 'connectors' | 'ai';
+type TabKey = 'general' | 'instructions' | 'account' | 'connectors' | 'ai' | 'templates';
 
 const themeOptions: Array<{ value: UserTheme; labelKey: 'settings.themeSystem' | 'settings.themeLight' | 'settings.themeDark'; icon: typeof Monitor }> = [
   { value: 'system', labelKey: 'settings.themeSystem', icon: Monitor },
@@ -61,18 +63,52 @@ const AI_PROVIDERS: Array<{ value: AiProvider; label: string }> = [
 ];
 
 function normalizeTab(tab: string | null): TabKey {
-  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai'
+  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai' || tab === 'templates'
     ? tab
     : 'general';
 }
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  templates?: PromptTemplate[];
+  onTemplateCreate?: (payload: { name: string; title: string; content: string }) => void;
+  onTemplateUpdate?: (id: string, payload: Partial<{ name: string; title: string; content: string }>) => void;
+  onTemplateDelete?: (id: string) => void;
+}
+
+export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCreateProp, onTemplateUpdate: _onTemplateUpdate, onTemplateDelete: onDeleteProp }: SettingsPageProps = {}) {
+  const promptTemplates = usePromptTemplates();
+  const templates = templatesProp ?? promptTemplates.templates;
+  const onTemplateCreate = onCreateProp ?? promptTemplates.createTemplate;
+  const onTemplateDelete = onDeleteProp ?? promptTemplates.deleteTemplate;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, settings, setSettings, logout } = useAuth();
   const language = settings.language;
 
   const [tab, setTab] = useState<TabKey>(() => normalizeTab(searchParams.get('tab')));
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateTitle, setNewTemplateTitle] = useState('');
+  const [newTemplateContent, setNewTemplateContent] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+
+  const onTemplateUpdate = _onTemplateUpdate ?? promptTemplates.updateTemplate;
+
+  function startEdit(tpl: PromptTemplate) {
+    setEditingId(tpl.id);
+    setEditTitle(tpl.title);
+    setEditContent(tpl.content);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+  }
+
+  async function saveEdit(id: string) {
+    await onTemplateUpdate(id, { title: editTitle, content: editContent });
+    setEditingId(null);
+  }
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -447,6 +483,13 @@ export function SettingsPage() {
             >
               <Bot size={16} />
               {t(language, 'settings.aiModels')}
+            </button>
+            <button
+              className={`settings-nav-item ${tab === 'templates' ? 'active' : ''}`}
+              onClick={() => switchTab('templates')}
+            >
+              <ScrollText size={16} />
+              Templates
             </button>
           </aside>
 
@@ -846,6 +889,89 @@ export function SettingsPage() {
                     {tavilyStatusMsg ? <p className="settings-feedback success">{tavilyStatusMsg}</p> : null}
                     {tavilyErrorMsg ? <p className="settings-feedback error">{tavilyErrorMsg}</p> : null}
                   </div>
+                </div>
+              </div>
+            ) : tab === 'templates' ? (
+              <div className="settings-stack">
+                <div className="settings-card">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>Templates de Prompt</h2>
+                      <p>Crie atalhos reutilizáveis com <code>/</code> no chat.</p>
+                    </div>
+                  </div>
+
+                  {templates.map((tpl) =>
+                    editingId === tpl.id ? (
+                      <div key={tpl.id} className="settings-template-row settings-template-row--editing">
+                        <span className="settings-template-slug">/{tpl.name}</span>
+                        <input
+                          type="text"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                        />
+                        <textarea
+                          value={editContent}
+                          onChange={(e) => setEditContent(e.target.value)}
+                        />
+                        <button type="button" aria-label="Salvar edição" onClick={() => void saveEdit(tpl.id)}>
+                          Salvar
+                        </button>
+                        <button type="button" aria-label="Cancelar edição" onClick={cancelEdit}>
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <div key={tpl.id} className="settings-template-row">
+                        <span className="settings-template-slug">/{tpl.name}</span>
+                        <span className="settings-template-title">{tpl.title}</span>
+                        <button
+                          type="button"
+                          aria-label={`Editar ${tpl.name}`}
+                          onClick={() => startEdit(tpl)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Excluir ${tpl.name}`}
+                          onClick={() => onTemplateDelete?.(tpl.id)}
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    )
+                  )}
+
+                  <form
+                    className="settings-template-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      onTemplateCreate?.({ name: newTemplateName, title: newTemplateTitle, content: newTemplateContent });
+                      setNewTemplateName('');
+                      setNewTemplateTitle('');
+                      setNewTemplateContent('');
+                    }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="Nome do template (ex: meu-template)"
+                      value={newTemplateName}
+                      onChange={(e) => setNewTemplateName(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Título"
+                      value={newTemplateTitle}
+                      onChange={(e) => setNewTemplateTitle(e.target.value)}
+                    />
+                    <textarea
+                      placeholder="Conteúdo do template. Use {variavel} para variáveis."
+                      value={newTemplateContent}
+                      onChange={(e) => setNewTemplateContent(e.target.value)}
+                    />
+                    <button type="submit">Criar template</button>
+                  </form>
                 </div>
               </div>
             ) : (

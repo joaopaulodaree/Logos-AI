@@ -672,3 +672,136 @@
 @media (max-width: 640px) {
   .settings-hero-copy h1 { font-size: clamp(36px, 10vw, 56px); }
 }
+
+/* ── Prompt templates ────────────────────────────────────── */
+
+.settings-template-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-template-row:last-of-type { border-bottom: none; }
+
+.settings-template-slug {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--acc);
+  flex-shrink: 0;
+  min-width: 140px;
+}
+
+.settings-template-title {
+  font-size: 13px;
+  color: var(--t);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-template-row button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--line-2);
+  background: var(--bg-2);
+  color: var(--t-dim);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.settings-template-row button:hover { background: var(--bg-3); color: var(--t); }
+
+.settings-template-row button[aria-label^="Excluir"]:hover {
+  background: var(--danger-bg, rgba(255,60,60,0.1));
+  color: var(--danger, #ff3c3c);
+  border-color: var(--danger, #ff3c3c);
+}
+
+.settings-template-row--editing {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-template-row--editing input,
+.settings-template-row--editing textarea {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  color: var(--t);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.settings-template-row--editing input:focus,
+.settings-template-row--editing textarea:focus {
+  outline: none;
+  border-color: var(--acc);
+}
+
+.settings-template-row--editing textarea {
+  resize: vertical;
+  min-height: 64px;
+  width: 100%;
+  flex-basis: 100%;
+}
+
+.settings-template-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+
+.settings-template-form input,
+.settings-template-form textarea {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  color: var(--t);
+  font-size: 13px;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+
+.settings-template-form input:focus,
+.settings-template-form textarea:focus {
+  outline: none;
+  border-color: var(--acc);
+}
+
+.settings-template-form textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.settings-template-form button[type="submit"] {
+  align-self: flex-start;
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--acc);
+  color: var(--bg);
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s;
+  box-shadow: 0 4px 14px var(--acc-glow);
+}
+
+.settings-template-form button[type="submit"]:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
