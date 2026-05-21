@@ -820,6 +820,13 @@ export function ChatWindow() {
             [tempAssistantId]: Array.from(liveThinkingSteps.values()),
           }));
         },
+        onLifecycleStep: step => {
+          liveThinkingSteps.set(step.toolCallId, step);
+          setThinkingSteps(prev => ({
+            ...prev,
+            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
+          }));
+        },
         onChunk: chunk => {
           finalAssistantText += chunk;
 

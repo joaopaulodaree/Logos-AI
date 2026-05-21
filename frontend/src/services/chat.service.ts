@@ -764,6 +764,7 @@ type StreamHandlers = {
   onStatus?: (status: { type: string; label: string; toolName?: string }) => void;
   onToolResult?: (tool: { name: string; content: string }) => void;
   onThinkingStep?: (step: ThinkingStep) => void;
+  onLifecycleStep?: (step: ThinkingStep) => void;
   onDone?: () => void | Promise<void>;
   onError?: (message: string) => void | Promise<void>;
   signal?: AbortSignal;
@@ -805,6 +806,7 @@ export async function streamAgUiChatReply(
   const decoder = new TextDecoder('utf-8');
   const toolCallNames = new Map<string, string>();
   const toolCallStartTimes = new Map<string, number>();
+  const lifecycleStartTimes = new Map<string, number>();
   let buffer = '';
   let completed = false;
 
@@ -847,6 +849,47 @@ export async function streamAgUiChatReply(
         type,
         label: getStreamStatusLabel(type, toolName, language),
         toolName,
+      });
+    }
+
+    if (parsed.type === 'RUN_STARTED') {
+      const startedAt = Date.now();
+      lifecycleStartTimes.set('lc-thinking', startedAt);
+      handlers.onLifecycleStep?.({
+        toolCallId: 'lc-thinking',
+        toolName: '__thinking__',
+        status: 'running',
+        startedAt,
+      });
+    }
+
+    if (parsed.type === 'TEXT_MESSAGE_START') {
+      const thinkingStart = lifecycleStartTimes.get('lc-thinking') ?? Date.now();
+      handlers.onLifecycleStep?.({
+        toolCallId: 'lc-thinking',
+        toolName: '__thinking__',
+        status: 'done',
+        startedAt: thinkingStart,
+        duration: Date.now() - thinkingStart,
+      });
+      const writingStart = Date.now();
+      lifecycleStartTimes.set('lc-writing', writingStart);
+      handlers.onLifecycleStep?.({
+        toolCallId: 'lc-writing',
+        toolName: '__writing__',
+        status: 'running',
+        startedAt: writingStart,
+      });
+    }
+
+    if (parsed.type === 'TEXT_MESSAGE_END') {
+      const writingStart = lifecycleStartTimes.get('lc-writing') ?? Date.now();
+      handlers.onLifecycleStep?.({
+        toolCallId: 'lc-writing',
+        toolName: '__writing__',
+        status: 'done',
+        startedAt: writingStart,
+        duration: Date.now() - writingStart,
       });
     }
 

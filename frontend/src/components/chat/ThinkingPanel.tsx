@@ -5,6 +5,10 @@ import './ThinkingPanel.css';
 // ─── Mapeamento de tools ───────────────────────────────────────────────────
 
 const TOOL_CONFIG: Record<string, { emoji: string; label: string }> = {
+  // Lifecycle steps (synthetic)
+  __thinking__:         { emoji: '🧠', label: 'Pensando...' },
+  __writing__:          { emoji: '✍️', label: 'Montando a resposta' },
+  // Tool steps
   web_search:           { emoji: '🔍', label: 'Pesquisando na web' },
   web_extract:          { emoji: '🌐', label: 'Acessando página' },
   generate_plot:        { emoji: '📊', label: 'Gerando gráfico' },
@@ -22,6 +26,10 @@ const TOOL_CONFIG: Record<string, { emoji: string; label: string }> = {
 };
 
 const FALLBACK_CONFIG = { emoji: '🤖', label: 'Executando ferramenta' };
+
+function isLifecycleStep(step: ThinkingStep): boolean {
+  return step.toolName.startsWith('__');
+}
 
 function getToolConfig(toolName: string) {
   return TOOL_CONFIG[toolName] ?? FALLBACK_CONFIG;
@@ -102,13 +110,21 @@ export function ThinkingPanel({ steps, isStreaming }: ThinkingPanelProps) {
 
   if (steps.length === 0) return null;
 
+  const toolSteps = steps.filter(s => !isLifecycleStep(s));
+
+  // Após o streaming, só mostra o painel se houve tool calls de verdade
+  if (!isStreaming && toolSteps.length === 0) return null;
+
   const showList = isStreaming || expanded;
 
-  // Chip compacto: nomes únicos de tools (sem duplicatas)
+  // Chip compacto: apenas tool steps (lifecycle já está implícito em "Logos pensou")
   const uniqueTools = Array.from(
-    new Map(steps.map(s => [s.toolName, s])).values()
+    new Map(toolSteps.map(s => [s.toolName, s])).values()
   );
-  const total = totalDuration(steps);
+  const total = totalDuration(toolSteps);
+
+  // Lista expandida: todos os steps ordenados por startedAt
+  const sortedSteps = [...steps].sort((a, b) => a.startedAt - b.startedAt);
 
   return (
     <div className="thinking-panel">
@@ -154,7 +170,7 @@ export function ThinkingPanel({ steps, isStreaming }: ThinkingPanelProps) {
       {/* Lista de steps */}
       {showList && (
         <ul className="thinking-panel__list" role="list">
-          {steps.map(step => (
+          {sortedSteps.map(step => (
             <StepRow key={step.toolCallId} step={step} />
           ))}
         </ul>
