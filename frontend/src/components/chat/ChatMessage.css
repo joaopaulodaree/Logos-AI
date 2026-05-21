@@ -45,6 +45,11 @@
   max-width: 100%;
 }
 
+.user-bubble ::selection {
+  background: rgba(0, 0, 0, 0.30);
+  color: #fff;
+}
+
 .user-bubble {
   background: var(--acc);
   color: var(--bg);
@@ -407,7 +412,7 @@
 
 /* Code blocks */
 .markdown-body pre {
-  background: oklch(0.10 0.005 240 / 0.85);
+  background: var(--glass-hover);
   border: 1px solid var(--line-2);
   padding: 16px;
   border-radius: 12px;

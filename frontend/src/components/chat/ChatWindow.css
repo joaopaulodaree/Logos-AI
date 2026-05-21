@@ -21,7 +21,7 @@
   gap: 16px;
   padding: 16px 32px;
   border-bottom: 1px solid var(--line);
-  background: oklch(0.13 0.005 240 / 0.45);
+  background: var(--glass-surface);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   z-index: 4;
@@ -224,7 +224,7 @@
   padding: 10px 16px;
   border: 1px solid var(--line-2);
   border-radius: 12px;
-  background: oklch(0.13 0.005 240 / 0.7);
+  background: var(--glass-hover);
   backdrop-filter: blur(14px);
   color: var(--t-dim);
   font-family: var(--mono);

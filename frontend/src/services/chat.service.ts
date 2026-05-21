@@ -441,6 +441,13 @@ export async function updateChatTitle(chatId: string, title: string): Promise<{ 
   });
 }
 
+export async function moveChatToProject(chatId: string, projectId: string | null): Promise<{ success: boolean }> {
+  return apiFetch<{ success: boolean }>(`/chats/${chatId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ projectId }),
+  });
+}
+
 export async function suggestChatTitle(
   chatId: string,
   messages: ChatMessagePayload[],

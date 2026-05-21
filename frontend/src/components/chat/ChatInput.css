@@ -131,7 +131,7 @@
   min-width: 200px;
   border: 1px solid var(--line-2);
   border-radius: 14px;
-  background: oklch(0.13 0.005 240 / 0.92);
+  background: var(--glass-modal);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   box-shadow:
