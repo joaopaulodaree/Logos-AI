@@ -10,6 +10,7 @@ import {
   listProjects,
   listProjectSources,
   projectBelongsToUser,
+  updateProjectInstructions,
 } from '../services/projects.repository.js';
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -215,6 +216,29 @@ export async function removeProjectSource(request: FastifyRequest, reply: Fastif
 
   if (!deleted) {
     return reply.status(404).send({ error: 'Fonte nao encontrada.' });
+  }
+
+  return reply.send({ success: true });
+}
+
+export async function patchProjectInstructions(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const { projectId } = request.params as { projectId: string };
+
+  const parsed = z
+    .object({ instructions: z.string().max(4000) })
+    .safeParse(request.body);
+
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0].message });
+  }
+
+  const updated = await updateProjectInstructions(projectId, user.id, parsed.data.instructions);
+
+  if (!updated) {
+    return reply.status(404).send({ error: 'Projeto não encontrado.' });
   }
 
   return reply.send({ success: true });

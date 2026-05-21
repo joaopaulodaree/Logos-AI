@@ -3,6 +3,7 @@ import {
   downloadProjectSource,
   getProjects,
   getProjectSources,
+  patchProjectInstructions,
   postProject,
   removeProject,
   removeProjectSource,
@@ -17,4 +18,5 @@ export async function projectRoutes(app: FastifyInstance) {
   app.post('/projects/:projectId/sources', uploadProjectSources);
   app.get('/projects/:projectId/sources/:sourceId', downloadProjectSource);
   app.delete('/projects/:projectId/sources/:sourceId', removeProjectSource);
+  app.patch('/projects/:projectId/instructions', patchProjectInstructions);
 }
