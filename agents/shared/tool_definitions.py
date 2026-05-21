@@ -15,6 +15,9 @@ TOOL_USE_GUIDANCE = (
     "- analyze_stock_chart: user sends a stock market chart image (candlestick, OHLC, price chart) and asks for technical analysis, "
     "trend interpretation, support/resistance, patterns, or volatility. "
     "Call analyze_stock_chart ONLY — do NOT combine with web_search.\n"
+    "- analyze_spreadsheet: user sends a spreadsheet file (.xlsx, .xls, .csv, planilha, Excel) and asks questions about its data, "
+    "wants totals, averages, statistics, or a summary. "
+    "Call analyze_spreadsheet ONLY — do NOT combine with web_search.\n"
     "- Metabase tools: user asks for dashboard, card, or database data from Metabase. "
     "Use search_metabase / list_* to discover ids before calling get_dashboard or get_card. "
     "Do not invent ids. Do not create or edit anything. "
@@ -196,6 +199,39 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                     },
                 },
                 "required": ["user_question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_spreadsheet",
+            "description": (
+                "Analisa uma planilha (.xlsx ou .csv) e responde perguntas sobre seus dados em linguagem natural. "
+                "Suporta soma, média, mínimo, máximo, contagem e percentual. "
+                "Se nenhuma pergunta específica for feita, retorna um resumo automático da planilha com sugestões."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "userQuestion": {
+                        "type": "string",
+                        "description": "Pergunta do usuário sobre os dados da planilha (pode ser vazia para resumo automático)"
+                    },
+                    "target": {
+                        "type": "object",
+                        "description": "Metadados e conteúdo do arquivo",
+                        "properties": {
+                            "attachmentId": {"type": "string"},
+                            "originalName": {"type": "string"},
+                            "mimeType": {"type": "string"},
+                            "messageId": {"type": ["string", "null"]},
+                            "base64Content": {"type": "string"}
+                        },
+                        "required": ["attachmentId", "originalName", "mimeType", "base64Content"]
+                    }
+                },
+                "required": ["userQuestion", "target"]
             },
         },
     },

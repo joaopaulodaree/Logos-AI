@@ -83,6 +83,12 @@ def _map_tool_name_to_coordinator(tool_name: str) -> str:
     return tool_name
 
 
+_SPREADSHEET_MIME_TYPES = {
+    "text/csv",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
 def _extract_image_from_messages(
     messages: list,
 ) -> tuple[str, str, str]:
@@ -103,6 +109,57 @@ def _extract_image_from_messages(
     return "", "image/png", "chart.png"
 
 
+def _extract_spreadsheet_from_messages(
+    messages: list,
+) -> tuple[str, str, str, str]:
+    """Retorna (attachmentId, base64, mimeType, originalName) da planilha mais recente nas mensagens.
+
+    Procura data URLs com MIME type de planilha em partes do conteúdo da mensagem,
+    e também inspeciona message.attachments para obter metadados adicionais.
+    """
+    attachment_meta: dict[str, dict] = {}
+    for msg in messages:
+        for att in getattr(msg, "attachments", []) or []:
+            mime = getattr(att, "mime_type", "") or ""
+            if mime in _SPREADSHEET_MIME_TYPES:
+                attachment_meta[getattr(att, "id", "")] = {
+                    "id": getattr(att, "id", ""),
+                    "name": getattr(att, "name", "spreadsheet"),
+                    "mime": mime,
+                }
+
+    for msg in reversed(messages):
+        content = msg.content if hasattr(msg, "content") else ""
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            url = part.get("image_url", {}).get("url", "")
+            if not (url.startswith("data:") and ";base64," in url):
+                continue
+            header, b64 = url.split(";base64,", 1)
+            mime = header.replace("data:", "")
+            if mime not in _SPREADSHEET_MIME_TYPES:
+                continue
+            ext = "csv" if mime == "text/csv" else "xlsx"
+            # Look for attachment metadata that matches this MIME type
+            meta = next(
+                (v for v in attachment_meta.values() if v["mime"] == mime),
+                None,
+            )
+            att_id = meta["id"] if meta else "unknown"
+            name = meta["name"] if meta else f"spreadsheet.{ext}"
+            return att_id, b64, mime, name
+
+    # Fallback: return metadata only (base64 will be empty — coordinator will handle gracefully)
+    meta = next(iter(attachment_meta.values()), None)
+    if meta:
+        return meta["id"], "", meta["mime"], meta["name"]
+
+    return "unknown", "", "text/csv", "spreadsheet.csv"
+
+
 def _build_coordinator_request(
     request: ChatAgentRunRequest,
     tool_call: dict,
@@ -111,6 +168,20 @@ def _build_coordinator_request(
     if tool_call["name"] in ("analyze_plot", "analyze_stock_chart"):
         b64, mime, name = _extract_image_from_messages(request.context.messages)
         parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
+    elif tool_call["name"] == "analyze_spreadsheet":
+        att_id, b64, mime, name = _extract_spreadsheet_from_messages(request.context.messages)
+        existing_target = parsed_args.get("target") or {}
+        parsed_args = {
+            **parsed_args,
+            "target": {
+                **existing_target,
+                "attachmentId": existing_target.get("attachmentId") or att_id,
+                "originalName": existing_target.get("originalName") or name,
+                "mimeType": existing_target.get("mimeType") or mime,
+                "messageId": existing_target.get("messageId"),
+                "base64Content": b64,
+            },
+        }
 
     return CoordinatorRunRequest(
         request_id=request.request_id,
@@ -218,6 +289,12 @@ _TOOL_INTENT_HINTS = (
     "resistência",
     "tendência",
     "volatilidade",
+    ".xlsx",
+    ".csv",
+    "planilha",
+    "tabela",
+    "excel",
+    "spreadsheet",
 )
 
 

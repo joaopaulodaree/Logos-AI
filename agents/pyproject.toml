@@ -17,6 +17,7 @@ dependencies = [
   "httpx",
   "beautifulsoup4",
   "openai",
+  "openpyxl",
 ]
 
 [project.optional-dependencies]
@@ -36,6 +37,7 @@ include = [
   "image_search*",
   "plot*",
   "shared*",
+  "spreadsheet_analysis*",
   "weather*",
   "web*",
 ]
@@ -53,5 +55,6 @@ testpaths = [
   "shared/tests",
   "plot_analysis/tests",
   "stock_chart_analysis/tests",
+  "spreadsheet_analysis/tests",
 ]
 pythonpath = ["."]

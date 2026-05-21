@@ -384,6 +384,20 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             )
             return result.model_dump(by_alias=True, exclude_none=True)
 
+        elif tool == "analyze_spreadsheet":
+            from spreadsheet_analysis.contracts import SpreadsheetAnalysisTarget
+            from spreadsheet_analysis.service import run_spreadsheet_analysis_agent
+
+            target_data = tool_input.get("target", {})
+            target = SpreadsheetAnalysisTarget(**target_data)
+            result = await run_spreadsheet_analysis_agent(
+                user_question=tool_input.get("userQuestion", ""),
+                target=target,
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
+            return result.model_dump(by_alias=True)
+
         elif tool in (
             "search_metabase", "list_databases", "list_dashboards",
             "list_cards", "get_dashboard", "get_card", "preview_metabase_query",

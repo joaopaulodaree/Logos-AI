@@ -7,4 +7,5 @@ matplotlib
 httpx
 beautifulsoup4
 openai
+openpyxl
 pytest
