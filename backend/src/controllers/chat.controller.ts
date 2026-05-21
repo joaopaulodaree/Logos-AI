@@ -806,23 +806,33 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
         projectContext: projectContext
           ? [
               `Projeto ativo: ${projectContext.project.name}`,
-              '<project_sources_context>',
+              projectContext.sourceInstructions
+                ? `Instruções do projeto: ${projectContext.sourceInstructions}`
+                : '',
+              '<project_sources_list>',
               ...projectContext.sources.map((source) =>
                 [
-                  `[Fonte do projeto]`,
+                  `[Fonte]`,
                   `id: ${source.id}`,
                   `nome: ${source.originalName}`,
                   `tipo: ${source.mimeType}`,
-                  `tamanho_bytes: ${source.sizeBytes}`,
+                  `tamanho: ${source.sizeBytes} bytes`,
                   `status: ${source.processingStatus}`,
-                  source.processingError ? `erro: ${source.processingError}` : '',
-                  source.extractedText ? `conteudo_extraido:\n${source.extractedText}` : '',
-                ]
-                  .filter(Boolean)
-                  .join('\n')
+                ].join('\n')
               ),
-              '</project_sources_context>',
-            ].join('\n\n')
+              '</project_sources_list>',
+              'Use a tool read_project_source(source_id) para ler o conteúdo de qualquer fonte. Você pode chamá-la múltiplas vezes.',
+            ]
+              .filter(Boolean)
+              .join('\n\n')
+          : undefined,
+        projectSources: projectContext
+          ? projectContext.sources.map((source) => ({
+              id: source.id,
+              name: source.originalName,
+              mimeType: source.mimeType,
+              extractedText: source.extractedText ?? null,
+            }))
           : undefined,
         userInstructions: userSettings?.instructions ?? undefined,
         enableWebSearch: parsed.data.enableWebSearch ?? false,
