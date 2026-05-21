@@ -33,10 +33,18 @@ describe('TemplateDropdown', () => {
     expect(screen.getByText('Analisar CSV')).toBeInTheDocument();
   });
 
-  it('shows no items and "new template" link when filter matches nothing', () => {
+  it('shows no-match message and "new template" link when filter matches nothing', () => {
     render(<TemplateDropdown templates={TEMPLATES} filter="xyz" onSelect={vi.fn()} onClose={vi.fn()} />);
 
     expect(screen.queryByText('Analisar CSV')).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhum template encontrado')).toBeInTheDocument();
+    expect(screen.getByText(/novo template/i)).toBeInTheDocument();
+  });
+
+  it('shows empty-state message and settings link when there are no templates', () => {
+    render(<TemplateDropdown templates={[]} filter="" onSelect={vi.fn()} onClose={vi.fn()} />);
+
+    expect(screen.getByText('Nenhum template encontrado')).toBeInTheDocument();
     expect(screen.getByText(/novo template/i)).toBeInTheDocument();
   });
 

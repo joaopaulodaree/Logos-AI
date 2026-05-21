@@ -76,13 +76,23 @@ describe('ChatInput — slash template trigger', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('does not show TemplateDropdown when "/" is not at the start', () => {
+  it('shows TemplateDropdown when "/" is typed after existing text', () => {
     render(<ChatInput {...DEFAULT_PROPS} />);
     const textarea = screen.getByRole('textbox');
 
     fireEvent.change(textarea, { target: { value: 'hello /test' } });
 
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('shows empty-state dropdown when no templates are registered', () => {
+    render(<ChatInput {...DEFAULT_PROPS} templates={[]} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: '/' } });
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum template encontrado')).toBeInTheDocument();
   });
 
   it('fills textarea with template content when template is selected', () => {
@@ -93,6 +103,16 @@ describe('ChatInput — slash template trigger', () => {
     fireEvent.click(screen.getByText('Analisar CSV'));
 
     expect(textarea).toHaveValue('Analise {arquivo}.');
+  });
+
+  it('replaces only the slash token when selecting a template in the middle of the message', () => {
+    render(<ChatInput {...DEFAULT_PROPS} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: 'Use /anal aqui', selectionStart: 9, selectionEnd: 9 } });
+    fireEvent.click(screen.getByText('Analisar CSV'));
+
+    expect(textarea).toHaveValue('Use Analise {arquivo}. aqui');
   });
 
   it('closes TemplateDropdown after template selection', () => {

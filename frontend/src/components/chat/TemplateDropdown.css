@@ -55,7 +55,7 @@
 .template-dropdown-badge {
   font-family: var(--mono);
   font-size: 9px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0;
   text-transform: uppercase;
   color: var(--t-faint);
   padding: 2px 6px;
@@ -63,6 +63,12 @@
   border: 1px solid var(--line);
   background: var(--bg-1);
   flex-shrink: 0;
+}
+
+.template-dropdown-empty {
+  padding: 14px;
+  font-size: 13px;
+  color: var(--t-dim);
 }
 
 .template-dropdown-new {

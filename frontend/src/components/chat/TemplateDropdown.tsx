@@ -29,19 +29,23 @@ export function TemplateDropdown({ templates, filter, onSelect, onClose }: Templ
 
   return (
     <div className="template-dropdown" role="listbox" onKeyDown={handleKeyDown} tabIndex={-1}>
-      {filtered.map((tpl) => (
-        <button
-          key={tpl.id}
-          type="button"
-          role="option"
-          className="template-dropdown-item"
-          onClick={() => onSelect(tpl)}
-        >
-          <span className="template-dropdown-name">/{tpl.name}</span>
-          <span className="template-dropdown-title">{tpl.title}</span>
-          {tpl.is_default && <span className="template-dropdown-badge">padrão</span>}
-        </button>
-      ))}
+      {filtered.length > 0 ? (
+        filtered.map((tpl) => (
+          <button
+            key={tpl.id}
+            type="button"
+            role="option"
+            className="template-dropdown-item"
+            onClick={() => onSelect(tpl)}
+          >
+            <span className="template-dropdown-name">/{tpl.name}</span>
+            <span className="template-dropdown-title">{tpl.title}</span>
+            {tpl.is_default && <span className="template-dropdown-badge">padrão</span>}
+          </button>
+        ))
+      ) : (
+        <div className="template-dropdown-empty">Nenhum template encontrado</div>
+      )}
 
       <button
         type="button"

@@ -34,7 +34,7 @@ interface ChatInputProps {
   templates?: PromptTemplate[];
 }
 
-const SLASH_TRIGGER = /^\/(\w*)$/;
+type SlashTrigger = { filter: string; start: number; end: number };
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -56,6 +56,18 @@ function getFileExtension(filename: string) {
 function formatFileSize(bytes: number) {
   const megabytes = bytes / (1024 * 1024);
   return `${megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB`;
+}
+
+function findSlashTrigger(value: string, cursor: number): SlashTrigger | null {
+  const beforeCursor = value.slice(0, cursor);
+  const match = /(^|\s)\/([a-z0-9-]*)$/i.exec(beforeCursor);
+  if (!match) return null;
+
+  return {
+    filter: match[2],
+    start: cursor - match[2].length - 1,
+    end: cursor,
+  };
 }
 
 function validateFile(file: File, language: ReturnType<typeof useAuth>['settings']['language']) {
@@ -102,6 +114,7 @@ export function ChatInput({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const pendingVariableFocusRef = useRef(false);
+  const templateTriggerRef = useRef<SlashTrigger | null>(null);
 
   const handleTranscript = useCallback(
     (text: string) => {
@@ -241,8 +254,9 @@ export function ChatInput({
     const value = e.target.value;
     setInput(value);
 
-    const match = SLASH_TRIGGER.exec(value);
-    setTemplateFilter(match ? match[1] : null);
+    const trigger = findSlashTrigger(value, e.target.selectionStart ?? value.length);
+    templateTriggerRef.current = trigger;
+    setTemplateFilter(trigger ? trigger.filter : null);
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -252,7 +266,12 @@ export function ChatInput({
 
   const handleTemplateSelect = (template: PromptTemplate) => {
     pendingVariableFocusRef.current = true;
-    setInput(template.content);
+    const trigger = templateTriggerRef.current;
+    setInput((current) => {
+      if (!trigger) return template.content;
+      return `${current.slice(0, trigger.start)}${template.content}${current.slice(trigger.end)}`;
+    });
+    templateTriggerRef.current = null;
     setTemplateFilter(null);
   };
 
@@ -335,7 +354,7 @@ export function ChatInput({
       )}
 
       <div className="input-wrapper" style={{ position: 'relative' }}>
-        {templateFilter !== null && templates.length > 0 && (
+        {templateFilter !== null && (
           <TemplateDropdown
             templates={templates}
             filter={templateFilter}
