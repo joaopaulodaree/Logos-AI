@@ -113,6 +113,7 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
+  const pendingVariableFocusRef = useRef(false);
   const templateTriggerRef = useRef<SlashTrigger | null>(null);
 
   const handleTranscript = useCallback(
@@ -124,6 +125,18 @@ export function ChatInput({
   );
 
   const voice = useVoiceInput({ onTranscript: handleTranscript, language });
+
+  useEffect(() => {
+    if (!pendingVariableFocusRef.current) return;
+    pendingVariableFocusRef.current = false;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const match = /\{(\w+)\}/.exec(textarea.value);
+    if (match) {
+      textarea.focus();
+      textarea.setSelectionRange(match.index, match.index + match[0].length);
+    }
+  }, [input]);
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
@@ -252,11 +265,11 @@ export function ChatInput({
   };
 
   const handleTemplateSelect = (template: PromptTemplate) => {
-    const command = `/${template.name}`;
+    pendingVariableFocusRef.current = true;
     const trigger = templateTriggerRef.current;
     setInput((current) => {
-      if (!trigger) return command;
-      return `${current.slice(0, trigger.start)}${command}${current.slice(trigger.end)}`;
+      if (!trigger) return template.content;
+      return `${current.slice(0, trigger.start)}${template.content}${current.slice(trigger.end)}`;
     });
     templateTriggerRef.current = null;
     setTemplateFilter(null);
