@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../services/api';
 
 export type PromptTemplate = {
   id: string;
@@ -10,6 +11,7 @@ export type PromptTemplate = {
 };
 
 type CreatePayload = { name: string; title: string; content: string };
+type TemplatesResponse = { templates?: PromptTemplate[] };
 
 export function usePromptTemplates() {
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
@@ -19,9 +21,7 @@ export function usePromptTemplates() {
   const fetchTemplates = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/templates');
-      if (!res.ok) throw new Error('Falha ao carregar templates.');
-      const data = await res.json();
+      const data = await apiFetch<TemplatesResponse>('/api/templates');
       setTemplates(data.templates ?? []);
       setError(null);
     } catch (err) {
@@ -36,37 +36,23 @@ export function usePromptTemplates() {
   }, [fetchTemplates]);
 
   const createTemplate = useCallback(async (payload: CreatePayload) => {
-    const res = await fetch('/api/templates', {
+    await apiFetch('/api/templates', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error ?? 'Falha ao criar template.');
-    }
     await fetchTemplates();
   }, [fetchTemplates]);
 
   const updateTemplate = useCallback(async (id: string, payload: Partial<CreatePayload>) => {
-    const res = await fetch(`/api/templates/${id}`, {
+    await apiFetch(`/api/templates/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error ?? 'Falha ao atualizar template.');
-    }
     await fetchTemplates();
   }, [fetchTemplates]);
 
   const deleteTemplate = useCallback(async (id: string) => {
-    const res = await fetch(`/api/templates/${id}`, { method: 'DELETE' });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error ?? 'Falha ao deletar template.');
-    }
+    await apiFetch(`/api/templates/${id}`, { method: 'DELETE' });
     await fetchTemplates();
   }, [fetchTemplates]);
 

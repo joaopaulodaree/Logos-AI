@@ -11,26 +11,38 @@ const MOCK_TEMPLATES = [
 function mockFetch(data: unknown, status = 200) {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      json: async () => data,
-    })
+    vi.fn().mockResolvedValue(mockResponse(data, status))
   );
+}
+
+function mockResponse(data: unknown, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(data),
+  };
 }
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe('usePromptTemplates', () => {
   it('fetches templates on mount', async () => {
+    localStorage.setItem('auth_token', 'token-123');
     mockFetch({ templates: MOCK_TEMPLATES });
 
     const { result } = renderHook(() => usePromptTemplates());
 
     await waitFor(() => expect(result.current.templates).toHaveLength(2));
     expect(result.current.templates[0].name).toBe('analisar-csv');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://localhost:3001/api/templates',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer token-123' }),
+      }),
+    );
   });
 
   it('starts with loading true and templates empty', () => {
@@ -52,9 +64,9 @@ describe('usePromptTemplates', () => {
 
   it('createTemplate posts data and refetches', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ templates: MOCK_TEMPLATES }) })
-      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ template: { id: '3', name: 'novo', title: 'Novo', content: 'C', variables: [], is_default: false } }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ templates: [...MOCK_TEMPLATES, { id: '3', name: 'novo', title: 'Novo', content: 'C', variables: [], is_default: false }] }) });
+      .mockResolvedValueOnce(mockResponse({ templates: MOCK_TEMPLATES }))
+      .mockResolvedValueOnce(mockResponse({ template: { id: '3', name: 'novo', title: 'Novo', content: 'C', variables: [], is_default: false } }, 201))
+      .mockResolvedValueOnce(mockResponse({ templates: [...MOCK_TEMPLATES, { id: '3', name: 'novo', title: 'Novo', content: 'C', variables: [], is_default: false }] }));
 
     vi.stubGlobal('fetch', fetchMock);
 
@@ -70,9 +82,9 @@ describe('usePromptTemplates', () => {
 
   it('deleteTemplate sends DELETE and refetches', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ templates: MOCK_TEMPLATES }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ templates: [MOCK_TEMPLATES[1]] }) });
+      .mockResolvedValueOnce(mockResponse({ templates: MOCK_TEMPLATES }))
+      .mockResolvedValueOnce(mockResponse({}))
+      .mockResolvedValueOnce(mockResponse({ templates: [MOCK_TEMPLATES[1]] }));
 
     vi.stubGlobal('fetch', fetchMock);
 
