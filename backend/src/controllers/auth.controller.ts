@@ -103,6 +103,8 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
     return reply.status(401).send({ error: 'Email ou senha incorretos.' });
   }
 
+  await seedDefaultTemplates(user.id).catch(() => undefined);
+
   const token = await reply.jwtSign(
     { id: user.id, name: user.name, email: user.email },
     { expiresIn: '7d' }

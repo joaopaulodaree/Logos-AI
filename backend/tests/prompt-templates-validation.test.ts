@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { validateTemplatePayload } from '../src/services/prompt-templates.service.js';
 
 test('accepts valid payload', () => {
@@ -50,4 +53,9 @@ test('accepts name with hyphens and numbers', () => {
 test('rejects empty strings', () => {
   const result = validateTemplatePayload({ name: '', title: '', content: '' });
   assert.equal(result.ok, false);
+});
+
+test('default template seeding is idempotent per user and template name', () => {
+  const source = readFileSync(path.resolve(process.cwd(), 'src/services/prompt-templates.service.ts'), 'utf8');
+  assert.match(source, /INSERT[\s\S]+ON CONFLICT \(user_id, name\) DO NOTHING/);
 });

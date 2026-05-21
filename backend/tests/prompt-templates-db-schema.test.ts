@@ -42,3 +42,11 @@ test('auth controller seeds default templates on signup', () => {
   );
   assert.match(authSource, /seedDefaultTemplates/);
 });
+
+test('auth controller also ensures default templates on login', () => {
+  const authSource = readFileSync(
+    path.resolve(process.cwd(), 'src/controllers/auth.controller.ts'),
+    'utf8'
+  );
+  assert.match(authSource, /export async function login[\s\S]*seedDefaultTemplates\(user\.id\)/);
+});
