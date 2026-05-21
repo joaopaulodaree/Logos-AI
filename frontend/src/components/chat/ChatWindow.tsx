@@ -32,6 +32,7 @@ import {
   type WeatherToolResult,
 } from '../../services/chat.service';
 import type { AiProvider } from '../../types/settings';
+import { usePromptTemplates } from '../../hooks/usePromptTemplates';
 import './ChatWindow.css';
 
 type WeatherCardsByMessageId = Record<string, WeatherToolResult | undefined>;
@@ -524,6 +525,7 @@ function pendingAttachmentToChatAttachment(
 }
 
 export function ChatWindow() {
+  const { templates } = usePromptTemplates();
   const { settings, setSettings } = useAuth();
   const language = settings.language;
   const {
@@ -2026,6 +2028,7 @@ export function ChatWindow() {
               selectedProvider={selectedProvider}
               providerOptions={providerOptions}
               onProviderChange={handleProviderChange}
+              templates={templates}
             />
 
             <div className="disclaimer">
