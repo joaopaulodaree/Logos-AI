@@ -7,6 +7,7 @@ import {
   deleteProjectSource,
   downloadProjectSource,
   getProjectSources,
+  updateProjectInstructions,
   uploadProjectSources,
   type ProjectSource,
 } from '../../services/projects.service';
@@ -37,6 +38,9 @@ export function ProjectSourcesPanel() {
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [instructions, setInstructions] = useState('');
+  const [instructionsSaving, setInstructionsSaving] = useState(false);
+  const [instructionsFeedback, setInstructionsFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -46,6 +50,8 @@ export function ProjectSourcesPanel() {
         setSources([]);
         return;
       }
+
+      setInstructions(currentProject.sourceInstructions ?? '');
 
       try {
         setIsLoading(true);
@@ -134,6 +140,22 @@ export function ProjectSourcesPanel() {
       await refreshWorkspace();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : t(language, 'projectSources.removeFailed'));
+    }
+  }
+
+  async function handleSaveInstructions() {
+    if (!currentProject) return;
+    try {
+      setInstructionsSaving(true);
+      setInstructionsFeedback('');
+      await updateProjectInstructions(currentProject.id, instructions);
+      setInstructionsFeedback(t(language, 'projectSources.instructionsSaved'));
+    } catch (saveError) {
+      setInstructionsFeedback(
+        saveError instanceof Error ? saveError.message : t(language, 'projectSources.saveFailed')
+      );
+    } finally {
+      setInstructionsSaving(false);
     }
   }
 
@@ -235,6 +257,33 @@ export function ProjectSourcesPanel() {
                 </div>
               </article>
             ))}
+          </div>
+          <div className="project-sources-instructions">
+            <h3>{t(language, 'projectSources.instructionsTitle')}</h3>
+            <textarea
+              className="project-sources-instructions-textarea"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder={t(language, 'projectSources.instructionsPlaceholder')}
+              rows={4}
+            />
+            <div className="project-sources-instructions-footer">
+              {instructionsFeedback ? (
+                <span className="project-sources-feedback success">{instructionsFeedback}</span>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                className="project-sources-save-btn"
+                onClick={() => void handleSaveInstructions()}
+                disabled={instructionsSaving}
+              >
+                {instructionsSaving
+                  ? t(language, 'projectSources.saving')
+                  : t(language, 'projectSources.save')}
+              </button>
+            </div>
           </div>
         </>
       )}

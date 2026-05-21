@@ -194,6 +194,12 @@ type TranslationKey =
   | 'projectSources.ready'
   | 'projectSources.unsupported'
   | 'projectSources.error'
+  | 'projectSources.instructionsTitle'
+  | 'projectSources.instructionsPlaceholder'
+  | 'projectSources.instructionsSaved'
+  | 'projectSources.saveFailed'
+  | 'projectSources.saving'
+  | 'projectSources.save'
   | 'settings.loadConnectorFailed'
   | 'settings.saveConnectorFailed'
   | 'settings.removeConnectorFailed'
@@ -450,6 +456,12 @@ const ptBR: TranslationMap = {
   'projectSources.ready': 'Pronto',
   'projectSources.unsupported': 'Não suportado',
   'projectSources.error': 'Erro',
+  'projectSources.instructionsTitle': 'Instruções de uso',
+  'projectSources.instructionsPlaceholder': 'Ex: Sempre cite o número da página ao referenciar documentos. Siga as regras do arquivo de políticas.',
+  'projectSources.instructionsSaved': 'Instruções salvas.',
+  'projectSources.saveFailed': 'Erro ao salvar instruções.',
+  'projectSources.saving': 'Salvando…',
+  'projectSources.save': 'Salvar',
   'settings.loadConnectorFailed': 'Falha ao carregar conector.',
   'settings.saveConnectorFailed': 'Falha ao salvar conector.',
   'settings.removeConnectorFailed': 'Falha ao remover conector.',
@@ -705,6 +717,12 @@ const enUS: TranslationMap = {
   'projectSources.ready': 'Ready',
   'projectSources.unsupported': 'Unsupported',
   'projectSources.error': 'Error',
+  'projectSources.instructionsTitle': 'Usage instructions',
+  'projectSources.instructionsPlaceholder': 'E.g. Always cite the page number when referencing documents. Follow the rules in the policy file.',
+  'projectSources.instructionsSaved': 'Instructions saved.',
+  'projectSources.saveFailed': 'Failed to save instructions.',
+  'projectSources.saving': 'Saving…',
+  'projectSources.save': 'Save',
   'settings.loadConnectorFailed': 'Failed to load connector.',
   'settings.saveConnectorFailed': 'Failed to save connector.',
   'settings.removeConnectorFailed': 'Failed to remove connector.',
