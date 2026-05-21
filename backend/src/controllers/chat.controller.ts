@@ -31,10 +31,6 @@ import { getProjectContextForChat } from '../services/projects.repository.js';
 import { streamChatAgent } from '../services/chat-agent-gateway.js';
 import { proxyChatStream } from '../services/chat-proxy.service.js';
 import { resolveMetabaseConnectorConfig, resolveTavilyApiKey } from '../services/connectors.service.js';
-import {
-  listPromptTemplateCommands,
-  prependPromptTemplateCommandContext,
-} from '../services/prompt-template-command-context.service.js';
 
 type JWTUser = { id: string; name: string; email: string };
 
@@ -784,11 +780,6 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
       chatId,
       userId: user.id,
     });
-    const promptTemplateCommands = await listPromptTemplateCommands(user.id);
-    const messagesWithPromptTemplateContext = prependPromptTemplateCommandContext(
-      enrichedMessages,
-      promptTemplateCommands
-    );
     const projectContext = await getProjectContextForChat(chatId, user.id);
 
     const metabaseConnectorConfig = await resolveMetabaseConnectorConfig(user.id);
@@ -835,7 +826,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
           : undefined,
         userInstructions: userSettings?.instructions ?? undefined,
         enableWebSearch: parsed.data.enableWebSearch ?? false,
-        messages: messagesWithPromptTemplateContext,
+        messages: enrichedMessages,
       },
       aiProvider: selectedAiProvider,
       aiConfig: aiConfigOverride,
