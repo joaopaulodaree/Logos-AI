@@ -39,7 +39,7 @@ export async function getUserAiConfig(userId: string, provider: AiProvider): Pro
     .prepare(
       `SELECT provider, api_key, model, base_url, updated_at
        FROM user_ai_configs
-       WHERE user_id = ? AND provider = ?`
+       WHERE user_id = $1 AND provider = $2`
     )
     .get<UserAiConfigRow>(userId, provider);
   return row ? mapRow(row) : null;
@@ -50,7 +50,7 @@ export async function listUserAiConfigs(userId: string): Promise<UserAiConfig[]>
     .prepare(
       `SELECT provider, api_key, model, base_url, updated_at
        FROM user_ai_configs
-       WHERE user_id = ?
+       WHERE user_id = $1
        ORDER BY provider`
     )
     .all<UserAiConfigRow>(userId);
@@ -67,7 +67,7 @@ export async function upsertUserAiConfig(
   const row = await db
     .prepare(
       `INSERT INTO user_ai_configs (id, user_id, provider, api_key, model, base_url, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (user_id, provider) DO UPDATE SET
          api_key = EXCLUDED.api_key,
          model = EXCLUDED.model,
@@ -92,6 +92,6 @@ export async function getUserAiConfigOverride(
 
 export async function deleteUserAiConfig(userId: string, provider: AiProvider): Promise<void> {
   await db
-    .prepare(`DELETE FROM user_ai_configs WHERE user_id = ? AND provider = ?`)
+    .prepare(`DELETE FROM user_ai_configs WHERE user_id = $1 AND provider = $2`)
     .run(userId, provider);
 }

@@ -61,7 +61,7 @@ export async function ensureUserSettings(userId: string) {
       `SELECT theme, language, instructions, updated_at
        , ai_provider
        FROM user_settings
-       WHERE user_id = ?`
+       WHERE user_id = $1`
     )
     .get<UserSettingsRow>(userId);
 
@@ -73,7 +73,7 @@ export async function ensureUserSettings(userId: string) {
   const inserted = await db
     .prepare(
       `INSERT INTO user_settings (user_id, theme, language, ai_provider, instructions, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING theme, language, ai_provider, instructions, updated_at`
     )
     .get<UserSettingsRow>(userId, DEFAULT_THEME, DEFAULT_LANGUAGE, DEFAULT_AI_PROVIDER, '', now);
@@ -103,12 +103,12 @@ export async function updateUserSettings(
   const updated = await db
     .prepare(
       `UPDATE user_settings
-       SET theme = ?,
-           language = ?,
-           ai_provider = ?,
-           instructions = ?,
-           updated_at = ?
-       WHERE user_id = ?
+       SET theme = $1,
+           language = $2,
+           ai_provider = $3,
+           instructions = $4,
+           updated_at = $5
+       WHERE user_id = $6
        RETURNING theme, language, ai_provider, instructions, updated_at`
     )
     .get<UserSettingsRow>(nextTheme, nextLanguage, nextAiProvider, nextInstructions, now, userId);

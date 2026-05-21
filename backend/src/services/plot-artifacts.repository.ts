@@ -79,7 +79,7 @@ export async function persistPlotArtifact(
         content,
         metadata,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, 'image/png', ?, ?, ?, ?, ?, ?::jsonb, ?)
+      ) VALUES ($1, $2, $3, $4, $5, 'image/png', $6, $7, $8, $9, $10, $11::jsonb, $12)
       RETURNING
         id,
         chat_id,
@@ -138,9 +138,9 @@ export async function getPlotArtifactForDisplay(
         metadata,
         created_at
       FROM plot_artifacts
-      WHERE id = ?
-        AND chat_id = ?
-        AND user_id = ?`
+      WHERE id = $1
+        AND chat_id = $2
+        AND user_id = $3`
     )
     .get<PlotArtifactRow>(artifactId, chatId, userId);
 
@@ -156,7 +156,7 @@ export async function getPlotArtifactForDisplay(
 
 async function assertChatOwnership(chatId: string, userId: string) {
   const chat = await db
-    .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
+    .prepare('SELECT id FROM chats WHERE id = $1 AND user_id = $2')
     .get<{ id: string }>(chatId, userId);
 
   if (!chat) {
@@ -170,9 +170,9 @@ async function assertMessageBelongsToChat(chatId: string, userId: string, messag
       `SELECT messages.id
        FROM messages
        INNER JOIN chats ON chats.id = messages.chat_id
-       WHERE messages.id = ?
-         AND messages.chat_id = ?
-         AND chats.user_id = ?`
+       WHERE messages.id = $1
+         AND messages.chat_id = $2
+         AND chats.user_id = $3`
     )
     .get<{ id: string }>(messageId, chatId, userId);
 

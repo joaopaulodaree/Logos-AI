@@ -115,7 +115,7 @@ export async function persistGeneratedDashboardArtifacts(
         payload,
         created_at,
         expires_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?)`
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11::jsonb, $12, $13)`
     ).run(
       persistedId,
       input.chatId,
@@ -178,10 +178,10 @@ export async function getGeneratedDashboardArtifactForExport(params: {
         created_at AS "createdAt",
         expires_at AS "expiresAt"
       FROM generated_dashboard_artifacts
-      WHERE id = ?
-        AND chat_id = ?
-        AND user_id = ?
-        AND format = ?`
+      WHERE id = $1
+        AND chat_id = $2
+        AND user_id = $3
+        AND format = $4`
     )
     .get<{
       id: string;
@@ -227,12 +227,12 @@ export async function purgeExpiredGeneratedDashboardArtifacts() {
 }
 
 async function deleteGeneratedDashboardArtifact(id: string) {
-  await db.prepare('DELETE FROM generated_dashboard_artifacts WHERE id = ?').run(id);
+  await db.prepare('DELETE FROM generated_dashboard_artifacts WHERE id = $1').run(id);
 }
 
 async function assertChatOwnership(chatId: string, userId: string) {
   const chat = await db
-    .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
+    .prepare('SELECT id FROM chats WHERE id = $1 AND user_id = $2')
     .get(chatId, userId);
 
   if (!chat) {
@@ -246,9 +246,9 @@ async function assertMessageBelongsToChat(chatId: string, userId: string, messag
       `SELECT messages.id
        FROM messages
        INNER JOIN chats ON chats.id = messages.chat_id
-       WHERE messages.id = ?
-         AND messages.chat_id = ?
-         AND chats.user_id = ?`
+       WHERE messages.id = $1
+         AND messages.chat_id = $2
+         AND chats.user_id = $3`
     )
     .get(messageId, chatId, userId);
 
