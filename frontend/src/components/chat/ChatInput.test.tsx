@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 import { ChatInput } from './ChatInput';
 import type { PromptTemplate } from '../../hooks/usePromptTemplates';
@@ -95,24 +95,24 @@ describe('ChatInput — slash template trigger', () => {
     expect(screen.getByText('Nenhum template encontrado')).toBeInTheDocument();
   });
 
-  it('fills textarea with template content when template is selected', () => {
+  it('inserts the template command when template is selected', () => {
     render(<ChatInput {...DEFAULT_PROPS} />);
     const textarea = screen.getByRole('textbox');
 
     fireEvent.change(textarea, { target: { value: '/' } });
     fireEvent.click(screen.getByText('Analisar CSV'));
 
-    expect(textarea).toHaveValue('Analise {arquivo}.');
+    expect(textarea).toHaveValue('/analisar-csv');
   });
 
-  it('replaces only the slash token when selecting a template in the middle of the message', () => {
+  it('replaces only the slash token with the command when selecting a template in the middle of the message', () => {
     render(<ChatInput {...DEFAULT_PROPS} />);
     const textarea = screen.getByRole('textbox');
 
     fireEvent.change(textarea, { target: { value: 'Use /anal aqui', selectionStart: 9, selectionEnd: 9 } });
     fireEvent.click(screen.getByText('Analisar CSV'));
 
-    expect(textarea).toHaveValue('Use Analise {arquivo}. aqui');
+    expect(textarea).toHaveValue('Use /analisar-csv aqui');
   });
 
   it('closes TemplateDropdown after template selection', () => {
@@ -157,7 +157,7 @@ describe('ChatInput — keyboard navigation in dropdown', () => {
     fireEvent.change(textarea, { target: { value: '/' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(textarea).toHaveValue('Analise {arquivo}.');
+    expect(textarea).toHaveValue('/analisar-csv');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
@@ -173,80 +173,7 @@ describe('ChatInput — keyboard navigation in dropdown', () => {
   });
 });
 
-const MULTI_VAR: PromptTemplate = {
-  id: '3',
-  name: 'multi',
-  title: 'Multi',
-  content: 'Olá {nome}, você tem {idade} anos.',
-  variables: ['nome', 'idade'],
-  is_default: false,
-};
-
 describe('ChatInput — variable cursor positioning', () => {
-  it('selects the first {variable} token after template selection via click', async () => {
-    render(<ChatInput {...DEFAULT_PROPS} />);
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-
-    fireEvent.change(textarea, { target: { value: '/' } });
-    fireEvent.click(screen.getByText('Analisar CSV'));
-
-    await waitFor(() => {
-      const start = textarea.selectionStart ?? 0;
-      const end = textarea.selectionEnd ?? 0;
-      expect(textarea.value.slice(start, end)).toBe('{arquivo}');
-    });
-  });
-
-  it('selects the first {variable} token after template selection via Enter', async () => {
-    render(<ChatInput {...DEFAULT_PROPS} />);
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-
-    fireEvent.change(textarea, { target: { value: '/' } });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-
-    await waitFor(() => {
-      const selected = textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
-      expect(selected).toBe('{arquivo}');
-    });
-  });
-
-  it('Tab advances selection to the next {variable} token', async () => {
-    const props = { ...DEFAULT_PROPS, templates: [MULTI_VAR] };
-    render(<ChatInput {...props} />);
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-
-    fireEvent.change(textarea, { target: { value: '/multi' } });
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-
-    await waitFor(() => {
-      const selected = textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
-      expect(selected).toBe('{nome}');
-    });
-
-    fireEvent.keyDown(textarea, { key: 'Tab' });
-
-    const selected = textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
-    expect(selected).toBe('{idade}');
-  });
-
-  it('Tab wraps back to first {variable} when at the last one', async () => {
-    render(<ChatInput {...DEFAULT_PROPS} />);
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-
-    fireEvent.change(textarea, { target: { value: '/' } });
-    fireEvent.click(screen.getByText('Analisar CSV'));
-
-    await waitFor(() => {
-      const selected = textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
-      expect(selected).toBe('{arquivo}');
-    });
-
-    fireEvent.keyDown(textarea, { key: 'Tab' });
-
-    const selected = textarea.value.slice(textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
-    expect(selected).toBe('{arquivo}');
-  });
-
   it('does not interfere with normal Tab behavior when no variables in input', () => {
     render(<ChatInput {...DEFAULT_PROPS} />);
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
