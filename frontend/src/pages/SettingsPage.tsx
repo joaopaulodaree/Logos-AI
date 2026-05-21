@@ -13,6 +13,7 @@ import {
   Moon,
   Palette,
   PlugZap,
+  Plus,
   RefreshCcw,
   Save,
   ScrollText,
@@ -62,6 +63,29 @@ const AI_PROVIDERS: Array<{ value: AiProvider; label: string }> = [
   { value: 'openrouter', label: 'OpenRouter' },
 ];
 
+const TEMPLATE_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const TEMPLATE_VARIABLE_PATTERN = /\{(\w+)\}/g;
+
+function titleFromShortcut(shortcut: string) {
+  return shortcut
+    .split('-')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function extractTemplateVariables(content: string) {
+  const variables = new Set<string>();
+  for (const match of content.matchAll(TEMPLATE_VARIABLE_PATTERN)) {
+    variables.add(match[1]);
+  }
+  return Array.from(variables);
+}
+
+function promptPreview(content: string) {
+  return content.length > 60 ? `${content.slice(0, 57)}...` : content;
+}
+
 function normalizeTab(tab: string | null): TabKey {
   return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai' || tab === 'templates'
     ? tab
@@ -89,11 +113,15 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
   const [newTemplateName, setNewTemplateName] = useState('');
   const [newTemplateTitle, setNewTemplateTitle] = useState('');
   const [newTemplateContent, setNewTemplateContent] = useState('');
+  const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
+  const [newTemplateTitleTouched, setNewTemplateTitleTouched] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
 
   const onTemplateUpdate = _onTemplateUpdate ?? promptTemplates.updateTemplate;
+  const newTemplateVariables = useMemo(() => extractTemplateVariables(newTemplateContent), [newTemplateContent]);
+  const isNewTemplateNameValid = newTemplateName === '' || TEMPLATE_SLUG_PATTERN.test(newTemplateName);
 
   function startEdit(tpl: PromptTemplate) {
     setEditingId(tpl.id);
@@ -108,6 +136,41 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
   async function saveEdit(id: string) {
     await onTemplateUpdate(id, { title: editTitle, content: editContent });
     setEditingId(null);
+  }
+
+  function handleNewTemplateNameChange(value: string) {
+    setNewTemplateName(value);
+    if (!newTemplateTitleTouched) {
+      setNewTemplateTitle(titleFromShortcut(value));
+    }
+  }
+
+  function handleNewTemplateTitleChange(value: string) {
+    setNewTemplateTitle(value);
+    setNewTemplateTitleTouched(true);
+  }
+
+  async function handleCreateTemplate(event: FormEvent) {
+    event.preventDefault();
+    if (!TEMPLATE_SLUG_PATTERN.test(newTemplateName)) return;
+
+    await onTemplateCreate?.({
+      name: newTemplateName,
+      title: newTemplateTitle.trim() || titleFromShortcut(newTemplateName),
+      content: newTemplateContent,
+    });
+    setNewTemplateName('');
+    setNewTemplateTitle('');
+    setNewTemplateContent('');
+    setNewTemplateTitleTouched(false);
+    setIsCreateTemplateOpen(false);
+  }
+
+  async function handleDeleteTemplate(template: PromptTemplate) {
+    if (template.is_default && !window.confirm('Este é um template padrão. Tem certeza?')) {
+      return;
+    }
+    await onTemplateDelete?.(template.id);
   }
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
@@ -899,79 +962,137 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
                       <h2>Templates de Prompt</h2>
                       <p>Crie atalhos reutilizáveis com <code>/</code> no chat.</p>
                     </div>
+                    <button
+                      type="button"
+                      className="settings-template-new-btn"
+                      aria-label="+ Novo template"
+                      onClick={() => setIsCreateTemplateOpen((current) => !current)}
+                    >
+                      <Plus size={16} />
+                      Novo template
+                    </button>
                   </div>
 
-                  {templates.map((tpl) =>
-                    editingId === tpl.id ? (
-                      <div key={tpl.id} className="settings-template-row settings-template-row--editing">
-                        <span className="settings-template-slug">/{tpl.name}</span>
+                  <div className="settings-template-list" aria-label="Seus templates">
+                    <div className="settings-template-list-header">
+                      <h3>Seus templates ({templates.length})</h3>
+                    </div>
+
+                    {templates.length === 0 ? (
+                      <p className="settings-template-empty">Você ainda não tem templates. Crie um abaixo.</p>
+                    ) : (
+                      templates.map((tpl) =>
+                        editingId === tpl.id ? (
+                          <div key={tpl.id} className="settings-template-row settings-template-row--editing">
+                            <span className="settings-template-slug">/{tpl.name}</span>
+                            <label className="settings-template-edit-field">
+                              <span>Nome de exibição</span>
+                              <input
+                                type="text"
+                                value={editTitle}
+                                onChange={(e) => setEditTitle(e.target.value)}
+                              />
+                            </label>
+                            <label className="settings-template-edit-field full">
+                              <span>Prompt</span>
+                              <textarea
+                                value={editContent}
+                                onChange={(e) => setEditContent(e.target.value)}
+                              />
+                            </label>
+                            <div className="settings-template-actions">
+                              <button type="button" aria-label="Salvar edição" onClick={() => void saveEdit(tpl.id)}>
+                                Salvar
+                              </button>
+                              <button type="button" aria-label="Cancelar edição" onClick={cancelEdit}>
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div key={tpl.id} className="settings-template-row">
+                            <div className="settings-template-main">
+                              <div className="settings-template-heading">
+                                <span className="settings-template-slug">/{tpl.name}</span>
+                                <span className="settings-template-title">{tpl.title}</span>
+                                {tpl.is_default ? <span className="settings-template-badge">padrão</span> : null}
+                              </div>
+                              <p className="settings-template-preview">{promptPreview(tpl.content)}</p>
+                            </div>
+                            <div className="settings-template-actions">
+                              <button
+                                type="button"
+                                aria-label={`Editar ${tpl.name}`}
+                                onClick={() => startEdit(tpl)}
+                              >
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Excluir ${tpl.name}`}
+                                onClick={() => void handleDeleteTemplate(tpl)}
+                              >
+                                Excluir
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      )
+                    )}
+                  </div>
+
+                  {isCreateTemplateOpen ? (
+                    <form className="settings-template-form" onSubmit={(e) => void handleCreateTemplate(e)}>
+                      <label className="settings-field">
+                        <span>Atalho</span>
                         <input
                           type="text"
-                          value={editTitle}
-                          onChange={(e) => setEditTitle(e.target.value)}
+                          className={isNewTemplateNameValid ? 'valid' : 'invalid'}
+                          placeholder="ex: analisar-csv"
+                          value={newTemplateName}
+                          onChange={(e) => handleNewTemplateNameChange(e.target.value)}
                         />
-                        <textarea
-                          value={editContent}
-                          onChange={(e) => setEditContent(e.target.value)}
-                        />
-                        <button type="button" aria-label="Salvar edição" onClick={() => void saveEdit(tpl.id)}>
-                          Salvar
-                        </button>
-                        <button type="button" aria-label="Cancelar edição" onClick={cancelEdit}>
-                          Cancelar
-                        </button>
-                      </div>
-                    ) : (
-                      <div key={tpl.id} className="settings-template-row">
-                        <span className="settings-template-slug">/{tpl.name}</span>
-                        <span className="settings-template-title">{tpl.title}</span>
-                        <button
-                          type="button"
-                          aria-label={`Editar ${tpl.name}`}
-                          onClick={() => startEdit(tpl)}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Excluir ${tpl.name}`}
-                          onClick={() => onTemplateDelete?.(tpl.id)}
-                        >
-                          Excluir
-                        </button>
-                      </div>
-                    )
-                  )}
+                        <p className={`settings-helper ${isNewTemplateNameValid ? 'success' : 'error'}`}>
+                          {isNewTemplateNameValid
+                            ? 'Palavra após `/` no chat. Apenas letras minúsculas e hifens.'
+                            : 'Use apenas letras minúsculas, números e hifens.'}
+                        </p>
+                      </label>
 
-                  <form
-                    className="settings-template-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      onTemplateCreate?.({ name: newTemplateName, title: newTemplateTitle, content: newTemplateContent });
-                      setNewTemplateName('');
-                      setNewTemplateTitle('');
-                      setNewTemplateContent('');
-                    }}
-                  >
-                    <input
-                      type="text"
-                      placeholder="Nome do template (ex: meu-template)"
-                      value={newTemplateName}
-                      onChange={(e) => setNewTemplateName(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Título"
-                      value={newTemplateTitle}
-                      onChange={(e) => setNewTemplateTitle(e.target.value)}
-                    />
-                    <textarea
-                      placeholder="Conteúdo do template. Use {variavel} para variáveis."
-                      value={newTemplateContent}
-                      onChange={(e) => setNewTemplateContent(e.target.value)}
-                    />
-                    <button type="submit">Criar template</button>
-                  </form>
+                      <label className="settings-field">
+                        <span>Nome de exibição</span>
+                        <input
+                          type="text"
+                          placeholder="Analisar CSV"
+                          value={newTemplateTitle}
+                          onChange={(e) => handleNewTemplateTitleChange(e.target.value)}
+                        />
+                        <p className="settings-helper">Como aparece no menu de sugestões.</p>
+                      </label>
+
+                      <label className="settings-field">
+                        <span>Prompt</span>
+                        <textarea
+                          placeholder="Analise o arquivo {arquivo} e destaque os principais padrões."
+                          value={newTemplateContent}
+                          onChange={(e) => setNewTemplateContent(e.target.value)}
+                        />
+                        <p className="settings-helper">Texto enviado ao AI. Use {'{variável}'} para marcar partes que você preencherá na hora.</p>
+                      </label>
+
+                      {newTemplateVariables.length > 0 ? (
+                        <div className="settings-template-variable-list" aria-label="Variáveis detectadas">
+                          {newTemplateVariables.map((variable) => (
+                            <span key={variable} className="settings-template-variable-chip">{`{${variable}}`}</span>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      <button type="submit" disabled={!TEMPLATE_SLUG_PATTERN.test(newTemplateName) || !newTemplateContent.trim()}>
+                        Criar template
+                      </button>
+                    </form>
+                  ) : null}
                 </div>
               </div>
             ) : (

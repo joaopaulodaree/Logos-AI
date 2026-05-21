@@ -489,6 +489,9 @@
   line-height: 1.5;
 }
 
+.settings-helper.success { color: var(--acc); }
+.settings-helper.error { color: var(--danger); }
+
 /* ── Connector actions ───────────────────────────────────── */
 .connector-actions {
   display: flex;
@@ -678,31 +681,103 @@
 .settings-template-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  padding: 10px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
 
 .settings-template-row:last-of-type { border-bottom: none; }
+
+.settings-template-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-2);
+  color: var(--t);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-template-new-btn:hover { background: var(--bg-3); }
+
+.settings-template-list {
+  margin-top: 8px;
+}
+
+.settings-template-list-header h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t);
+}
+
+.settings-template-empty {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--t-dim);
+  font-size: 13px;
+}
+
+.settings-template-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-template-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 
 .settings-template-slug {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--acc);
   flex-shrink: 0;
-  min-width: 140px;
 }
 
 .settings-template-title {
   font-size: 13px;
   color: var(--t);
-  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.settings-template-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  color: var(--t-faint);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.settings-template-preview {
+  margin: 5px 0 0;
+  color: var(--t-dim);
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.settings-template-row button {
+.settings-template-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.settings-template-actions button {
   flex-shrink: 0;
   padding: 4px 10px;
   border-radius: 7px;
@@ -715,9 +790,9 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.settings-template-row button:hover { background: var(--bg-3); color: var(--t); }
+.settings-template-actions button:hover { background: var(--bg-3); color: var(--t); }
 
-.settings-template-row button[aria-label^="Excluir"]:hover {
+.settings-template-actions button[aria-label^="Excluir"]:hover {
   background: var(--danger-bg, rgba(255,60,60,0.1));
   color: var(--danger, #ff3c3c);
   border-color: var(--danger, #ff3c3c);
@@ -729,10 +804,22 @@
   gap: 8px;
 }
 
-.settings-template-row--editing input,
-.settings-template-row--editing textarea {
+.settings-template-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   flex: 1;
   min-width: 160px;
+  font-size: 12px;
+  color: var(--t-dim);
+}
+
+.settings-template-edit-field.full {
+  flex-basis: 100%;
+}
+
+.settings-template-edit-field input,
+.settings-template-edit-field textarea {
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--line-2);
@@ -742,17 +829,16 @@
   font-family: inherit;
 }
 
-.settings-template-row--editing input:focus,
-.settings-template-row--editing textarea:focus {
+.settings-template-edit-field input:focus,
+.settings-template-edit-field textarea:focus {
   outline: none;
   border-color: var(--acc);
 }
 
-.settings-template-row--editing textarea {
+.settings-template-edit-field textarea {
   resize: vertical;
   min-height: 64px;
   width: 100%;
-  flex-basis: 100%;
 }
 
 .settings-template-form {
@@ -775,6 +861,9 @@
   font-family: inherit;
   transition: border-color 0.15s;
 }
+
+.settings-template-form input.valid { border-color: var(--success, #2fbf71); }
+.settings-template-form input.invalid { border-color: var(--danger, #ff3c3c); }
 
 .settings-template-form input:focus,
 .settings-template-form textarea:focus {
@@ -804,4 +893,26 @@
 .settings-template-form button[type="submit"]:hover {
   opacity: 0.88;
   transform: translateY(-1px);
+}
+
+.settings-template-form button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.settings-template-variable-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-template-variable-chip {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--acc);
+  font-family: var(--mono);
+  font-size: 12px;
 }
