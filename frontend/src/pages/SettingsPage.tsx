@@ -115,6 +115,9 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
   const [newTemplateContent, setNewTemplateContent] = useState('');
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
   const [newTemplateTitleTouched, setNewTemplateTitleTouched] = useState(false);
+  const [templateStatusMsg, setTemplateStatusMsg] = useState('');
+  const [templateErrorMsg, setTemplateErrorMsg] = useState('');
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
@@ -134,8 +137,18 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
   }
 
   async function saveEdit(id: string) {
-    await onTemplateUpdate(id, { title: editTitle, content: editContent });
-    setEditingId(null);
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateUpdate(id, { title: editTitle, content: editContent });
+      setEditingId(null);
+      setTemplateStatusMsg('Template salvo.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
   }
 
   function handleNewTemplateNameChange(value: string) {
@@ -154,23 +167,43 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
     event.preventDefault();
     if (!TEMPLATE_SLUG_PATTERN.test(newTemplateName)) return;
 
-    await onTemplateCreate?.({
-      name: newTemplateName,
-      title: newTemplateTitle.trim() || titleFromShortcut(newTemplateName),
-      content: newTemplateContent,
-    });
-    setNewTemplateName('');
-    setNewTemplateTitle('');
-    setNewTemplateContent('');
-    setNewTemplateTitleTouched(false);
-    setIsCreateTemplateOpen(false);
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateCreate?.({
+        name: newTemplateName,
+        title: newTemplateTitle.trim() || titleFromShortcut(newTemplateName),
+        content: newTemplateContent,
+      });
+      setNewTemplateName('');
+      setNewTemplateTitle('');
+      setNewTemplateContent('');
+      setNewTemplateTitleTouched(false);
+      setIsCreateTemplateOpen(false);
+      setTemplateStatusMsg('Template criado.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao criar template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
   }
 
   async function handleDeleteTemplate(template: PromptTemplate) {
     if (template.is_default && !window.confirm('Este é um template padrão. Tem certeza?')) {
       return;
     }
-    await onTemplateDelete?.(template.id);
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateDelete?.(template.id);
+      setTemplateStatusMsg('Template excluído.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao excluir template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
   }
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
@@ -1002,7 +1035,7 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
                             </label>
                             <div className="settings-template-actions">
                               <button type="button" aria-label="Salvar edição" onClick={() => void saveEdit(tpl.id)}>
-                                Salvar
+                                {isSavingTemplate ? 'Salvando...' : 'Salvar'}
                               </button>
                               <button type="button" aria-label="Cancelar edição" onClick={cancelEdit}>
                                 Cancelar
@@ -1088,11 +1121,14 @@ export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCre
                         </div>
                       ) : null}
 
-                      <button type="submit" disabled={!TEMPLATE_SLUG_PATTERN.test(newTemplateName) || !newTemplateContent.trim()}>
-                        Criar template
+                      <button type="submit" disabled={isSavingTemplate || !TEMPLATE_SLUG_PATTERN.test(newTemplateName) || !newTemplateContent.trim()}>
+                        {isSavingTemplate ? 'Criando...' : 'Criar template'}
                       </button>
                     </form>
                   ) : null}
+
+                  {templateStatusMsg ? <p className="settings-feedback success">{templateStatusMsg}</p> : null}
+                  {templateErrorMsg ? <p className="settings-feedback error">{templateErrorMsg}</p> : null}
                 </div>
               </div>
             ) : (

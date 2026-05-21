@@ -120,7 +120,7 @@ describe('SettingsPage — templates tab', () => {
   });
 
   it('calls onTemplateCreate when new template form is submitted', async () => {
-    const onCreate = vi.fn();
+    const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<SettingsPage templates={[]} onTemplateCreate={onCreate} onTemplateUpdate={vi.fn()} onTemplateDelete={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText(/você ainda não tem templates/i)).toBeInTheDocument());
@@ -130,6 +130,33 @@ describe('SettingsPage — templates tab', () => {
     fireEvent.click(screen.getByRole('button', { name: /criar template/i }));
 
     expect(onCreate).toHaveBeenCalledWith({ name: 'meu-template', title: 'Meu Template', content: 'Olá {nome}.' });
+  });
+
+  it('shows success feedback after creating a template', async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsPage templates={[]} onTemplateCreate={onCreate} onTemplateUpdate={vi.fn()} onTemplateDelete={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText(/você ainda não tem templates/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /\+ novo template/i }));
+    fireEvent.change(screen.getByPlaceholderText(/ex: analisar-csv/i), { target: { value: 'meu-template' } });
+    fireEvent.change(screen.getByPlaceholderText(/analise o arquivo/i), { target: { value: 'Olá {nome}.' } });
+    fireEvent.click(screen.getByRole('button', { name: /criar template/i }));
+
+    await waitFor(() => expect(screen.getByText('Template criado.')).toBeInTheDocument());
+  });
+
+  it('shows error feedback when creating a template fails', async () => {
+    const onCreate = vi.fn().mockRejectedValue(new Error('Não autorizado.'));
+    render(<SettingsPage templates={[]} onTemplateCreate={onCreate} onTemplateUpdate={vi.fn()} onTemplateDelete={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText(/você ainda não tem templates/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /\+ novo template/i }));
+    fireEvent.change(screen.getByPlaceholderText(/ex: analisar-csv/i), { target: { value: 'meu-template' } });
+    fireEvent.change(screen.getByPlaceholderText(/analise o arquivo/i), { target: { value: 'Olá {nome}.' } });
+    fireEvent.click(screen.getByRole('button', { name: /criar template/i }));
+
+    await waitFor(() => expect(screen.getByText('Não autorizado.')).toBeInTheDocument());
+    expect(screen.getByPlaceholderText(/ex: analisar-csv/i)).toBeInTheDocument();
   });
 
   it('generates display name from shortcut and keeps it editable', async () => {
