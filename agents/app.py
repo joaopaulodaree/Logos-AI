@@ -387,14 +387,14 @@ async def classify_intent_endpoint(request: ClassifyIntentRequest) -> ClassifyIn
     config = get_ai_provider_config(request.ai_provider)
     logger.info(
         "classify_intent provider=%s model=%s locale=%s",
-        config.provider, config.model, request.locale,
+        config.provider, config.classify_model, request.locale,
     )
     client = AsyncOpenAI(
         api_key=config.api_key,
         base_url=config.base_url,
         default_headers=config.default_headers or {},
     )
-    result = await classify_planning_intent(request.message, request.locale, client, model=config.model)
+    result = await classify_planning_intent(request.message, request.locale, client, model=config.classify_model)
     logger.info("classify_intent result is_planning=%s steps=%d", result.is_planning, len(result.steps))
     return result
 
