@@ -13,6 +13,7 @@ import {
   Moon,
   Palette,
   PlugZap,
+  Plus,
   RefreshCcw,
   Save,
   ScrollText,
@@ -35,9 +36,11 @@ import {
 } from '../services/connectors.service';
 import { getAiConfigs, patchSettings, putAiConfig, type UserAiConfig } from '../services/settings.service';
 import type { AiProvider, UserLanguage, UserTheme } from '../types/settings';
+import type { PromptTemplate } from '../hooks/usePromptTemplates';
+import { usePromptTemplates } from '../hooks/usePromptTemplates';
 import './SettingsPage.css';
 
-type TabKey = 'general' | 'instructions' | 'account' | 'connectors' | 'ai';
+type TabKey = 'general' | 'instructions' | 'account' | 'connectors' | 'ai' | 'templates';
 
 const themeOptions: Array<{ value: UserTheme; labelKey: 'settings.themeSystem' | 'settings.themeLight' | 'settings.themeDark'; icon: typeof Monitor }> = [
   { value: 'system', labelKey: 'settings.themeSystem', icon: Monitor },
@@ -60,19 +63,148 @@ const AI_PROVIDERS: Array<{ value: AiProvider; label: string }> = [
   { value: 'openrouter', label: 'OpenRouter' },
 ];
 
+const TEMPLATE_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const TEMPLATE_VARIABLE_PATTERN = /\{(\w+)\}/g;
+
+function titleFromShortcut(shortcut: string) {
+  return shortcut
+    .split('-')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function extractTemplateVariables(content: string) {
+  const variables = new Set<string>();
+  for (const match of content.matchAll(TEMPLATE_VARIABLE_PATTERN)) {
+    variables.add(match[1]);
+  }
+  return Array.from(variables);
+}
+
+function promptPreview(content: string) {
+  return content.length > 60 ? `${content.slice(0, 57)}...` : content;
+}
+
 function normalizeTab(tab: string | null): TabKey {
-  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai'
+  return tab === 'general' || tab === 'instructions' || tab === 'account' || tab === 'connectors' || tab === 'ai' || tab === 'templates'
     ? tab
     : 'general';
 }
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  templates?: PromptTemplate[];
+  onTemplateCreate?: (payload: { name: string; title: string; content: string }) => void;
+  onTemplateUpdate?: (id: string, payload: Partial<{ name: string; title: string; content: string }>) => void;
+  onTemplateDelete?: (id: string) => void;
+}
+
+export function SettingsPage({ templates: templatesProp, onTemplateCreate: onCreateProp, onTemplateUpdate: _onTemplateUpdate, onTemplateDelete: onDeleteProp }: SettingsPageProps = {}) {
+  const promptTemplates = usePromptTemplates();
+  const templates = templatesProp ?? promptTemplates.templates;
+  const onTemplateCreate = onCreateProp ?? promptTemplates.createTemplate;
+  const onTemplateDelete = onDeleteProp ?? promptTemplates.deleteTemplate;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, settings, setSettings, logout } = useAuth();
   const language = settings.language;
 
   const [tab, setTab] = useState<TabKey>(() => normalizeTab(searchParams.get('tab')));
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateTitle, setNewTemplateTitle] = useState('');
+  const [newTemplateContent, setNewTemplateContent] = useState('');
+  const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
+  const [newTemplateTitleTouched, setNewTemplateTitleTouched] = useState(false);
+  const [templateStatusMsg, setTemplateStatusMsg] = useState('');
+  const [templateErrorMsg, setTemplateErrorMsg] = useState('');
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+
+  const onTemplateUpdate = _onTemplateUpdate ?? promptTemplates.updateTemplate;
+  const newTemplateVariables = useMemo(() => extractTemplateVariables(newTemplateContent), [newTemplateContent]);
+  const isNewTemplateNameValid = newTemplateName === '' || TEMPLATE_SLUG_PATTERN.test(newTemplateName);
+
+  function startEdit(tpl: PromptTemplate) {
+    setEditingId(tpl.id);
+    setEditTitle(tpl.title);
+    setEditContent(tpl.content);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+  }
+
+  async function saveEdit(id: string) {
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateUpdate(id, { title: editTitle, content: editContent });
+      setEditingId(null);
+      setTemplateStatusMsg('Template salvo.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao salvar template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  }
+
+  function handleNewTemplateNameChange(value: string) {
+    setNewTemplateName(value);
+    if (!newTemplateTitleTouched) {
+      setNewTemplateTitle(titleFromShortcut(value));
+    }
+  }
+
+  function handleNewTemplateTitleChange(value: string) {
+    setNewTemplateTitle(value);
+    setNewTemplateTitleTouched(true);
+  }
+
+  async function handleCreateTemplate(event: FormEvent) {
+    event.preventDefault();
+    if (!TEMPLATE_SLUG_PATTERN.test(newTemplateName)) return;
+
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateCreate?.({
+        name: newTemplateName,
+        title: newTemplateTitle.trim() || titleFromShortcut(newTemplateName),
+        content: newTemplateContent,
+      });
+      setNewTemplateName('');
+      setNewTemplateTitle('');
+      setNewTemplateContent('');
+      setNewTemplateTitleTouched(false);
+      setIsCreateTemplateOpen(false);
+      setTemplateStatusMsg('Template criado.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao criar template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  }
+
+  async function handleDeleteTemplate(template: PromptTemplate) {
+    if (template.is_default && !window.confirm('Este é um template padrão. Tem certeza?')) {
+      return;
+    }
+    setTemplateStatusMsg('');
+    setTemplateErrorMsg('');
+    setIsSavingTemplate(true);
+    try {
+      await onTemplateDelete?.(template.id);
+      setTemplateStatusMsg('Template excluído.');
+    } catch (error) {
+      setTemplateErrorMsg(error instanceof Error ? error.message : 'Falha ao excluir template.');
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  }
   const [metabase, setMetabase] = useState<MetabaseConnector | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -447,6 +579,13 @@ export function SettingsPage() {
             >
               <Bot size={16} />
               {t(language, 'settings.aiModels')}
+            </button>
+            <button
+              className={`settings-nav-item ${tab === 'templates' ? 'active' : ''}`}
+              onClick={() => switchTab('templates')}
+            >
+              <ScrollText size={16} />
+              Templates
             </button>
           </aside>
 
@@ -846,6 +985,150 @@ export function SettingsPage() {
                     {tavilyStatusMsg ? <p className="settings-feedback success">{tavilyStatusMsg}</p> : null}
                     {tavilyErrorMsg ? <p className="settings-feedback error">{tavilyErrorMsg}</p> : null}
                   </div>
+                </div>
+              </div>
+            ) : tab === 'templates' ? (
+              <div className="settings-stack">
+                <div className="settings-card">
+                  <div className="settings-card-header">
+                    <div>
+                      <h2>Templates de Prompt</h2>
+                      <p>Crie atalhos reutilizáveis com <code>/</code> no chat.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="settings-template-new-btn"
+                      aria-label="+ Novo template"
+                      onClick={() => setIsCreateTemplateOpen((current) => !current)}
+                    >
+                      <Plus size={16} />
+                      Novo template
+                    </button>
+                  </div>
+
+                  <div className="settings-template-list" aria-label="Seus templates">
+                    <div className="settings-template-list-header">
+                      <h3>Seus templates ({templates.length})</h3>
+                    </div>
+
+                    {templates.length === 0 ? (
+                      <p className="settings-template-empty">Você ainda não tem templates. Crie um abaixo.</p>
+                    ) : (
+                      templates.map((tpl) =>
+                        editingId === tpl.id ? (
+                          <div key={tpl.id} className="settings-template-row settings-template-row--editing">
+                            <span className="settings-template-slug">/{tpl.name}</span>
+                            <label className="settings-template-edit-field">
+                              <span>Nome de exibição</span>
+                              <input
+                                type="text"
+                                value={editTitle}
+                                onChange={(e) => setEditTitle(e.target.value)}
+                              />
+                            </label>
+                            <label className="settings-template-edit-field full">
+                              <span>Prompt</span>
+                              <textarea
+                                value={editContent}
+                                onChange={(e) => setEditContent(e.target.value)}
+                              />
+                            </label>
+                            <div className="settings-template-actions">
+                              <button type="button" aria-label="Salvar edição" onClick={() => void saveEdit(tpl.id)}>
+                                {isSavingTemplate ? 'Salvando...' : 'Salvar'}
+                              </button>
+                              <button type="button" aria-label="Cancelar edição" onClick={cancelEdit}>
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div key={tpl.id} className="settings-template-row">
+                            <div className="settings-template-main">
+                              <div className="settings-template-heading">
+                                <span className="settings-template-slug">/{tpl.name}</span>
+                                <span className="settings-template-title">{tpl.title}</span>
+                                {tpl.is_default ? <span className="settings-template-badge">padrão</span> : null}
+                              </div>
+                              <p className="settings-template-preview">{promptPreview(tpl.content)}</p>
+                            </div>
+                            <div className="settings-template-actions">
+                              <button
+                                type="button"
+                                aria-label={`Editar ${tpl.name}`}
+                                onClick={() => startEdit(tpl)}
+                              >
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Excluir ${tpl.name}`}
+                                onClick={() => void handleDeleteTemplate(tpl)}
+                              >
+                                Excluir
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      )
+                    )}
+                  </div>
+
+                  {isCreateTemplateOpen ? (
+                    <form className="settings-template-form" onSubmit={(e) => void handleCreateTemplate(e)}>
+                      <label className="settings-field">
+                        <span>Atalho</span>
+                        <input
+                          type="text"
+                          className={isNewTemplateNameValid ? 'valid' : 'invalid'}
+                          placeholder="ex: analisar-csv"
+                          value={newTemplateName}
+                          onChange={(e) => handleNewTemplateNameChange(e.target.value)}
+                        />
+                        <p className={`settings-helper ${isNewTemplateNameValid ? 'success' : 'error'}`}>
+                          {isNewTemplateNameValid
+                            ? 'Palavra após `/` no chat. Apenas letras minúsculas e hifens.'
+                            : 'Use apenas letras minúsculas, números e hifens.'}
+                        </p>
+                      </label>
+
+                      <label className="settings-field">
+                        <span>Nome de exibição</span>
+                        <input
+                          type="text"
+                          placeholder="Analisar CSV"
+                          value={newTemplateTitle}
+                          onChange={(e) => handleNewTemplateTitleChange(e.target.value)}
+                        />
+                        <p className="settings-helper">Como aparece no menu de sugestões.</p>
+                      </label>
+
+                      <label className="settings-field">
+                        <span>Prompt</span>
+                        <textarea
+                          placeholder="Analise o arquivo {arquivo} e destaque os principais padrões."
+                          value={newTemplateContent}
+                          onChange={(e) => setNewTemplateContent(e.target.value)}
+                        />
+                        <p className="settings-helper">Texto enviado ao AI. Use {'{variável}'} para marcar partes que você preencherá na hora.</p>
+                      </label>
+
+                      {newTemplateVariables.length > 0 ? (
+                        <div className="settings-template-variable-list" aria-label="Variáveis detectadas">
+                          {newTemplateVariables.map((variable) => (
+                            <span key={variable} className="settings-template-variable-chip">{`{${variable}}`}</span>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      <button type="submit" disabled={isSavingTemplate || !TEMPLATE_SLUG_PATTERN.test(newTemplateName) || !newTemplateContent.trim()}>
+                        {isSavingTemplate ? 'Criando...' : 'Criar template'}
+                      </button>
+                    </form>
+                  ) : null}
+
+                  {templateStatusMsg ? <p className="settings-feedback success">{templateStatusMsg}</p> : null}
+                  {templateErrorMsg ? <p className="settings-feedback error">{templateErrorMsg}</p> : null}
                 </div>
               </div>
             ) : (

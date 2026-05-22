@@ -190,6 +190,18 @@ export async function initializeDatabase() {
         UNIQUE(user_id, provider)
       );
 
+      CREATE TABLE IF NOT EXISTS prompt_templates (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        variables JSONB NOT NULL DEFAULT '[]'::jsonb,
+        is_default BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+      );
+
     `);
 
     await db.query(`
@@ -228,6 +240,8 @@ export async function initializeDatabase() {
       CREATE INDEX IF NOT EXISTS idx_project_sources_project_id ON project_sources(project_id);
       CREATE INDEX IF NOT EXISTS idx_project_sources_user_id ON project_sources(user_id);
       CREATE INDEX IF NOT EXISTS idx_message_attachments_attachment_id ON message_attachments(attachment_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_prompt_templates_user_name
+        ON prompt_templates(user_id, name);
     `);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

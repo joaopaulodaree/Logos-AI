@@ -14,6 +14,8 @@ import { t } from '../../i18n';
 import './ChatInput.css';
 import type { AiProvider } from '../../types/settings';
 import { useVoiceInput, formatDuration } from '../../hooks/useVoiceInput';
+import type { PromptTemplate } from '../../hooks/usePromptTemplates';
+import { TemplateDropdown } from './TemplateDropdown';
 
 export type PendingAttachment = {
   localId: string;
@@ -29,7 +31,10 @@ interface ChatInputProps {
   selectedProvider: AiProvider;
   providerOptions: AiProvider[];
   onProviderChange: (provider: AiProvider) => void;
+  templates?: PromptTemplate[];
 }
+
+type SlashTrigger = { filter: string; start: number; end: number };
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -51,6 +56,18 @@ function getFileExtension(filename: string) {
 function formatFileSize(bytes: number) {
   const megabytes = bytes / (1024 * 1024);
   return `${megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB`;
+}
+
+function findSlashTrigger(value: string, cursor: number): SlashTrigger | null {
+  const beforeCursor = value.slice(0, cursor);
+  const match = /(^|\s)\/([a-z0-9-]*)$/i.exec(beforeCursor);
+  if (!match) return null;
+
+  return {
+    filter: match[2],
+    start: cursor - match[2].length - 1,
+    end: cursor,
+  };
 }
 
 function validateFile(file: File, language: ReturnType<typeof useAuth>['settings']['language']) {
@@ -84,6 +101,7 @@ export function ChatInput({
   selectedProvider,
   providerOptions,
   onProviderChange,
+  templates = [],
 }: ChatInputProps) {
   const { settings } = useAuth();
   const language = settings.language;
@@ -91,9 +109,12 @@ export function ChatInput({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isProviderMenuOpen, setIsProviderMenuOpen] = useState(false);
+  const [templateFilter, setTemplateFilter] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
+  const pendingVariableFocusRef = useRef(false);
+  const templateTriggerRef = useRef<SlashTrigger | null>(null);
 
   const handleTranscript = useCallback(
     (text: string) => {
@@ -104,6 +125,18 @@ export function ChatInput({
   );
 
   const voice = useVoiceInput({ onTranscript: handleTranscript, language });
+
+  useEffect(() => {
+    if (!pendingVariableFocusRef.current) return;
+    pendingVariableFocusRef.current = false;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const match = /\{(\w+)\}/.exec(textarea.value);
+    if (match) {
+      textarea.focus();
+      textarea.setSelectionRange(match.index, match.index + match[0].length);
+    }
+  }, [input]);
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
@@ -169,6 +202,47 @@ export function ChatInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (templateFilter !== null) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setTemplateFilter(null);
+        setInput('');
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const filtered = templateFilter
+          ? templates.filter((t) => t.name.toLowerCase().includes(templateFilter.toLowerCase()))
+          : templates;
+        if (filtered.length > 0) handleTemplateSelect(filtered[0]);
+        return;
+      }
+    }
+
+    if (e.key === 'Tab') {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      const value = textarea.value;
+      const cursorEnd = textarea.selectionEnd ?? 0;
+      const pattern = /\{(\w+)\}/g;
+      let match: RegExpExecArray | null;
+      let firstMatch: RegExpExecArray | null = null;
+      let nextMatch: RegExpExecArray | null = null;
+      while ((match = pattern.exec(value)) !== null) {
+        if (!firstMatch) firstMatch = match;
+        if (match.index >= cursorEnd) {
+          nextMatch = match;
+          break;
+        }
+      }
+      const target = nextMatch ?? firstMatch;
+      if (target) {
+        e.preventDefault();
+        textarea.setSelectionRange(target.index, target.index + target[0].length);
+      }
+      return;
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (isStreaming) return;
@@ -177,12 +251,28 @@ export function ChatInput({
   };
 
   const handleInput = (e: ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-    
+    const value = e.target.value;
+    setInput(value);
+
+    const trigger = findSlashTrigger(value, e.target.selectionStart ?? value.length);
+    templateTriggerRef.current = trigger;
+    setTemplateFilter(trigger ? trigger.filter : null);
+
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
     }
+  };
+
+  const handleTemplateSelect = (template: PromptTemplate) => {
+    pendingVariableFocusRef.current = true;
+    const trigger = templateTriggerRef.current;
+    setInput((current) => {
+      if (!trigger) return template.content;
+      return `${current.slice(0, trigger.start)}${template.content}${current.slice(trigger.end)}`;
+    });
+    templateTriggerRef.current = null;
+    setTemplateFilter(null);
   };
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -263,7 +353,15 @@ export function ChatInput({
         </div>
       )}
 
-      <div className="input-wrapper">
+      <div className="input-wrapper" style={{ position: 'relative' }}>
+        {templateFilter !== null && (
+          <TemplateDropdown
+            templates={templates}
+            filter={templateFilter}
+            onSelect={handleTemplateSelect}
+            onClose={() => setTemplateFilter(null)}
+          />
+        )}
         {voice.isRecording ? (
           <div className="voice-recording-area" aria-live="polite" aria-label="Gravando áudio">
             <div className="voice-waveform">

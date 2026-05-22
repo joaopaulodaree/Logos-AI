@@ -9,6 +9,7 @@ import {
   DEFAULT_THEME,
   getUserSettings,
 } from '../services/user-settings.service.js';
+import { seedDefaultTemplates } from '../services/prompt-templates.service.js';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
@@ -60,6 +61,9 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
     'INSERT INTO user_settings (user_id, theme, language, ai_provider, instructions, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
   ).run(id, DEFAULT_THEME, DEFAULT_LANGUAGE, DEFAULT_AI_PROVIDER, '', now);
 
+  // Seed default prompt templates (best-effort — failure does not block signup)
+  seedDefaultTemplates(id).catch(() => undefined);
+
   const settings = await getUserSettings(id);
 
   const token = await reply.jwtSign(
@@ -98,6 +102,8 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
   if (!passwordMatch) {
     return reply.status(401).send({ error: 'Email ou senha incorretos.' });
   }
+
+  await seedDefaultTemplates(user.id).catch(() => undefined);
 
   const token = await reply.jwtSign(
     { id: user.id, name: user.name, email: user.email },
