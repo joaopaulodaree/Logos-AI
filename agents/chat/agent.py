@@ -61,6 +61,15 @@ def _build_model_messages(request: ChatAgentRunRequest) -> list[dict]:
         model_messages.append({"role": "system", "content": request.context.user_instructions})
     if request.context.project_context:
         model_messages.append({"role": "system", "content": request.context.project_context})
+    if request.context.planning_context:
+        model_messages.append({
+            "role": "system",
+            "content": (
+                f"O usuário aprovou o seguinte plano para esta tarefa: "
+                f"{request.context.planning_context}. "
+                "Gere a resposta com base exatamente nessas etapas, na ordem aprovada."
+            ),
+        })
 
     messages = request.context.messages
     last_user_idx = next(

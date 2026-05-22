@@ -11,6 +11,7 @@ import {
   parsePlotImageToolResult,
   persistGeneratedDashboardArtifacts,
   getChatMessages,
+  classifyIntent,
   type ImageSearchToolResult,
   saveMessage,
   suggestChatTitle,
@@ -24,6 +25,8 @@ import {
   type MetabaseQueryToolResult,
   type Message,
   type PlotImageToolResult,
+  type PlanningProposal,
+  type PlanningStep,
   type ThinkingStep,
   type WebExtractToolResult,
   type WebSearchToolResult,
@@ -554,6 +557,12 @@ export function ChatWindow() {
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<string | null>(null);
   const [providerOptions, setProviderOptions] = useState<AiProvider[]>(['groq', 'openrouter', 'ollama']);
   const [selectedProvider, setSelectedProvider] = useState<AiProvider>(settings.aiProvider);
+  const [pendingPlanState, setPendingPlanState] = useState<{
+    proposal: PlanningProposal;
+    messageId: string;
+    chatId: string;
+    payload: Array<{ id: string; role: string; content: string }>;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeSendChatIdRef = useRef<string | null>(null);
@@ -620,7 +629,7 @@ export function ChatWindow() {
       try {
         setIsLoadingMessages(true);
         const res = await getChatMessages(currentChatId);
-        if (isCurrent) {
+        if (isCurrent && !hasActiveLocalDraftRef.current) {
           const nextWeatherCards: WeatherCardsByMessageId = {};
           const nextDashboardCards: DashboardCardsByMessageId = {};
           const nextGeneratedDashboardCards: GeneratedDashboardCardsByMessageId = {};
@@ -672,6 +681,283 @@ export function ChatWindow() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
+
+  const runAssistantStream = async ({
+    chatId,
+    payload,
+    tempAssistantId,
+    planningContext,
+    streamController,
+  }: {
+    chatId: string;
+    payload: Array<{ id: string; role: string; content: string }>;
+    tempAssistantId: string;
+    planningContext?: string;
+    streamController: AbortController;
+  }) => {
+    let finalAssistantText = '';
+    let weatherForAssistant: WeatherToolResult | undefined;
+    let dashboardForAssistant: DashboardToolResult | undefined;
+    let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
+    let plotImageForAssistant: PlotImageToolResult | undefined;
+    let queryForAssistant: MetabaseQueryToolResult | undefined;
+    let webSourcesForAssistant: WebSourcesToolResult | undefined;
+    const persistedToolResults: Array<{ name: string; content: string }> = [];
+    const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
+    const liveThinkingSteps = new Map<string, ThinkingStep>();
+
+    setStreamingMessageId(tempAssistantId);
+
+    try {
+      await streamAgUiChatReply(chatId, payload, {
+        signal: streamController.signal,
+        onStatus: status => {
+          setActivityStatus(status.label);
+        },
+        onThinkingStep: step => {
+          liveThinkingSteps.set(step.toolCallId, step);
+          setThinkingSteps(prev => ({
+            ...prev,
+            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
+          }));
+        },
+        onLifecycleStep: step => {
+          liveThinkingSteps.set(step.toolCallId, step);
+          setThinkingSteps(prev => ({
+            ...prev,
+            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
+          }));
+        },
+        onChunk: chunk => {
+          finalAssistantText += chunk;
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === tempAssistantId ? { ...m, content: finalAssistantText } : m
+            )
+          );
+        },
+        onToolResult: tool => {
+          if (tool.name === 'get_weather') {
+            const weather = parseWeatherToolResult(tool.content);
+            if (!weather) return;
+            weatherForAssistant = weather;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWeatherCards(prev => ({ ...prev, [tempAssistantId]: weather }));
+            return;
+          }
+          if (tool.name === 'get_dashboard') {
+            const dashboard = parseDashboardToolResult(tool.content);
+            if (!dashboard) return;
+            dashboardForAssistant = dashboard;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setDashboardCards(prev => ({ ...prev, [tempAssistantId]: dashboard }));
+            return;
+          }
+          if (tool.name === 'preview_metabase_query') {
+            const query = parseMetabaseQueryToolResult(tool.content);
+            if (!query) return;
+            queryForAssistant = query;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setQueryCards(prev => ({ ...prev, [tempAssistantId]: query }));
+            return;
+          }
+          if (tool.name === 'web_search') {
+            const search = parseWebSearchToolResult(tool.content);
+            if (!search || !search.success || search.results.length === 0) return;
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: search.message,
+              sources: search.results,
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
+            return;
+          }
+          if (tool.name === 'web_extract') {
+            const extract = parseWebExtractToolResult(tool.content);
+            if (!extract || !extract.success || !extract.source) return;
+            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
+              message: extract.message,
+              sources: [extract.source],
+            });
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
+            return;
+          }
+          if (tool.name === 'generate_dashboard') {
+            const generatedDashboard = parseGeneratedDashboardToolResult(tool.content);
+            if (!generatedDashboard) return;
+            generatedDashboardForAssistant = generatedDashboard;
+            const persistedToolResult = { name: tool.name, content: tool.content };
+            persistedToolResults.push(persistedToolResult);
+            setGeneratedDashboardCards(prev => ({ ...prev, [tempAssistantId]: generatedDashboard }));
+            pendingGeneratedDashboardPersistences.push(
+              persistGeneratedDashboardArtifacts(chatId, generatedDashboard)
+                .then(({ payload: persistedPayload }) => {
+                  generatedDashboardForAssistant = persistedPayload;
+                  persistedToolResult.content = JSON.stringify(persistedPayload);
+                  setGeneratedDashboardCards(prev => ({ ...prev, [tempAssistantId]: persistedPayload }));
+                })
+                .catch(err => {
+                  console.error('Failed to persist generated dashboard artifacts', err);
+                })
+            );
+            return;
+          }
+          if (tool.name === 'generate_plot') {
+            const plotImage = parsePlotImageToolResult(tool.content);
+            if (!plotImage) return;
+            plotImageForAssistant = plotImage;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            setPlotImageCards(prev => ({ ...prev, [tempAssistantId]: plotImage }));
+            return;
+          }
+          if (tool.name === 'image_search') {
+            const imageSearch = parseImageSearchToolResult(tool.content);
+            if (!imageSearch || !imageSearch.success) return;
+            persistedToolResults.push({ name: tool.name, content: tool.content });
+            webSourcesForAssistant = mergeImageSearchSources(webSourcesForAssistant, imageSearch);
+            if (!webSourcesForAssistant) return;
+            setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
+          }
+        },
+        onDone: async () => {
+          try {
+            await Promise.all(pendingGeneratedDashboardPersistences);
+            const persistedAssistantText = attachPersistedToolResults(
+              finalAssistantText,
+              persistedToolResults
+            );
+            const { message: savedAssistant } = await saveMessage(
+              chatId,
+              'assistant',
+              persistedAssistantText || finalAssistantText
+            );
+            const { content: cleanedAssistantText } = extractPersistedToolResults(
+              savedAssistant.content
+            );
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === tempAssistantId
+                  ? { ...savedAssistant, content: cleanedAssistantText }
+                  : m
+              )
+            );
+            if (weatherForAssistant) {
+              setWeatherCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = weatherForAssistant;
+                return next;
+              });
+            }
+            if (dashboardForAssistant) {
+              setDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = dashboardForAssistant;
+                return next;
+              });
+            }
+            if (generatedDashboardForAssistant) {
+              setGeneratedDashboardCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = generatedDashboardForAssistant;
+                return next;
+              });
+            }
+            if (plotImageForAssistant) {
+              setPlotImageCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = plotImageForAssistant;
+                return next;
+              });
+            }
+            if (queryForAssistant) {
+              setQueryCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = queryForAssistant;
+                return next;
+              });
+            }
+            if (webSourcesForAssistant) {
+              setWebSourcesCards(prev => {
+                const next = { ...prev };
+                delete next[tempAssistantId];
+                next[savedAssistant.id] = webSourcesForAssistant;
+                return next;
+              });
+            }
+            setThinkingSteps(prev => {
+              const steps = prev[tempAssistantId];
+              if (!steps) return prev;
+              const next = { ...prev };
+              delete next[tempAssistantId];
+              next[savedAssistant.id] = steps;
+              return next;
+            });
+          } catch (err) {
+            console.error('Erro ao salvar resposta do bot', err);
+          } finally {
+            activeSendChatIdRef.current = null;
+            hasActiveLocalDraftRef.current = false;
+            if (activeStreamControllerRef.current === streamController) {
+              activeStreamControllerRef.current = null;
+            }
+            setStreamingMessageId(null);
+            setIsTyping(false);
+            setActivityStatus(null);
+          }
+        },
+        onError: message => {
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === tempAssistantId
+                ? { ...m, content: t(language, 'chat.errorPrefix', { message }) }
+                : m
+            )
+          );
+          activeSendChatIdRef.current = null;
+          hasActiveLocalDraftRef.current = false;
+          if (activeStreamControllerRef.current === streamController) {
+            activeStreamControllerRef.current = null;
+          }
+          setStreamingMessageId(null);
+          setIsTyping(false);
+          setActivityStatus(null);
+        },
+      }, language, selectedProvider, true, planningContext);
+    } catch (err) {
+      if (isAbortError(err)) {
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === tempAssistantId && m.content.trim().length === 0
+              ? { ...m, content: t(language, 'chat.responseInterrupted') }
+              : m
+          )
+        );
+      } else {
+        console.error('Failed during assistant stream', err);
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === tempAssistantId
+              ? { ...m, content: t(language, 'chat.errorPrefix', { message: String(err) }) }
+              : m
+          )
+        );
+      }
+      activeSendChatIdRef.current = null;
+      hasActiveLocalDraftRef.current = false;
+      if (activeStreamControllerRef.current === streamController) {
+        activeStreamControllerRef.current = null;
+      }
+      setStreamingMessageId(null);
+      setIsTyping(false);
+      setActivityStatus(null);
+    }
+  };
 
   const handleSendMessage = async (content: string, pendingAttachments: PendingAttachment[] = []) => {
     const trimmed = content.trim();
@@ -797,314 +1083,29 @@ export function ChatWindow() {
           });
       }
 
-      let finalAssistantText = '';
-      let weatherForAssistant: WeatherToolResult | undefined;
-      let dashboardForAssistant: DashboardToolResult | undefined;
-      let generatedDashboardForAssistant: GeneratedDashboardToolResult | undefined;
-      let plotImageForAssistant: PlotImageToolResult | undefined;
-      let queryForAssistant: MetabaseQueryToolResult | undefined;
-      let webSourcesForAssistant: WebSourcesToolResult | undefined;
-      const persistedToolResults: Array<{ name: string; content: string }> = [];
-      const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
-      const liveThinkingSteps = new Map<string, ThinkingStep>();
+      const proposal = await classifyIntent(userContent, language);
+      if (proposal) {
+        setPendingPlanState({
+          proposal,
+          messageId: tempAssistantId,
+          chatId: activeChatId,
+          payload,
+        });
+        setIsTyping(false);
+        setActivityStatus(null);
+        return;
+      }
 
-      setStreamingMessageId(tempAssistantId);
-
-      await streamAgUiChatReply(activeChatId, payload, {
-        signal: streamController.signal,
-        onStatus: status => {
-          setActivityStatus(status.label);
-        },
-        onThinkingStep: step => {
-          liveThinkingSteps.set(step.toolCallId, step);
-          setThinkingSteps(prev => ({
-            ...prev,
-            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
-          }));
-        },
-        onLifecycleStep: step => {
-          liveThinkingSteps.set(step.toolCallId, step);
-          setThinkingSteps(prev => ({
-            ...prev,
-            [tempAssistantId]: Array.from(liveThinkingSteps.values()),
-          }));
-        },
-        onChunk: chunk => {
-          finalAssistantText += chunk;
-
-          setMessages(prev =>
-            prev.map(m =>
-              m.id === tempAssistantId
-                ? { ...m, content: finalAssistantText }
-                : m
-            )
-          );
-        },
-
-        onToolResult: tool => {
-          if (tool.name === 'get_weather') {
-            const weather = parseWeatherToolResult(tool.content);
-            if (!weather) return;
-
-            weatherForAssistant = weather;
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setWeatherCards(prev => ({
-              ...prev,
-              [tempAssistantId]: weather,
-            }));
-            return;
-          }
-
-          if (tool.name === 'get_dashboard') {
-            const dashboard = parseDashboardToolResult(tool.content);
-            if (!dashboard) return;
-
-            dashboardForAssistant = dashboard;
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setDashboardCards(prev => ({
-              ...prev,
-              [tempAssistantId]: dashboard,
-            }));
-            return;
-          }
-
-          if (tool.name === 'preview_metabase_query') {
-            const query = parseMetabaseQueryToolResult(tool.content);
-            if (!query) return;
-
-            queryForAssistant = query;
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setQueryCards(prev => ({
-              ...prev,
-              [tempAssistantId]: query,
-            }));
-            return;
-          }
-
-          if (tool.name === 'web_search') {
-            const search = parseWebSearchToolResult(tool.content);
-            if (!search || !search.success || search.results.length === 0) return;
-
-            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
-              message: search.message,
-              sources: search.results,
-            });
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setWebSourcesCards(prev => ({
-              ...prev,
-              [tempAssistantId]: webSourcesForAssistant,
-            }));
-            return;
-          }
-
-          if (tool.name === 'web_extract') {
-            const extract = parseWebExtractToolResult(tool.content);
-            if (!extract || !extract.success || !extract.source) return;
-
-            webSourcesForAssistant = mergeWebSources(webSourcesForAssistant, {
-              message: extract.message,
-              sources: [extract.source],
-            });
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setWebSourcesCards(prev => ({
-              ...prev,
-              [tempAssistantId]: webSourcesForAssistant,
-            }));
-            return;
-          }
-
-          if (tool.name === 'generate_dashboard') {
-            const generatedDashboard = parseGeneratedDashboardToolResult(tool.content);
-            if (!generatedDashboard) return;
-
-            generatedDashboardForAssistant = generatedDashboard;
-            const persistedToolResult = { name: tool.name, content: tool.content };
-            persistedToolResults.push(persistedToolResult);
-            setGeneratedDashboardCards(prev => ({
-              ...prev,
-              [tempAssistantId]: generatedDashboard,
-            }));
-
-            pendingGeneratedDashboardPersistences.push(
-              persistGeneratedDashboardArtifacts(activeChatId!, generatedDashboard)
-                .then(({ payload: persistedPayload }) => {
-                  generatedDashboardForAssistant = persistedPayload;
-                  persistedToolResult.content = JSON.stringify(persistedPayload);
-                  setGeneratedDashboardCards(prev => ({
-                    ...prev,
-                    [tempAssistantId]: persistedPayload,
-                  }));
-                })
-                .catch(err => {
-                  console.error('Failed to persist generated dashboard artifacts', err);
-                })
-            );
-            return;
-          }
-
-          if (tool.name === 'generate_plot') {
-            const plotImage = parsePlotImageToolResult(tool.content);
-            if (!plotImage) return;
-
-            plotImageForAssistant = plotImage;
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            setPlotImageCards(prev => ({
-              ...prev,
-              [tempAssistantId]: plotImage,
-            }));
-            return;
-          }
-
-          if (tool.name === 'image_search') {
-            const imageSearch = parseImageSearchToolResult(tool.content);
-            if (!imageSearch || !imageSearch.success) return;
-
-            persistedToolResults.push({ name: tool.name, content: tool.content });
-            webSourcesForAssistant = mergeImageSearchSources(
-              webSourcesForAssistant,
-              imageSearch
-            );
-            if (!webSourcesForAssistant) return;
-
-            setWebSourcesCards(prev => ({
-              ...prev,
-              [tempAssistantId]: webSourcesForAssistant,
-            }));
-          }
-        },
-
-        onDone: async () => {
-          try {
-            await Promise.all(pendingGeneratedDashboardPersistences);
-            const persistedAssistantText = attachPersistedToolResults(
-              finalAssistantText,
-              persistedToolResults
-            );
-
-            const { message: savedAssistant } = await saveMessage(
-              activeChatId!,
-              'assistant',
-              persistedAssistantText || finalAssistantText
-            );
-
-            const { content: cleanedAssistantText } = extractPersistedToolResults(
-              savedAssistant.content
-            );
-
-            setMessages(prev =>
-              prev.map(m =>
-                m.id === tempAssistantId
-                  ? { ...savedAssistant, content: cleanedAssistantText }
-                  : m
-              )
-            );
-
-            if (weatherForAssistant) {
-              setWeatherCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = weatherForAssistant;
-                return next;
-              });
-            }
-
-            if (dashboardForAssistant) {
-              setDashboardCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = dashboardForAssistant;
-                return next;
-              });
-            }
-
-            if (generatedDashboardForAssistant) {
-              setGeneratedDashboardCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = generatedDashboardForAssistant;
-                return next;
-              });
-            }
-
-            if (plotImageForAssistant) {
-              setPlotImageCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = plotImageForAssistant;
-                return next;
-              });
-            }
-
-            if (queryForAssistant) {
-              setQueryCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = queryForAssistant;
-                return next;
-              });
-            }
-
-            if (webSourcesForAssistant) {
-              setWebSourcesCards(prev => {
-                const next = { ...prev };
-                delete next[tempAssistantId];
-                next[savedAssistant.id] = webSourcesForAssistant;
-                return next;
-              });
-            }
-
-            setThinkingSteps(prev => {
-              const steps = prev[tempAssistantId];
-              if (!steps) return prev;
-              const next = { ...prev };
-              delete next[tempAssistantId];
-              next[savedAssistant.id] = steps;
-              return next;
-            });
-          } catch (err) {
-            console.error('Erro ao salvar resposta do bot', err);
-          } finally {
-            activeSendChatIdRef.current = null;
-            hasActiveLocalDraftRef.current = false;
-            if (activeStreamControllerRef.current === streamController) {
-              activeStreamControllerRef.current = null;
-            }
-            setStreamingMessageId(null);
-            setIsTyping(false);
-            setActivityStatus(null);
-          }
-        },
-
-        onError: message => {
-          setMessages(prev =>
-            prev.map(m =>
-              m.id === tempAssistantId
-                ? { ...m, content: t(language, 'chat.errorPrefix', { message }) }
-                : m
-            )
-          );
-          activeSendChatIdRef.current = null;
-          hasActiveLocalDraftRef.current = false;
-          if (activeStreamControllerRef.current === streamController) {
-            activeStreamControllerRef.current = null;
-          }
-          setStreamingMessageId(null);
-          setIsTyping(false);
-          setActivityStatus(null);
-        },
-      }, language, selectedProvider, true);
+      await runAssistantStream({
+        chatId: activeChatId,
+        payload,
+        tempAssistantId,
+        planningContext: undefined,
+        streamController,
+      });
     } catch (err) {
-      if (isAbortError(err)) {
-        setMessages(prev =>
-          prev.map(m =>
-            m.id === tempAssistantId && m.content.trim().length === 0
-              ? { ...m, content: t(language, 'chat.responseInterrupted') }
-              : m
-          )
-        );
-      } else {
+      if (!isAbortError(err)) {
         console.error('Failed to send message', err);
-
         setMessages(prev =>
           prev.filter(m => m.id !== tempUserId && m.id !== tempAssistantId)
         );
@@ -1118,6 +1119,50 @@ export function ChatWindow() {
       setIsTyping(false);
       setActivityStatus(null);
     }
+  };
+
+  const handlePlanConfirm = async (confirmedSteps: PlanningStep[]) => {
+    if (!pendingPlanState) return;
+    const { chatId, payload, messageId } = pendingPlanState;
+    const enabledSteps = confirmedSteps.filter(s => s.enabled);
+    const planningContext = JSON.stringify(enabledSteps);
+
+    setPendingPlanState(null);
+    setIsTyping(true);
+    setActivityStatus(t(language, 'chat.preparingConversation'));
+    hasActiveLocalDraftRef.current = true;
+    activeSendChatIdRef.current = chatId;
+    const streamController = new AbortController();
+    activeStreamControllerRef.current = streamController;
+
+    await runAssistantStream({
+      chatId,
+      payload,
+      tempAssistantId: messageId,
+      planningContext,
+      streamController,
+    });
+  };
+
+  const handlePlanDismiss = async () => {
+    if (!pendingPlanState) return;
+    const { chatId, payload, messageId } = pendingPlanState;
+
+    setPendingPlanState(null);
+    setIsTyping(true);
+    setActivityStatus(t(language, 'chat.preparingConversation'));
+    hasActiveLocalDraftRef.current = true;
+    activeSendChatIdRef.current = chatId;
+    const streamController = new AbortController();
+    activeStreamControllerRef.current = streamController;
+
+    await runAssistantStream({
+      chatId,
+      payload,
+      tempAssistantId: messageId,
+      planningContext: undefined,
+      streamController,
+    });
   };
 
   const handleRegenerateResponse = async (messageId: string) => {
@@ -1999,6 +2044,21 @@ export function ChatWindow() {
                   Boolean(currentChatId)
                 }
                 onEdit={content => handleEditUserMessage(msg.id, content)}
+                planningProposal={
+                  pendingPlanState?.messageId === msg.id
+                    ? pendingPlanState.proposal
+                    : undefined
+                }
+                onPlanConfirm={
+                  pendingPlanState?.messageId === msg.id
+                    ? handlePlanConfirm
+                    : undefined
+                }
+                onPlanDismiss={
+                  pendingPlanState?.messageId === msg.id
+                    ? handlePlanDismiss
+                    : undefined
+                }
               />
             ))}
 

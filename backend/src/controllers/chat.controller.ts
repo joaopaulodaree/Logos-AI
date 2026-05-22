@@ -28,7 +28,7 @@ import { getUserSettings } from '../services/user-settings.service.js';
 import { getUserAiConfigOverride } from '../services/user-ai-config.service.js';
 import { enrichMessagesWithAttachments } from '../services/attachment-context.service.js';
 import { getProjectContextForChat } from '../services/projects.repository.js';
-import { streamChatAgent } from '../services/chat-agent-gateway.js';
+import { streamChatAgent, classifyIntentAgent } from '../services/chat-agent-gateway.js';
 import { proxyChatStream } from '../services/chat-proxy.service.js';
 import { resolveMetabaseConnectorConfig, resolveTavilyApiKey } from '../services/connectors.service.js';
 
@@ -720,6 +720,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
     parentRunId: z.string().optional(),
     aiProvider: z.string().optional(),
     enableWebSearch: z.boolean().optional(),
+    planningContext: z.string().optional(),
     messages: z.array(agUiMessageSchema).min(1),
   });
 
@@ -826,6 +827,7 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
           : undefined,
         userInstructions: userSettings?.instructions ?? undefined,
         enableWebSearch: parsed.data.enableWebSearch ?? false,
+        planningContext: parsed.data.planningContext ?? undefined,
         messages: enrichedMessages,
       },
       aiProvider: selectedAiProvider,
@@ -898,4 +900,28 @@ export async function searchMessages(request: FastifyRequest, reply: FastifyRepl
   `).all<SearchResult>(q, user.id, q);
 
   return reply.send({ results });
+}
+
+// POST /chats/classify-intent — proxy to agents classify-intent endpoint
+export async function classifyIntent(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const bodySchema = z.object({
+    message: z.string().min(1),
+    locale: z.string().default('pt-BR'),
+  });
+
+  const parsed = bodySchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.status(400).send({ error: parsed.error.issues[0].message });
+  }
+
+  try {
+    const agentResponse = await classifyIntentAgent({ message: parsed.data.message, locale: parsed.data.locale });
+    const data = await agentResponse.json();
+    return reply.status(agentResponse.ok ? 200 : 502).send(data);
+  } catch {
+    return reply.status(200).send({ isPlanning: false, steps: [] });
+  }
 }

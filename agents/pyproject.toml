@@ -58,3 +58,4 @@ testpaths = [
   "spreadsheet_analysis/tests",
 ]
 pythonpath = ["."]
+asyncio_mode = "auto"

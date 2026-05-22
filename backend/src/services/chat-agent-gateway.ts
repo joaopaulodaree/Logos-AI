@@ -2,9 +2,30 @@ import { AgentCallError, agentTimeoutMs } from './agent-gateway.js';
 
 const DEFAULT_CHAT_AGENT_BASE_URL = 'http://localhost:8001';
 
+function getChatAgentBase(): string {
+  return (process.env.CHAT_AGENT_BASE_URL ?? DEFAULT_CHAT_AGENT_BASE_URL).trim().replace(/\/+$/, '');
+}
+
 function getChatAgentUrl(): string {
-  const base = (process.env.CHAT_AGENT_BASE_URL ?? DEFAULT_CHAT_AGENT_BASE_URL).trim();
-  return `${base.replace(/\/+$/, '')}/agents/chat/run`;
+  return `${getChatAgentBase()}/agents/chat/run`;
+}
+
+export async function classifyIntentAgent(body: unknown): Promise<Response> {
+  const timeoutMs = 8_000;
+  try {
+    return await fetch(`${getChatAgentBase()}/agents/chat/classify-intent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === 'AbortError';
+    throw new AgentCallError(
+      timedOut ? 'TIMEOUT' : 'NETWORK',
+      timedOut ? 'Classify intent timed out.' : 'Classify intent network error.'
+    );
+  }
 }
 
 export async function streamChatAgent(body: unknown, signal?: AbortSignal): Promise<Response> {

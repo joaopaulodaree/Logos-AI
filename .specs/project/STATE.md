@@ -1,11 +1,18 @@
 # State
 
 **Last Updated:** 2026-05-22  
-**Current Work:** Preview de arquivo antes de enviar (AD-036) — implementado, 9 testes passando, inspeção visual manual em andamento. Branch: `feat/file-preview-before-send`. Próximo passo: commit + merge + retomar sidebar-search.
+**Current Work:** Planning Cards (AD-037) — spec + tasks prontos. Branch: `feat/planning-cards` (criar a partir de main). Próximo passo: T1 → T2 (TDD classifier) → T3 → T4 backend; T5 → T6 (TDD PlanningCard) → T7 → T8 → T9 frontend.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-037: Planning Cards — pre-flight intent classification com gpt-4o-mini (2026-05-22)
+
+**Decision:** `POST /chat/classify-intent` chamado antes do SSE stream. `gpt-4o-mini` com timeout 5s e graceful degradation (erro → `isPlanning=false`). Frontend: `PlanningCard.tsx` com checkbox + inline edit (título, Enter/Escape/blur). Estado efêmero no `ChatWindow`. Prop drilling: `ChatWindow` → `ChatMessage` → `PlanningCard`. Plano aprovado injetado como `system` context em `_build_model_messages()`. Cap: 8 steps. i18n apenas pt-BR no v1.
+**Reason:** Usuário quer controle sobre as etapas antes da geração, não depois. Abordagem pre-flight evita qualquer mudança no protocolo SSE existente.
+**Trade-off:** +1 chamada de API (~500ms) quando intent é planejamento. Providers locais (Ollama) sem internet retornam `isPlanning=false` por graceful degradation. Estado efêmero: reload antes de confirmar perde a proposta.
+**Impact:** 5 arquivos novos, 6 modificados. Ver `.specs/features/planning-cards/`.
 
 ### AD-036: Preview de arquivo client-side no ChatInput via hook `useFilePreview` (2026-05-22)
 

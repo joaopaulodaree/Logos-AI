@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import {
+  classifyIntent,
   createChat,
   deleteChat,
   displayPlotArtifactImage,
@@ -18,6 +19,7 @@ import {
 } from '../controllers/chat.controller.js';
 
 export async function chatRoutes(app: FastifyInstance) {
+  app.post('/chats/classify-intent', classifyIntent);
   app.get('/chats', listChats);
   app.get('/chats/search', searchMessages);
   app.post('/chats', createChat);
