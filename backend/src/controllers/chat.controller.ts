@@ -856,3 +856,46 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
     }
   }
 }
+
+interface SearchResult {
+  chat_id: string;
+  chat_title: string;
+  message_id: string;
+  role: string;
+  snippet: string;
+  created_at: string;
+}
+
+export async function searchMessages(request: FastifyRequest, reply: FastifyReply) {
+  const user = await verifyAuth(request, reply);
+  if (!user) return;
+
+  const q = (request.query as { q?: string }).q?.trim();
+
+  if (!q || q.length < 2) {
+    return reply.send({ results: [] });
+  }
+
+  const results = await db.prepare(`
+    SELECT
+      c.id        AS chat_id,
+      c.title     AS chat_title,
+      m.id        AS message_id,
+      m.role,
+      ts_headline(
+        'portuguese',
+        m.content,
+        plainto_tsquery('portuguese', ?),
+        'MaxWords=15, MinWords=5, StartSel=<mark>, StopSel=</mark>, HighlightAll=false'
+      ) AS snippet,
+      m.created_at
+    FROM messages m
+    JOIN chats c ON c.id = m.chat_id
+    WHERE c.user_id = ?
+      AND m.content_tsv @@ plainto_tsquery('portuguese', ?)
+    ORDER BY m.created_at DESC
+    LIMIT 20
+  `).all<SearchResult>(q, user.id, q);
+
+  return reply.send({ results });
+}
