@@ -12,7 +12,7 @@ from chat.contracts import ClassifyIntentResponse, PlanningStep
 logger = logging.getLogger(__name__)
 
 _MAX_PLANNING_STEPS = 8
-_CLASSIFY_TIMEOUT_SECS = 5.0
+_CLASSIFY_TIMEOUT_SECS = 15.0
 _CLASSIFY_MODEL_FALLBACK = "meta-llama/llama-4-scout-17b-16e-instruct"
 
 _SYSTEM_PROMPT_PT = (

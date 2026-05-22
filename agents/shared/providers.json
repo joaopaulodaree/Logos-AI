@@ -2,18 +2,15 @@
   "groq": {
     "defaultBaseUrl": "https://api.groq.com/openai/v1",
     "defaultModel": "meta-llama/llama-4-scout-17b-16e-instruct",
-    "classifyModel": "llama-3.1-8b-instant",
     "apiKeyPrefix": "gsk_"
   },
   "openrouter": {
     "defaultBaseUrl": "https://openrouter.ai/api/v1",
     "defaultModel": "qwen/qwen3.5-9b",
-    "classifyModel": "meta-llama/llama-3.1-8b-instruct:free",
     "apiKeyPrefix": "sk-or-"
   },
   "ollama": {
     "defaultBaseUrl": "http://127.0.0.1:11434/v1",
-    "defaultModel": "llama3.2",
-    "classifyModel": "llama3.2"
+    "defaultModel": "llama3.2"
   }
 }

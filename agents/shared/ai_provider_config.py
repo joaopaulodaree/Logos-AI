@@ -16,14 +16,12 @@ class AiProviderConfig:
         base_url: str,
         model: str,
         default_headers: dict[str, str] | None = None,
-        classify_model: str | None = None,
     ) -> None:
         self.provider = provider
         self.api_key = api_key
         self.base_url = base_url
         self.model = model
         self.default_headers: dict[str, str] = default_headers or {}
-        self.classify_model: str = classify_model or model
 
 
 def read_ai_provider(value: str | None) -> str:
@@ -56,7 +54,6 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
     p = _PROVIDERS[provider]
     default_base_url: str = p["defaultBaseUrl"]
     default_model: str = p["defaultModel"]
-    default_classify_model: str = p.get("classifyModel", default_model)
 
     if provider == "openrouter":
         api_key = _read_nonempty_env("OPENROUTER_API_KEY") or _read_nonempty_env("AI_API_KEY")
@@ -73,7 +70,6 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
             base_url=os.environ.get("OPENROUTER_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
             model=os.environ.get("OPENROUTER_MODEL") or os.environ.get("AI_MODEL") or default_model,
             default_headers=headers,
-            classify_model=default_classify_model,
         )
 
     if provider == "ollama":
@@ -83,7 +79,6 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
             api_key=api_key,
             base_url=os.environ.get("OLLAMA_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
             model=os.environ.get("OLLAMA_MODEL") or os.environ.get("AI_MODEL") or default_model,
-            classify_model=default_classify_model,
         )
 
     # default: groq
@@ -95,7 +90,6 @@ def get_ai_provider_config(preferred_provider: str | None = None) -> AiProviderC
         api_key=api_key,
         base_url=os.environ.get("GROQ_BASE_URL") or os.environ.get("AI_BASE_URL") or default_base_url,
         model=os.environ.get("GROQ_MODEL") or os.environ.get("AI_MODEL") or default_model,
-        classify_model=default_classify_model,
     )
 
 
