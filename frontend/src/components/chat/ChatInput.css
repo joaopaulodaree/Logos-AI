@@ -242,6 +242,57 @@
   line-height: 1.2;
 }
 
+.attachment-chip.with-preview {
+  flex-direction: column;
+  align-items: stretch;
+  max-width: min(100%, 480px);
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+.attachment-chip-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* ── CSV preview table ─────────────────────────────────── */
+.attachment-preview-table-wrapper {
+  overflow-x: auto;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+}
+
+.attachment-preview-table {
+  border-collapse: collapse;
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--t-dim);
+  white-space: nowrap;
+}
+
+.attachment-preview-table th,
+.attachment-preview-table td {
+  padding: 3px 8px;
+  border: 1px solid var(--line-2);
+  min-width: 60px;
+}
+
+.attachment-preview-table thead th {
+  background: var(--bg-3);
+  color: var(--t);
+  font-weight: 600;
+}
+
+/* ── Image thumbnail ───────────────────────────────────── */
+.attachment-preview-image {
+  width: 80px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
 .attachment-chip.error {
   border-color: rgba(239,100,100,0.45);
   color: #fca5a5;
