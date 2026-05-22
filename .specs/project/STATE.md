@@ -1,11 +1,20 @@
 # State
 
-**Last Updated:** 2026-05-19  
-**Current Work:** Fix multi-séries no plot agent implementado (AD-034). 192/192 testes passando. Branch: `fix/plot-multi-series` — testes manuais pendentes, ajustes a definir.
+**Last Updated:** 2026-05-22  
+**Current Work:** Implementar sidebar-search (AD-035). Spec + tasks prontos. Branch: `feat/sidebar-search`. Próximo passo: /tdd guiando T1→T7.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-035: Busca de mensagens no sidebar via tsvector + GIN + ts_headline() (2026-05-22)
+
+**Decision:** Campo de busca always-visible no sidebar. PostgreSQL full-text search com `content_tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', content)) STORED` + GIN index. Endpoint `GET /chats/search?q=` retorna até 20 resultados com snippet gerado por `ts_headline()`. Frontend: debounce 300ms, DOMPurify para sanitização do snippet HTML, painel de resultados substitui lista de chats quando ativo.
+**Reason:** ILIKE seria mais simples, mas tsvector + ts_headline() elimina extração manual de snippet, é mais performático em escala, e demonstra conhecimento avançado de PostgreSQL na defesa do TCC.
+**Trade-off:** Tokenizador `'portuguese'` com stemming — buscas em inglês ou termos técnicos podem ter recall reduzido. Aceitável para conteúdo predominantemente pt-BR.
+**Impact:** `db.ts` (migração), `chat.controller.ts`, `chat.routes.ts`, `chat.service.ts`, `Sidebar.tsx`, `Sidebar.css`, `i18n.ts`. Nova dep: `dompurify`.
+
+---
 
 ### AD-034: Plot agent suporta múltiplas séries em todos os tipos de gráfico (2026-05-19)
 

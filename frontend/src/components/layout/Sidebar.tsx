@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -25,9 +25,11 @@ import {
 } from '@dnd-kit/core';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useLocation, useNavigate } from 'react-router-dom';
+import DOMPurify from 'dompurify';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
 import { t } from '../../i18n';
+import { searchMessages, type MessageSearchResult } from '../../services/chat.service';
 import './Sidebar.css';
 
 interface SidebarProps {
@@ -65,6 +67,14 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
   const [isDeletingProject, setIsDeletingProject] = useState(false);
   const [deleteProjectError, setDeleteProjectError] = useState('');
   const [activeDragChatId, setActiveDragChatId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<MessageSearchResult[]>([]);
+  const [searchStatus, setSearchStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    return () => clearTimeout(debounceRef.current);
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -220,6 +230,29 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
     );
   }
 
+  function handleSearchChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const value = event.target.value;
+    setSearchQuery(value);
+    clearTimeout(debounceRef.current);
+
+    if (value.trim().length < 2) {
+      setSearchResults([]);
+      setSearchStatus('idle');
+      return;
+    }
+
+    setSearchStatus('loading');
+    debounceRef.current = setTimeout(() => {
+      void searchMessages(value.trim()).then((results) => {
+        setSearchResults(results);
+        setSearchStatus('done');
+      }).catch(() => {
+        setSearchResults([]);
+        setSearchStatus('error');
+      });
+    }, 300);
+  }
+
   function openChat(chatId: string | null) {
     selectChat(chatId);
 
@@ -256,6 +289,52 @@ export function Sidebar({ isOpen, toggleSidebar }: SidebarProps) {
             {isOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
           </button>
         </div>
+
+        <div className="sidebar-search">
+          <input
+            type="search"
+            className="sidebar-search-input"
+            placeholder={t(language, 'sidebar.searchPlaceholder')}
+            value={searchQuery}
+            onChange={handleSearchChange}
+            aria-label={t(language, 'sidebar.searchPlaceholder')}
+          />
+        </div>
+
+        {searchQuery.trim().length >= 2 ? (
+          <div className="sidebar-search-results">
+            {searchStatus === 'loading' ? (
+              <p className="search-status-msg">…</p>
+            ) : searchStatus === 'error' ? (
+              <p className="search-status-msg search-status-error">{t(language, 'sidebar.searchError')}</p>
+            ) : searchResults.length === 0 ? (
+              <p className="search-status-msg">{t(language, 'sidebar.searchNoResults')}</p>
+            ) : (
+              searchResults.map((result) => (
+                <button
+                  key={result.message_id}
+                  type="button"
+                  className="search-result-item"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                    setSearchStatus('idle');
+                    openChat(result.chat_id);
+                  }}
+                >
+                  <span className="search-result-title">{result.chat_title}</span>
+                  <span
+                    className="search-result-snippet"
+                    // eslint-disable-next-line react/no-danger
+                    dangerouslySetInnerHTML={{
+                      __html: DOMPurify.sanitize(result.snippet, { ALLOWED_TAGS: ['mark'] }),
+                    }}
+                  />
+                </button>
+              ))
+            )}
+          </div>
+        ) : null}
 
         <div className="sidebar-content">
           <div className="sidebar-actions">

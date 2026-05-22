@@ -6,6 +6,25 @@
 
 ---
 
+## Sidebar Search
+
+**Goal:** Campo de busca no sidebar para encontrar mensagens antigas por palavras-chave, com snippet do trecho encontrado e navegação direta ao chat.  
+**Status:** READY TO IMPLEMENT (spec + tasks criados 2026-05-22)  
+**Design:** `~/.gstack/projects/joaopaulodaree-TCC/joaopaulodare-main-design-20260522-102631.md`  
+**Spec:** `.specs/features/sidebar-search/spec.md`  
+**Tasks:** `.specs/features/sidebar-search/tasks.md`
+
+### Features
+
+**sidebar-search** - READY
+
+- Migração PostgreSQL: `content_tsv tsvector GENERATED ALWAYS` + GIN index
+- Endpoint `GET /chats/search?q=` com `ts_headline()` para snippet automático
+- Frontend: campo de busca always-visible, debounce 300ms, painel de resultados com snippet HTML sanitizado
+- i18n: 4 novas chaves pt-BR + en
+
+---
+
 ## Plot Analysis Agent
 
 **Goal:** Analisar imagens de gráficos/plots enviadas pelo usuário usando visão LLM, retornando tipo, eixos, resumo, insights e data points de forma estruturada.  

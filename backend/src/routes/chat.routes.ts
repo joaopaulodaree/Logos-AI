@@ -9,6 +9,7 @@ import {
   listChats,
   persistChatGeneratedDashboardArtifacts,
   saveMessage,
+  searchMessages,
   streamAgUiChatReply,
   suggestChatTitle,
   updateChatTitle,
@@ -18,6 +19,7 @@ import {
 
 export async function chatRoutes(app: FastifyInstance) {
   app.get('/chats', listChats);
+  app.get('/chats/search', searchMessages);
   app.post('/chats', createChat);
   app.patch('/chats/:chatId', updateChatTitle);
   app.post('/chats/:chatId/title/suggest', suggestChatTitle);

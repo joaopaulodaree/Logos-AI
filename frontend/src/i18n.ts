@@ -122,6 +122,10 @@ type TranslationKey =
   | 'login.emailPlaceholder'
   | 'sidebar.createProjectFailed'
   | 'sidebar.removeProjectFailed'
+  | 'sidebar.searchPlaceholder'
+  | 'sidebar.searchNoResults'
+  | 'sidebar.searchError'
+  | 'sidebar.searchResultIn'
   | 'chat.activeProject'
   | 'chat.noProject'
   | 'chat.sourcesTab'
@@ -305,6 +309,10 @@ const ptBR: TranslationMap = {
   'sidebar.older': 'Mais antigos',
   'sidebar.createProjectFailed': 'Falha ao criar projeto.',
   'sidebar.removeProjectFailed': 'Falha ao remover projeto.',
+  'sidebar.searchPlaceholder': 'Buscar mensagens...',
+  'sidebar.searchNoResults': 'Nenhuma mensagem encontrada.',
+  'sidebar.searchError': 'Erro ao buscar mensagens.',
+  'sidebar.searchResultIn': 'em',
   'settings.title': 'Configurações',
   'settings.subtitle': 'Gerencie preferências, conta e conectores.',
   'settings.backToChat': 'Voltar para chat',
@@ -560,6 +568,10 @@ const enUS: TranslationMap = {
   'sidebar.older': 'Older',
   'sidebar.createProjectFailed': 'Failed to create project.',
   'sidebar.removeProjectFailed': 'Failed to remove project.',
+  'sidebar.searchPlaceholder': 'Search messages...',
+  'sidebar.searchNoResults': 'No messages found.',
+  'sidebar.searchError': 'Error searching messages.',
+  'sidebar.searchResultIn': 'in',
   'settings.title': 'Settings',
   'settings.subtitle': 'Manage preferences, account, and connectors.',
   'settings.backToChat': 'Back to chat',
