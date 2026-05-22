@@ -20,28 +20,21 @@ function getPool() {
   return pool;
 }
 
-function convertPlaceholders(sql: string) {
-  let index = 0;
-  return sql.replace(/\?/g, () => `$${++index}`);
-}
-
 export const db = {
   prepare(sql: string) {
-    const pgSql = convertPlaceholders(sql);
-
     return {
       async get<T extends QueryResultRow = QueryResultRow>(...params: unknown[]) {
-        const result = await getPool().query<T>(pgSql, params);
+        const result = await getPool().query<T>(sql, params);
         return result.rows[0];
       },
 
       async all<T extends QueryResultRow = QueryResultRow>(...params: unknown[]) {
-        const result = await getPool().query<T>(pgSql, params);
+        const result = await getPool().query<T>(sql, params);
         return result.rows;
       },
 
       async run(...params: unknown[]) {
-        return getPool().query(pgSql, params);
+        return getPool().query(sql, params);
       },
     };
   },
@@ -217,6 +210,11 @@ export async function initializeDatabase() {
     await db.query(`
       ALTER TABLE user_settings
       ADD COLUMN IF NOT EXISTS ai_provider TEXT NOT NULL DEFAULT 'groq';
+    `);
+
+    await db.query(`
+      ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS source_instructions TEXT;
     `);
 
     await db.query(`

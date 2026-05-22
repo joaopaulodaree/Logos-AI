@@ -23,6 +23,13 @@ class AgUiEventType(str, Enum):
     RUN_ERROR = "RUN_ERROR"
 
 
+class ProjectSource(AliasedModel):
+    id: str
+    name: str
+    mime_type: str = Field(alias="mimeType")
+    extracted_text: str | None = Field(default=None, alias="extractedText")
+
+
 class ChatEnrichedMessage(AliasedModel):
     id: str | None = None
     role: Literal["system", "user", "assistant", "tool"]
@@ -40,6 +47,7 @@ class ChatContext(AliasedModel):
     tavily_api_key: str | None = Field(default=None, alias="tavilyApiKey")
     metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")
     messages: list[ChatEnrichedMessage] = Field(default_factory=list)
+    project_sources: list[ProjectSource] = Field(default_factory=list, alias="projectSources")
 
 
 class ChatAgentRunRequest(AliasedModel):

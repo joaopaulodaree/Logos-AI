@@ -34,7 +34,7 @@ async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise
 
 async function getUserAuthRow(userId: string) {
   return db
-    .prepare('SELECT id, password_hash FROM users WHERE id = ?')
+    .prepare('SELECT id, password_hash FROM users WHERE id = $1')
     .get<{ id: string; password_hash: string }>(userId);
 }
 
@@ -59,7 +59,7 @@ export async function changePassword(request: FastifyRequest, reply: FastifyRepl
 
   const nextPasswordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   await db
-    .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+    .prepare('UPDATE users SET password_hash = $1 WHERE id = $2')
     .run(nextPasswordHash, user.id);
 
   return reply.send({ success: true });
@@ -85,7 +85,7 @@ export async function deleteAccount(request: FastifyRequest, reply: FastifyReply
   }
 
   const deleted = await db
-    .prepare('DELETE FROM users WHERE id = ? RETURNING id')
+    .prepare('DELETE FROM users WHERE id = $1 RETURNING id')
     .get<{ id: string }>(user.id);
 
   if (!deleted) {

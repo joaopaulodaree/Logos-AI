@@ -21,7 +21,10 @@ TOOL_USE_GUIDANCE = (
     "- Metabase tools: user asks for dashboard, card, or database data from Metabase. "
     "Use search_metabase / list_* to discover ids before calling get_dashboard or get_card. "
     "Do not invent ids. Do not create or edit anything. "
-    "If Metabase is not configured, tell the user to open Configurações > Conectores."
+    "If Metabase is not configured, tell the user to open Configurações > Conectores.\n"
+    "- read_project_source: use quando o usuário pedir para analisar, referenciar ou usar um arquivo do projeto. "
+    "Você pode chamar esta tool múltiplas vezes para ler fontes diferentes. "
+    "Só chame read_project_source se há fontes de projeto disponíveis no contexto."
 )
 
 CHAT_TOOL_DEFINITIONS: list[dict] = [
@@ -199,6 +202,27 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                     },
                 },
                 "required": ["user_question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_project_source",
+            "description": (
+                "Lê o conteúdo completo de uma fonte do projeto pelo seu ID. "
+                "Use quando o usuário pedir para analisar, referenciar ou usar um arquivo do projeto. "
+                "Você pode chamar esta tool múltiplas vezes para ler fontes diferentes."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "source_id": {
+                        "type": "string",
+                        "description": "ID da fonte a ser lida (campo 'id' listado nas fontes do projeto)",
+                    }
+                },
+                "required": ["source_id"],
             },
         },
     },

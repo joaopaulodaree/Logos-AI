@@ -10,6 +10,7 @@ from chat.agent import (
     _build_model_messages,
     _extract_image_from_messages,
     _last_user_message_has_image,
+    _project_source_attachments,
     _should_disable_tools_for_message,
     stream_chat_reply,
 )
@@ -307,3 +308,295 @@ def test_image_stripped_from_model_messages_after_analyze_plot():
             ), "image_url should be stripped before the follow-up LLM call"
 
     assert events[-1]["type"] == "RUN_FINISHED"
+
+
+# ── read_project_source tests ────────────────────────────────────────────────
+
+
+def _request_with_sources(content: str = "leia o arquivo") -> ChatAgentRunRequest:
+    return ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectContext": (
+                    "Projeto ativo: Teste\n"
+                    "<project_sources_list>\n"
+                    "[Fonte]\nid: src-1\nnome: dados.csv\ntipo: text/csv\n"
+                    "</project_sources_list>"
+                ),
+                "projectSources": [
+                    {
+                        "id": "src-1",
+                        "name": "dados.csv",
+                        "mimeType": "text/csv",
+                        "extractedText": "col1,col2\n1,2\n3,4",
+                    }
+                ],
+                "messages": [{"role": "user", "content": content}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+
+def test_build_model_messages_includes_project_context_when_sources_present():
+    """Quando há project_sources, _build_model_messages deve incluir o project_context no system prompt."""
+    request = _request_with_sources()
+    messages = _build_model_messages(request)
+    system_contents = " ".join(m["content"] for m in messages if m["role"] == "system")
+    assert "Projeto ativo" in system_contents or "project_sources_list" in system_contents
+
+
+def test_read_project_source_resolves_without_calling_coordinator():
+    """read_project_source deve ser resolvida diretamente no chat agent, sem chamar o coordinator."""
+    request = _request_with_sources("leia o arquivo dados.csv")
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "read_project_source", '{"source_id": "src-1"}')
+        yield _tool_chunk("tc1", "", "")
+
+    async def second_stream():
+        yield _text_chunk("O arquivo contém 2 linhas de dados.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        return second_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client), patch(
+        "chat.agent.run_coordinator", new_callable=AsyncMock
+    ) as run_coord:
+        events = asyncio.run(_collect_events(request))
+
+    run_coord.assert_not_called()
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 1
+
+
+def test_read_project_source_returns_extracted_text_for_valid_id():
+    """read_project_source deve retornar o extractedText da fonte com o id correto."""
+    request = _request_with_sources()
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "read_project_source", '{"source_id": "src-1"}')
+        yield _tool_chunk("tc1", "", "")
+
+    async def second_stream():
+        yield _text_chunk("Ok.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        return second_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 1
+    result = json.loads(tool_result_events[0]["content"])
+    assert "col1,col2" in result.get("content", "")
+    assert result.get("source_name") == "dados.csv"
+
+
+def test_read_project_source_returns_error_for_invalid_id():
+    """read_project_source deve retornar erro descritivo quando source_id não existe."""
+    request = _request_with_sources()
+
+    async def first_stream():
+        yield _tool_chunk("tc2", "read_project_source", '{"source_id": "nao-existe"}')
+        yield _tool_chunk("tc2", "", "")
+
+    async def second_stream():
+        yield _text_chunk("Não encontrei.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        return second_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 1
+    result = json.loads(tool_result_events[0]["content"])
+    assert "error" in result
+
+
+def test_read_project_source_called_multiple_times_reads_different_sources():
+    """O LLM deve poder chamar read_project_source múltiplas vezes para fontes diferentes."""
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectSources": [
+                    {"id": "src-a", "name": "a.csv", "mimeType": "text/csv", "extractedText": "dados A"},
+                    {"id": "src-b", "name": "b.txt", "mimeType": "text/plain", "extractedText": "regras B"},
+                ],
+                "messages": [{"role": "user", "content": "compare os dois arquivos"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    async def first_stream():
+        yield _tool_chunk("tc-a", "read_project_source", '{"source_id": "src-a"}')
+        yield _tool_chunk("tc-a", "", "")
+
+    async def second_stream():
+        yield _tool_chunk("tc-b", "read_project_source", '{"source_id": "src-b"}')
+        yield _tool_chunk("tc-b", "", "")
+
+    async def third_stream():
+        yield _text_chunk("Comparação feita.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        if call_count == 2:
+            return second_stream()
+        return third_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 2
+
+    result_a = json.loads(tool_result_events[0]["content"])
+    result_b = json.loads(tool_result_events[1]["content"])
+    assert "dados A" in result_a.get("content", "")
+    assert "regras B" in result_b.get("content", "")
+
+
+def test_read_project_source_returns_error_when_no_extracted_text():
+    """read_project_source deve retornar erro quando a fonte não tem texto extraído (ex: imagem sem OCR)."""
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectSources": [
+                    {"id": "img-1", "name": "foto.jpg", "mimeType": "image/jpeg"},
+                ],
+                "messages": [{"role": "user", "content": "leia a foto"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "read_project_source", '{"source_id": "img-1"}')
+        yield _tool_chunk("tc1", "", "")
+
+    async def second_stream():
+        yield _text_chunk("Não consigo ler.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        return second_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 1
+    result = json.loads(tool_result_events[0]["content"])
+    assert "error" in result
+
+
+def test_project_source_attachments_extracted_from_model_messages() -> None:
+    """read_project_source results must be forwarded to generate_plot as synthetic attachments."""
+    model_messages = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "tc-rps-1",
+                    "type": "function",
+                    "function": {"name": "read_project_source", "arguments": json.dumps({"source_id": "src-1"})},
+                }
+            ],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "tc-rps-1",
+            "content": json.dumps({
+                "source_name": "vendas.csv",
+                "mime_type": "text/csv",
+                "content": "Produto,Vendas 2022,Vendas 2023\nNotebook,520,680\nSmartphone,910,1050",
+            }),
+        },
+    ]
+
+    attachments = _project_source_attachments(model_messages)
+
+    assert len(attachments) == 1
+    att = attachments[0]
+    assert att.name == "vendas.csv"
+    assert att.mime_type == "text/csv"
+    assert att.processing_status == "ready"
+    assert "Produto" in att.extracted_text
+
+
+def test_project_source_attachments_empty_when_no_read_project_source_call() -> None:
+    model_messages = [
+        {"role": "user", "content": "gere um grafico"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "tc-1", "type": "function", "function": {"name": "generate_plot", "arguments": "{}"}}
+        ]},
+    ]
+    assert _project_source_attachments(model_messages) == []
+

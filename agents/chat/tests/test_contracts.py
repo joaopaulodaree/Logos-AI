@@ -32,6 +32,61 @@ class TestChatContextAliases:
         assert context.project_context is None
         assert context.user_instructions is None
 
+    def test_context_project_sources_defaults_to_empty_list(self):
+        """ChatContext sem projectSources deve ter lista vazia."""
+        context = ChatContext.model_validate({"chatId": "c1", "userId": "u1"})
+        assert context.project_sources == []
+
+    def test_context_accepts_project_sources_via_alias(self):
+        """ChatContext deve aceitar projectSources (camelCase) e mapear para project_sources."""
+        context = ChatContext.model_validate({
+            "chatId": "c1",
+            "userId": "u1",
+            "projectSources": [
+                {
+                    "id": "src-1",
+                    "name": "vendas.csv",
+                    "mimeType": "text/csv",
+                    "extractedText": "col1,col2\n1,2",
+                }
+            ],
+        })
+        assert len(context.project_sources) == 1
+        source = context.project_sources[0]
+        assert source.id == "src-1"
+        assert source.name == "vendas.csv"
+        assert source.mime_type == "text/csv"
+        assert source.extracted_text == "col1,col2\n1,2"
+
+    def test_context_project_source_extracted_text_can_be_none(self):
+        """ProjectSource deve aceitar extractedText nulo."""
+        context = ChatContext.model_validate({
+            "chatId": "c1",
+            "userId": "u1",
+            "projectSources": [
+                {
+                    "id": "src-2",
+                    "name": "imagem.png",
+                    "mimeType": "image/png",
+                }
+            ],
+        })
+        assert context.project_sources[0].extracted_text is None
+
+    def test_context_accepts_multiple_project_sources(self):
+        """ChatContext deve aceitar múltiplas fontes."""
+        context = ChatContext.model_validate({
+            "chatId": "c1",
+            "userId": "u1",
+            "projectSources": [
+                {"id": "s1", "name": "a.csv", "mimeType": "text/csv", "extractedText": "data"},
+                {"id": "s2", "name": "b.txt", "mimeType": "text/plain", "extractedText": "rules"},
+            ],
+        })
+        assert len(context.project_sources) == 2
+        assert context.project_sources[0].id == "s1"
+        assert context.project_sources[1].id == "s2"
+
 
 class TestChatEnrichedMessage:
     def test_chat_enriched_message_accepts_list_content(self):
@@ -97,3 +152,21 @@ class TestChatAgentRunRequest:
         assert request.ai_config.api_key == "sk-test"
         assert request.ai_config.model == "gpt-4"
         assert request.ai_config.base_url == "https://api.openai.com/v1"
+
+    def test_request_propagates_project_sources_to_context(self):
+        """ChatAgentRunRequest deve propagar projectSources para context.project_sources."""
+        request = ChatAgentRunRequest.model_validate({
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectSources": [
+                    {"id": "src-1", "name": "dados.csv", "mimeType": "text/csv", "extractedText": "a,b\n1,2"},
+                ],
+            },
+        })
+        assert len(request.context.project_sources) == 1
+        assert request.context.project_sources[0].id == "src-1"
+        assert request.context.project_sources[0].extracted_text == "a,b\n1,2"

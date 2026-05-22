@@ -126,3 +126,35 @@ def test_load_dataframe_raises_no_data_for_empty_prompt_and_no_eligible_attachme
 
     assert exc_info.value.error.code == "NO_DATA"
     assert exc_info.value.error.recoverable is True
+
+
+def test_load_dataframe_rejects_bullet_point_data_without_numeric_columns() -> None:
+    # LLM-formatted bullet points must not be misidentified as inline CSV.
+    # Each line has commas but no actual numeric column after CSV parsing.
+    prompt = (
+        "Generate a bar chart with:\n"
+        "- Notebook: 2022=520, 2023=680\n"
+        "- Smartphone: 2022=910, 2023=1050\n"
+        "- Tablet: 2022=280, 2023=310\n"
+    )
+    with pytest.raises(PlotDataError) as exc_info:
+        load_dataframe(_request(prompt))
+
+    assert exc_info.value.error.code == "NO_DATA"
+
+
+def test_load_dataframe_uses_attachment_when_prompt_has_no_numeric_inline_data() -> None:
+    # Synthetic project-source attachment must be used when inline parsing yields no numeric data.
+    prompt = (
+        "Generate a grouped bar chart comparing sales of 2022 and 2023 per product.\n"
+        "- Notebook: 2022=520, 2023=680\n"
+    )
+    result = load_dataframe(
+        _request(
+            prompt,
+            [_attachment("project-source-vendas.csv", "vendas.csv", "Produto,Vendas 2022,Vendas 2023\nNotebook,520,680\nSmartphone,910,1050")],
+        )
+    )
+
+    assert result.source_type == "attachment"
+    assert list(result.dataframe.columns) == ["Produto", "Vendas 2022", "Vendas 2023"]

@@ -128,7 +128,7 @@ function toAttachmentSummary(row: AttachmentSummaryRow): AttachmentSummary {
 
 export async function chatBelongsToUser(chatId: string, userId: string) {
   const chat = await db
-    .prepare('SELECT id FROM chats WHERE id = ? AND user_id = ?')
+    .prepare('SELECT id FROM chats WHERE id = $1 AND user_id = $2')
     .get<{ id: string }>(chatId, userId);
 
   return Boolean(chat);
@@ -160,7 +160,7 @@ export async function createAttachment(input: CreateAttachmentInput): Promise<At
         processing_error,
         created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'db', ?, ?, ?, ?, ?)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'db', $8, $9, $10, $11, $12)
       RETURNING
         id,
         chat_id,
@@ -215,9 +215,9 @@ export async function listChatAttachments(
         attachments.created_at
       FROM attachments
       INNER JOIN chats ON chats.id = attachments.chat_id
-      WHERE attachments.chat_id = ?
-        AND attachments.user_id = ?
-        AND chats.user_id = ?
+      WHERE attachments.chat_id = $1
+        AND attachments.user_id = $2
+        AND chats.user_id = $3
       ORDER BY attachments.created_at ASC`
     )
     .all<AttachmentSummaryRow>(chatId, userId, userId);
@@ -275,9 +275,9 @@ export async function linkAttachmentsToMessage(
       `SELECT messages.id
        FROM messages
        INNER JOIN chats ON chats.id = messages.chat_id
-       WHERE messages.id = ?
-         AND messages.chat_id = ?
-         AND chats.user_id = ?`
+       WHERE messages.id = $1
+         AND messages.chat_id = $2
+         AND chats.user_id = $3`
     )
     .get<{ id: string }>(messageId, chatId, userId);
 
@@ -294,7 +294,7 @@ export async function linkAttachmentsToMessage(
     await db
       .prepare(
         `INSERT INTO message_attachments (message_id, attachment_id, position)
-         VALUES (?, ?, ?)
+         VALUES ($1, $2, $3)
          ON CONFLICT(message_id, attachment_id)
          DO UPDATE SET position = excluded.position`
       )
@@ -323,10 +323,10 @@ export async function getMessageAttachments(
       INNER JOIN attachments ON attachments.id = message_attachments.attachment_id
       INNER JOIN messages ON messages.id = message_attachments.message_id
       INNER JOIN chats ON chats.id = messages.chat_id
-      WHERE messages.chat_id = ?
-        AND attachments.chat_id = ?
-        AND attachments.user_id = ?
-        AND chats.user_id = ?
+      WHERE messages.chat_id = $1
+        AND attachments.chat_id = $2
+        AND attachments.user_id = $3
+        AND chats.user_id = $4
       ORDER BY messages.created_at ASC, message_attachments.position ASC`
     )
     .all<AttachmentSummaryRow>(chatId, chatId, userId, userId);
@@ -539,10 +539,10 @@ export async function getAttachmentForDownload(
         attachments.content
       FROM attachments
       INNER JOIN chats ON chats.id = attachments.chat_id
-      WHERE attachments.id = ?
-        AND attachments.chat_id = ?
-        AND attachments.user_id = ?
-        AND chats.user_id = ?`
+      WHERE attachments.id = $1
+        AND attachments.chat_id = $2
+        AND attachments.user_id = $3
+        AND chats.user_id = $4`
     )
     .get<AttachmentSummaryRow & { content: Buffer }>(attachmentId, chatId, userId, userId);
 

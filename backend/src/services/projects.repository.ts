@@ -10,6 +10,7 @@ export type ProjectRecord = {
   updatedAt: string;
   chatCount?: number;
   sourceCount?: number;
+  sourceInstructions?: string;
 };
 
 export type ProjectSourceRecord = {
@@ -47,6 +48,7 @@ type ProjectRow = {
   updated_at: string | Date;
   chat_count?: string | number;
   source_count?: string | number;
+  source_instructions?: string | null;
 };
 
 type ProjectSourceRow = {
@@ -80,6 +82,7 @@ function toProjectRecord(row: ProjectRow): ProjectRecord {
       row.chat_count === undefined ? undefined : Number(row.chat_count),
     sourceCount:
       row.source_count === undefined ? undefined : Number(row.source_count),
+    sourceInstructions: row.source_instructions ?? undefined,
   };
 }
 
@@ -116,7 +119,7 @@ function toProjectSourceSummary(row: ProjectSourceRow): ProjectSourceSummary {
 
 export async function projectBelongsToUser(projectId: string, userId: string) {
   const project = await db
-    .prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?')
+    .prepare('SELECT id FROM projects WHERE id = $1 AND user_id = $2')
     .get<{ id: string }>(projectId, userId);
 
   return Boolean(project);
@@ -138,7 +141,7 @@ export async function listProjects(userId: string) {
         ON chats.project_id = projects.id
       LEFT JOIN project_sources
         ON project_sources.project_id = projects.id
-      WHERE projects.user_id = ?
+      WHERE projects.user_id = $1
       GROUP BY projects.id
       ORDER BY projects.updated_at DESC, projects.created_at DESC`
     )
@@ -154,7 +157,7 @@ export async function createProject(userId: string, name: string) {
   const row = await db
     .prepare(
       `INSERT INTO projects (id, user_id, name, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING id, user_id, name, created_at, updated_at`
     )
     .get<ProjectRow>(id, userId, name, now, now);
@@ -170,16 +173,16 @@ export async function deleteProject(projectId: string, userId: string) {
   await db
     .prepare(
       `DELETE FROM chats
-       WHERE project_id = ?
-         AND user_id = ?`
+       WHERE project_id = $1
+         AND user_id = $2`
     )
     .run(projectId, userId);
 
   const row = await db
     .prepare(
       `DELETE FROM projects
-       WHERE id = ?
-         AND user_id = ?
+       WHERE id = $1
+         AND user_id = $2
        RETURNING id`
     )
     .get<{ id: string }>(projectId, userId);
@@ -189,7 +192,7 @@ export async function deleteProject(projectId: string, userId: string) {
 
 export async function touchProject(projectId: string) {
   await db
-    .prepare('UPDATE projects SET updated_at = ? WHERE id = ?')
+    .prepare('UPDATE projects SET updated_at = $1 WHERE id = $2')
     .run(new Date().toISOString(), projectId);
 }
 
@@ -229,7 +232,7 @@ export async function createProjectSource(input: {
         processing_error,
         created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'db', ?, ?, ?, ?, ?)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'db', $8, $9, $10, $11, $12)
       RETURNING
         id,
         project_id,
@@ -286,8 +289,8 @@ export async function listProjectSources(projectId: string, userId: string) {
         processing_error,
         created_at
       FROM project_sources
-      WHERE project_id = ?
-        AND user_id = ?
+      WHERE project_id = $1
+        AND user_id = $2
       ORDER BY created_at ASC`
     )
     .all<ProjectSourceRow>(projectId, userId);
@@ -317,9 +320,9 @@ export async function getProjectSourceForDownload(
         processing_error,
         created_at
       FROM project_sources
-      WHERE project_id = ?
-        AND user_id = ?
-        AND id = ?`
+      WHERE project_id = $1
+        AND user_id = $2
+        AND id = $3`
     )
     .get<ProjectSourceRow>(projectId, userId, sourceId);
 
@@ -330,9 +333,9 @@ export async function deleteProjectSource(projectId: string, userId: string, sou
   const row = await db
     .prepare(
       `DELETE FROM project_sources
-       WHERE project_id = ?
-         AND user_id = ?
-         AND id = ?
+       WHERE project_id = $1
+         AND user_id = $2
+         AND id = $3
        RETURNING id`
     )
     .get<{ id: string }>(projectId, userId, sourceId);
@@ -345,14 +348,14 @@ export async function deleteProjectSource(projectId: string, userId: string, sou
 export async function getProjectContextForChat(chatId: string, userId: string) {
   const project = await db
     .prepare(
-      `SELECT projects.id, projects.name
+      `SELECT projects.id, projects.name, projects.source_instructions
        FROM chats
        INNER JOIN projects ON projects.id = chats.project_id
-       WHERE chats.id = ?
-         AND chats.user_id = ?
-         AND projects.user_id = ?`
+       WHERE chats.id = $1
+         AND chats.user_id = $2
+         AND projects.user_id = $3`
     )
-    .get<{ id: string; name: string }>(chatId, userId, userId);
+    .get<{ id: string; name: string; source_instructions: string | null }>(chatId, userId, userId);
 
   if (!project) {
     return null;
@@ -369,20 +372,38 @@ export async function getProjectContextForChat(chatId: string, userId: string) {
         extension,
         size_bytes,
         storage_kind,
-        content,
         extracted_text,
         processing_status,
         processing_error,
         created_at
       FROM project_sources
-      WHERE project_id = ?
-        AND user_id = ?
+      WHERE project_id = $1
+        AND user_id = $2
       ORDER BY created_at ASC`
     )
-    .all<ProjectSourceRow>(project.id, userId);
+    .all<Omit<ProjectSourceRow, 'content'> & { content?: Buffer }>(project.id, userId);
 
   return {
-    project,
-    sources: rows.map(toProjectSourceRecord),
+    project: { id: project.id, name: project.name },
+    sourceInstructions: project.source_instructions ?? undefined,
+    sources: rows.map((row) => toProjectSourceRecord({ ...row, content: row.content ?? Buffer.alloc(0) })),
   };
+}
+
+export async function updateProjectInstructions(
+  projectId: string,
+  userId: string,
+  instructions: string
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `UPDATE projects
+       SET source_instructions = $1, updated_at = $2
+       WHERE id = $3
+         AND user_id = $4
+       RETURNING id`
+    )
+    .get<{ id: string }>(instructions, new Date().toISOString(), projectId, userId);
+
+  return Boolean(row);
 }

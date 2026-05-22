@@ -205,7 +205,9 @@ def _delimited_blocks(text: str, delimiter: str) -> list[str]:
 
 
 def _is_usable(dataframe: pd.DataFrame | None) -> bool:
-    return dataframe is not None and len(dataframe.index) >= 1 and len(dataframe.columns) >= 2
+    if dataframe is None or len(dataframe.index) < 1 or len(dataframe.columns) < 2:
+        return False
+    return any(pd.api.types.is_numeric_dtype(dataframe[col]) for col in dataframe.columns)
 
 
 def _no_data(cause: str) -> PlotDataError:

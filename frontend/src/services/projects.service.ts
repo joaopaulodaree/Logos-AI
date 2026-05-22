@@ -11,6 +11,7 @@ export interface Project {
   updatedAt: string;
   chatCount?: number;
   sourceCount?: number;
+  sourceInstructions?: string;
 }
 
 export interface ProjectSource {
@@ -114,5 +115,15 @@ export async function deleteProjectSource(
 ): Promise<{ success: boolean }> {
   return apiFetch<{ success: boolean }>(`/projects/${projectId}/sources/${sourceId}`, {
     method: 'DELETE',
+  });
+}
+
+export async function updateProjectInstructions(
+  projectId: string,
+  instructions: string
+): Promise<{ success: boolean }> {
+  return apiFetch<{ success: boolean }>(`/projects/${projectId}/instructions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ instructions }),
   });
 }

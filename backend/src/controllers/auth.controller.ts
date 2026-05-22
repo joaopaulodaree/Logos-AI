@@ -34,7 +34,7 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
 
   // Check if email already exists
   const existingEmail = await db
-    .prepare('SELECT id FROM users WHERE email = ?')
+    .prepare('SELECT id FROM users WHERE email = $1')
     .get(email);
   if (existingEmail) {
     return reply.status(409).send({ error: 'Este email já está em uso.' });
@@ -42,7 +42,7 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
 
   // Check if name already exists
   const existingName = await db
-    .prepare('SELECT id FROM users WHERE name = ?')
+    .prepare('SELECT id FROM users WHERE name = $1')
     .get(name);
   if (existingName) {
     return reply.status(409).send({ error: 'Este nome de usuário já está em uso.' });
@@ -53,12 +53,12 @@ export async function register(request: FastifyRequest, reply: FastifyReply) {
   const now = new Date().toISOString();
 
   await db.prepare(
-    'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)'
+    'INSERT INTO users (id, name, email, password_hash, created_at) VALUES ($1, $2, $3, $4, $5)'
   ).run(id, name, email, password_hash, now);
 
   // Create default settings for user
   await db.prepare(
-    'INSERT INTO user_settings (user_id, theme, language, ai_provider, instructions, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO user_settings (user_id, theme, language, ai_provider, instructions, updated_at) VALUES ($1, $2, $3, $4, $5, $6)'
   ).run(id, DEFAULT_THEME, DEFAULT_LANGUAGE, DEFAULT_AI_PROVIDER, '', now);
 
   // Seed default prompt templates (best-effort — failure does not block signup)
@@ -89,7 +89,7 @@ export async function login(request: FastifyRequest, reply: FastifyReply) {
   const { email, password } = parsed.data;
 
   const user = await db
-    .prepare('SELECT * FROM users WHERE email = ?')
+    .prepare('SELECT * FROM users WHERE email = $1')
     .get(email) as
     | { id: string; name: string; email: string; password_hash: string; created_at: string }
     | undefined;
@@ -134,7 +134,7 @@ export async function getMe(request: FastifyRequest, reply: FastifyReply) {
   const payload = request.user as { id: string; name: string; email: string };
 
   const user = await db
-    .prepare('SELECT id, name, email, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, created_at FROM users WHERE id = $1')
     .get(payload.id) as
     | { id: string; name: string; email: string; created_at: string }
     | undefined;

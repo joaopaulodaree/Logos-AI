@@ -65,7 +65,7 @@ async function upsertConnectorConfig(
   await db
     .prepare(
       `INSERT INTO connectors (id, user_id, provider, name, config, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT(user_id, provider, name)
        DO UPDATE SET config = excluded.config, status = excluded.status, updated_at = excluded.updated_at`
     )
@@ -97,7 +97,7 @@ export async function listUserConnectors(userId: string): Promise<ConnectorRecor
     .prepare(
       `SELECT id, user_id, provider, name, config, status, created_at, updated_at
        FROM connectors
-       WHERE user_id = ?
+       WHERE user_id = $1
        ORDER BY updated_at DESC`
     )
     .all(userId);
@@ -123,7 +123,7 @@ export async function getUserConnector(
     .prepare(
       `SELECT id, user_id, provider, name, config, status, created_at, updated_at
        FROM connectors
-       WHERE user_id = ? AND provider = ? AND name = ?`
+       WHERE user_id = $1 AND provider = $2 AND name = $3`
     )
     .get(userId, provider, name);
 
@@ -164,7 +164,7 @@ export async function saveMetabaseConnectorBasics(
 
 export async function deleteMetabaseConnector(userId: string, name = 'Metabase') {
   await db
-    .prepare('DELETE FROM connectors WHERE user_id = ? AND provider = ? AND name = ?')
+    .prepare('DELETE FROM connectors WHERE user_id = $1 AND provider = $2 AND name = $3')
     .run(userId, 'metabase', name);
 }
 
@@ -189,7 +189,7 @@ export async function saveTavilyConnector(
 
 export async function deleteTavilyConnector(userId: string) {
   await db
-    .prepare('DELETE FROM connectors WHERE user_id = ? AND provider = ? AND name = ?')
+    .prepare('DELETE FROM connectors WHERE user_id = $1 AND provider = $2 AND name = $3')
     .run(userId, 'tavily', 'Tavily');
 }
 
