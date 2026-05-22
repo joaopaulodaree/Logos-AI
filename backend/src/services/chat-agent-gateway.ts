@@ -11,7 +11,7 @@ function getChatAgentUrl(): string {
 }
 
 export async function classifyIntentAgent(body: unknown): Promise<Response> {
-  const timeoutMs = 8_000;
+  const timeoutMs = 20_000;
   try {
     return await fetch(`${getChatAgentBase()}/agents/chat/classify-intent`, {
       method: 'POST',
