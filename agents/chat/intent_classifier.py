@@ -9,7 +9,7 @@ from chat.contracts import ClassifyIntentResponse, PlanningStep
 
 _MAX_PLANNING_STEPS = 8
 _CLASSIFY_TIMEOUT_SECS = 5.0
-_CLASSIFY_MODEL = "gpt-4o-mini"
+_CLASSIFY_MODEL_FALLBACK = "meta-llama/llama-4-scout-17b-16e-instruct"
 
 _SYSTEM_PROMPT_PT = (
     "Você é um classificador de intenção. "
@@ -44,10 +44,11 @@ async def classify_planning_intent(
     message: str,
     locale: str,
     client: AsyncOpenAI,
+    model: str = _CLASSIFY_MODEL_FALLBACK,
 ) -> ClassifyIntentResponse:
     try:
         completion = await client.chat.completions.create(
-            model=_CLASSIFY_MODEL,
+            model=model,
             messages=[
                 {"role": "system", "content": _system_prompt(locale)},
                 {"role": "user", "content": message},

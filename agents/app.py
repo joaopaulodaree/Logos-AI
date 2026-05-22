@@ -383,8 +383,14 @@ async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
 @app.post("/agents/chat/classify-intent", response_model_by_alias=True)
 async def classify_intent_endpoint(request: ClassifyIntentRequest) -> ClassifyIntentResponse:
     from openai import AsyncOpenAI
-    client = AsyncOpenAI()
-    return await classify_planning_intent(request.message, request.locale, client)
+    from shared.ai_provider_config import get_ai_provider_config
+    config = get_ai_provider_config(request.ai_provider)
+    client = AsyncOpenAI(
+        api_key=config.api_key,
+        base_url=config.base_url,
+        default_headers=config.default_headers or {},
+    )
+    return await classify_planning_intent(request.message, request.locale, client, model=config.model)
 
 
 @app.post("/agents/chat/run")

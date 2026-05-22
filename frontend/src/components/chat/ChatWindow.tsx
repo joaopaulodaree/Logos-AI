@@ -1083,7 +1083,7 @@ export function ChatWindow() {
           });
       }
 
-      const proposal = await classifyIntent(userContent, language);
+      const proposal = await classifyIntent(userContent, language, selectedProvider);
       if (proposal) {
         setPendingPlanState({
           proposal,

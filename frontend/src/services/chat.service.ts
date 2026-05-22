@@ -53,6 +53,7 @@ export type PlanningProposal = {
 export async function classifyIntent(
   message: string,
   locale: string,
+  aiProvider?: string,
   options?: RequestInit,
 ): Promise<PlanningProposal | null> {
   try {
@@ -63,7 +64,7 @@ export async function classifyIntent(
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ message, locale }),
+      body: JSON.stringify({ message, locale, ...(aiProvider ? { aiProvider } : {}) }),
       ...options,
     });
     if (!res.ok) return null;

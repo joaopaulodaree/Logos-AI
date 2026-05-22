@@ -40,6 +40,7 @@ class PlanningStep(AliasedModel):
 class ClassifyIntentRequest(AliasedModel):
     message: str
     locale: str = "pt-BR"
+    ai_provider: str | None = Field(default=None, alias="aiProvider")
 
 
 class ClassifyIntentResponse(AliasedModel):

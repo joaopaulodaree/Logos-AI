@@ -910,6 +910,7 @@ export async function classifyIntent(request: FastifyRequest, reply: FastifyRepl
   const bodySchema = z.object({
     message: z.string().min(1),
     locale: z.string().default('pt-BR'),
+    aiProvider: z.string().optional(),
   });
 
   const parsed = bodySchema.safeParse(request.body);
@@ -918,7 +919,11 @@ export async function classifyIntent(request: FastifyRequest, reply: FastifyRepl
   }
 
   try {
-    const agentResponse = await classifyIntentAgent({ message: parsed.data.message, locale: parsed.data.locale });
+    const agentResponse = await classifyIntentAgent({
+      message: parsed.data.message,
+      locale: parsed.data.locale,
+      ...(parsed.data.aiProvider ? { aiProvider: parsed.data.aiProvider } : {}),
+    });
     const data = await agentResponse.json();
     return reply.status(agentResponse.ok ? 200 : 502).send(data);
   } catch {
