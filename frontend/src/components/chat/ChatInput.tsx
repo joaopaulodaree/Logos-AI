@@ -16,6 +16,8 @@ import type { AiProvider } from '../../types/settings';
 import { useVoiceInput, formatDuration } from '../../hooks/useVoiceInput';
 import type { PromptTemplate } from '../../hooks/usePromptTemplates';
 import { TemplateDropdown } from './TemplateDropdown';
+import { useFilePreview } from '../../hooks/useFilePreview';
+import type { PreviewData } from '../../hooks/useFilePreview';
 
 export type PendingAttachment = {
   localId: string;
@@ -92,6 +94,47 @@ function validateFile(file: File, language: ReturnType<typeof useAuth>['settings
   }
 
   return undefined;
+}
+
+function AttachmentPreview({ preview, name }: { preview: PreviewData | undefined; name: string }) {
+  if (!preview || preview.type === 'none' || preview.type === 'error') return null;
+
+  if (preview.type === 'image') {
+    return (
+      <img
+        className="attachment-preview-image"
+        src={preview.objectUrl}
+        alt={`preview ${name}`}
+      />
+    );
+  }
+
+  if (preview.type === 'csv') {
+    return (
+      <div className="attachment-preview-table-wrapper">
+        <table className="attachment-preview-table">
+          <thead>
+            <tr>
+              {preview.headers.map((h, i) => (
+                <th key={i}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {preview.rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 export function ChatInput({
@@ -313,6 +356,7 @@ export function ChatInput({
   };
 
   const hasValidAttachment = attachments.some((attachment) => attachment.status !== 'error');
+  const previews = useFilePreview(attachments);
 
   return (
     <div
@@ -324,31 +368,38 @@ export function ChatInput({
       {attachments.length > 0 && (
         <div className="attachment-staging-box" aria-label={t(language, 'chatinput.attachedFiles')}>
           <div className="attachment-chip-list">
-            {attachments.map((attachment) => (
-              <div
-                key={attachment.localId}
-                className={`attachment-chip ${attachment.status === 'error' ? 'error' : ''}`}
-                title={attachment.error ?? attachment.file.name}
-              >
-                {attachment.status === 'error' ? (
-                  <AlertCircle size={15} />
-                ) : (
-                  <FileText size={15} />
-                )}
-                <span className="attachment-chip-name">{attachment.file.name}</span>
-                <span className="attachment-chip-size">{formatFileSize(attachment.file.size)}</span>
-                <button
-                  type="button"
-                  className="attachment-remove-button"
-                  onClick={() => removeAttachment(attachment.localId)}
-                  disabled={isStreaming}
-                  title={t(language, 'chatinput.removeFile')}
-                  aria-label={`${t(language, 'chatinput.removeFile')} ${attachment.file.name}`}
+            {attachments.map((attachment) => {
+              const preview = previews.get(attachment.localId);
+              const hasPreview = preview && preview.type !== 'none' && preview.type !== 'error';
+              return (
+                <div
+                  key={attachment.localId}
+                  className={`attachment-chip ${attachment.status === 'error' ? 'error' : ''} ${hasPreview ? 'with-preview' : ''}`}
+                  title={attachment.error ?? attachment.file.name}
                 >
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
+                  <div className="attachment-chip-header">
+                    {attachment.status === 'error' ? (
+                      <AlertCircle size={15} />
+                    ) : (
+                      <FileText size={15} />
+                    )}
+                    <span className="attachment-chip-name">{attachment.file.name}</span>
+                    <span className="attachment-chip-size">{formatFileSize(attachment.file.size)}</span>
+                    <button
+                      type="button"
+                      className="attachment-remove-button"
+                      onClick={() => removeAttachment(attachment.localId)}
+                      disabled={isStreaming}
+                      title={t(language, 'chatinput.removeFile')}
+                      aria-label={`${t(language, 'chatinput.removeFile')} ${attachment.file.name}`}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <AttachmentPreview preview={preview} name={attachment.file.name} />
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
