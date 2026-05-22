@@ -1014,6 +1014,26 @@ function getStreamStatusLabel(type: string, toolName: string | undefined, langua
   }
 }
 
+export interface MessageSearchResult {
+  chat_id: string;
+  chat_title: string;
+  message_id: string;
+  role: string;
+  snippet: string;
+  created_at: string;
+}
+
+export async function searchMessages(q: string): Promise<MessageSearchResult[]> {
+  try {
+    const data = await apiFetch<{ results: MessageSearchResult[] }>(
+      `/chats/search?q=${encodeURIComponent(q)}`
+    );
+    return data.results;
+  } catch {
+    return [];
+  }
+}
+
 function formatToolName(toolName: string | undefined, language: UserLanguage) {
   const labels: Record<string, string> = {
     get_weather: t(language, 'tool.weather'),
