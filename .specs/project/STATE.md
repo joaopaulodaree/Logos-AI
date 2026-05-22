@@ -1,11 +1,18 @@
 # State
 
 **Last Updated:** 2026-05-22  
-**Current Work:** Implementar sidebar-search (AD-035). Spec + tasks prontos. Branch: `feat/sidebar-search`. Próximo passo: /tdd guiando T1→T7.
+**Current Work:** Preview de arquivo antes de enviar (AD-036) — implementado, 9 testes passando, inspeção visual manual em andamento. Branch: `feat/file-preview-before-send`. Próximo passo: commit + merge + retomar sidebar-search.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-036: Preview de arquivo client-side no ChatInput via hook `useFilePreview` (2026-05-22)
+
+**Decision:** Hook `useFilePreview(attachments: PendingAttachment[]): Map<string, PreviewData>` que gera preview client-side antes do envio. CSV: `file.text()` + `split(/\r?\n/)` + split por vírgula, máx 5 linhas de dados, cap 2MB. Imagem (png/jpg/jpeg): `URL.createObjectURL`. Stale-closure guard via flag `cancelled`. Cleanup via `revokeObjectURL`. Integrado em `ChatInput.tsx` como `AttachmentPreview` component; chips com preview ganham layout em coluna.
+**Reason:** Usuário não conseguia confirmar o conteúdo do arquivo antes de enviar — especialmente crítico para CSVs onde o nome não revela os dados. Zero dependência nova (split nativo suficiente para dados de TCC controlados).
+**Trade-off:** Split nativo quebra em CSVs com vírgulas dentro de campos entre aspas. Mitigação futura: trocar por `papaparse` em ~10 linhas. Encoding ISO-8859-1 (Excel PT-BR) não suportado — `file.text()` assume UTF-8.
+**Impact:** 2 novos arquivos (`useFilePreview.ts`, `useFilePreview.test.ts`), 2 modificados (`ChatInput.tsx`, `ChatInput.css`). 9 testes unitários. Nenhuma nova dependência.
 
 ### AD-035: Busca de mensagens no sidebar via tsvector + GIN + ts_headline() (2026-05-22)
 

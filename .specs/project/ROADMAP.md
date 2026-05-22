@@ -6,6 +6,26 @@
 
 ---
 
+## File Preview before Send
+
+**Goal:** Mostrar preview de CSV (tabela com primeiras 5 linhas) e imagem (thumbnail 80×80px) no staging box do ChatInput antes do envio.  
+**Status:** IMPLEMENTED — inspeção visual manual em andamento (2026-05-22)  
+**Design:** `~/.gstack/projects/joaopaulodaree-TCC/joaopaulodare-main-design-20260522-113225.md`  
+**Spec:** `.specs/features/file-preview/spec.md`  
+**Tasks:** `.specs/features/file-preview/tasks.md`  
+**Decision:** AD-036
+
+### Features
+
+**file-preview** - IMPLEMENTED
+
+- Hook `useFilePreview`: parse CSV client-side (split nativo, cap 2MB), blob URL para imagens, cleanup via `revokeObjectURL`, stale-closure guard
+- `AttachmentPreview` component: tabela scrollável para CSV, `<img>` 80×80px para imagens
+- Chips com preview em layout coluna; chips sem preview inalterados
+- 9 testes unitários — 9/9 passando
+
+---
+
 ## Sidebar Search
 
 **Goal:** Campo de busca no sidebar para encontrar mensagens antigas por palavras-chave, com snippet do trecho encontrado e navegação direta ao chat.  
