@@ -10,6 +10,7 @@ from chat.agent import (
     _build_model_messages,
     _extract_image_from_messages,
     _last_user_message_has_image,
+    _project_source_attachments,
     _should_disable_tools_for_message,
     stream_chat_reply,
 )
@@ -553,3 +554,49 @@ def test_read_project_source_returns_error_when_no_extracted_text():
     assert len(tool_result_events) == 1
     result = json.loads(tool_result_events[0]["content"])
     assert "error" in result
+
+
+def test_project_source_attachments_extracted_from_model_messages() -> None:
+    """read_project_source results must be forwarded to generate_plot as synthetic attachments."""
+    model_messages = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "tc-rps-1",
+                    "type": "function",
+                    "function": {"name": "read_project_source", "arguments": json.dumps({"source_id": "src-1"})},
+                }
+            ],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "tc-rps-1",
+            "content": json.dumps({
+                "source_name": "vendas.csv",
+                "mime_type": "text/csv",
+                "content": "Produto,Vendas 2022,Vendas 2023\nNotebook,520,680\nSmartphone,910,1050",
+            }),
+        },
+    ]
+
+    attachments = _project_source_attachments(model_messages)
+
+    assert len(attachments) == 1
+    att = attachments[0]
+    assert att.name == "vendas.csv"
+    assert att.mime_type == "text/csv"
+    assert att.processing_status == "ready"
+    assert "Produto" in att.extracted_text
+
+
+def test_project_source_attachments_empty_when_no_read_project_source_call() -> None:
+    model_messages = [
+        {"role": "user", "content": "gere um grafico"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "tc-1", "type": "function", "function": {"name": "generate_plot", "arguments": "{}"}}
+        ]},
+    ]
+    assert _project_source_attachments(model_messages) == []
+

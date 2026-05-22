@@ -8,7 +8,7 @@ from openai import APIStatusError, AsyncOpenAI
 
 from chat.contracts import AgUiEventType, ChatAgentRunRequest
 from coordinator.agent import run_coordinator
-from coordinator.contracts import CoordinatorContext, CoordinatorRunRequest
+from coordinator.contracts import CoordinatorAttachment, CoordinatorContext, CoordinatorRunRequest
 from shared.ai_provider_config import UserAiConfigOverride, get_ai_provider_config_with_override
 from shared.tool_definitions import CHAT_TOOL_DEFINITIONS, TOOL_USE_GUIDANCE
 
@@ -234,6 +234,52 @@ def _normalize_optional(value: str | None) -> str | None:
         return None
     normalized = value.strip()
     return normalized if normalized else None
+
+
+def _project_source_attachments(model_messages: list[dict]) -> list[CoordinatorAttachment]:
+    """Scan model_messages for read_project_source results and return them as synthetic attachments.
+
+    This ensures generate_plot always has access to the actual file content even when the LLM
+    reformats the data as bullet points or omits it entirely on retry.
+    """
+    source_tool_ids: set[str] = set()
+    for msg in model_messages:
+        if msg.get("role") != "assistant":
+            continue
+        for tc in msg.get("tool_calls") or []:
+            if tc.get("function", {}).get("name") == "read_project_source":
+                tc_id = tc.get("id", "")
+                if tc_id:
+                    source_tool_ids.add(tc_id)
+
+    if not source_tool_ids:
+        return []
+
+    attachments: list[CoordinatorAttachment] = []
+    for msg in model_messages:
+        if msg.get("role") != "tool" or msg.get("tool_call_id") not in source_tool_ids:
+            continue
+        try:
+            result = json.loads(msg.get("content", "{}"))
+            content = result.get("content", "")
+            if not content:
+                continue
+            name = result.get("source_name", "source")
+            mime = result.get("mime_type", "text/plain")
+            attachments.append(
+                CoordinatorAttachment.model_validate({
+                    "id": f"project-source-{name}",
+                    "name": name,
+                    "mimeType": mime,
+                    "sizeBytes": len(content.encode("utf-8")),
+                    "extractedText": content,
+                    "processingStatus": "ready",
+                })
+            )
+        except (json.JSONDecodeError, AttributeError):
+            pass
+
+    return attachments
 
 
 _GREETING_PATTERN = re.compile(
@@ -478,6 +524,12 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     continue
 
                 coordinator_request = _build_coordinator_request(request, tool_call, parsed_args)
+
+                if tool_name == "generate_plot":
+                    source_attachments = _project_source_attachments(model_messages)
+                    if source_attachments:
+                        coordinator_request.context.attachments.extend(source_attachments)
+
                 tool_result = await run_coordinator(coordinator_request)
                 tool_content = json.dumps(tool_result, ensure_ascii=False)
                 model_content = _model_content_for_tool_result(tool_name, tool_result)
