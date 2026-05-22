@@ -75,6 +75,38 @@ async def test_non_planning_message_returns_false():
 
 
 @pytest.mark.asyncio
+async def test_markdown_fence_wrapped_json_is_parsed():
+    """Llama/Groq models often return ```json ... ``` despite being told not to.
+
+    Regression test: before _strip_markdown_fence, json.loads failed on the fenced
+    output and the classifier silently returned isPlanning=False for every planning
+    request when running on Groq/Llama.
+    """
+    from chat.intent_classifier import classify_planning_intent
+
+    steps_payload = [
+        {"title": "Dia 1", "description": "Chegar e se instalar"},
+        {"title": "Dia 2", "description": "Pontos turísticos"},
+    ]
+    fenced = f"```json\n{json.dumps({'is_planning': True, 'steps': steps_payload})}\n```"
+
+    message = MagicMock()
+    message.content = fenced
+    choice = MagicMock()
+    choice.message = message
+    completion = MagicMock()
+    completion.choices = [choice]
+
+    client = MagicMock()
+    client.chat.completions.create = AsyncMock(return_value=completion)
+
+    result = await classify_planning_intent("Planeje uma viagem de 3 dias para São Paulo", "pt-BR", client)
+
+    assert result.is_planning is True
+    assert len(result.steps) == 2
+
+
+@pytest.mark.asyncio
 async def test_invalid_json_response_returns_false():
     """LLM retornando JSON malformado resulta em graceful degradation."""
     from chat.intent_classifier import classify_planning_intent

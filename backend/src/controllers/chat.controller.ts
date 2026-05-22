@@ -925,8 +925,12 @@ export async function classifyIntent(request: FastifyRequest, reply: FastifyRepl
       ...(parsed.data.aiProvider ? { aiProvider: parsed.data.aiProvider } : {}),
     });
     const data = await agentResponse.json();
+    if (!agentResponse.ok) {
+      request.log.warn({ status: agentResponse.status }, 'classify-intent agent returned error');
+    }
     return reply.status(agentResponse.ok ? 200 : 502).send(data);
-  } catch {
+  } catch (err) {
+    request.log.warn({ err }, 'classify-intent agent unreachable, returning fallback');
     return reply.status(200).send({ isPlanning: false, steps: [] });
   }
 }

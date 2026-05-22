@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import uuid
 
 from openai import AsyncOpenAI
 
 from chat.contracts import ClassifyIntentResponse, PlanningStep
+
+logger = logging.getLogger(__name__)
 
 _MAX_PLANNING_STEPS = 8
 _CLASSIFY_TIMEOUT_SECS = 5.0
@@ -35,9 +39,18 @@ _SYSTEM_PROMPT_EN = (
 
 _FALLBACK = ClassifyIntentResponse(is_planning=False, steps=[])
 
+_MARKDOWN_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```\s*$", re.DOTALL)
+
 
 def _system_prompt(locale: str) -> str:
     return _SYSTEM_PROMPT_EN if locale.startswith("en") else _SYSTEM_PROMPT_PT
+
+
+def _strip_markdown_fence(raw: str) -> str:
+    """Remove ```json ... ``` wrapper that some models add despite being told not to."""
+    stripped = raw.strip()
+    m = _MARKDOWN_FENCE_RE.match(stripped)
+    return m.group(1).strip() if m else stripped
 
 
 async def classify_planning_intent(
@@ -57,8 +70,10 @@ async def classify_planning_intent(
             timeout=_CLASSIFY_TIMEOUT_SECS,
         )
         raw = completion.choices[0].message.content or ""
+        raw = _strip_markdown_fence(raw)
         data = json.loads(raw)
-    except Exception:
+    except Exception as exc:
+        logger.warning("classify_planning_intent failed, returning fallback: %s", exc)
         return _FALLBACK
 
     if not data.get("is_planning"):
@@ -82,4 +97,5 @@ async def classify_planning_intent(
     if not steps:
         return _FALLBACK
 
+    logger.info("classify_planning_intent is_planning=True steps=%d model=%s", len(steps), model)
     return ClassifyIntentResponse(is_planning=True, steps=steps)
