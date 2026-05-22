@@ -380,7 +380,7 @@ async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
         return {"success": False, "message": "Coordinator service temporarily unavailable."}
 
 
-@app.post("/agents/chat/classify-intent")
+@app.post("/agents/chat/classify-intent", response_model_by_alias=True)
 async def classify_intent_endpoint(request: ClassifyIntentRequest) -> ClassifyIntentResponse:
     from openai import AsyncOpenAI
     client = AsyncOpenAI()
