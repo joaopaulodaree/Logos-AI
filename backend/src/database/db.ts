@@ -243,6 +243,17 @@ export async function initializeDatabase() {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_prompt_templates_user_name
         ON prompt_templates(user_id, name);
     `);
+
+    await db.query(`
+      ALTER TABLE messages
+        ADD COLUMN IF NOT EXISTS content_tsv tsvector
+        GENERATED ALWAYS AS (to_tsvector('portuguese', content)) STORED;
+    `);
+
+    await db.query(`
+      CREATE INDEX IF NOT EXISTS idx_messages_content_tsv
+        ON messages USING GIN (content_tsv);
+    `);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Não foi possível conectar ao PostgreSQL. Verifique DATABASE_URL e se o banco está rodando. Detalhe: ${message}`);
