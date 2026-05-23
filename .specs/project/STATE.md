@@ -1,11 +1,20 @@
 # State
 
-**Last Updated:** 2026-05-22  
-**Current Work:** Preview de arquivo antes de enviar (AD-036) — implementado, 9 testes passando, inspeção visual manual em andamento. Branch: `feat/file-preview-before-send`. Próximo passo: commit + merge + retomar sidebar-search.
+**Last Updated:** 2026-05-23  
+**Current Work:** Chart Comparison (AD-037) — spec + tasks criados, branch `feat/chart-comparison`. Próximo passo: implementar T1 (contracts.py) seguindo TDD.
 
 ---
 
 ## Recent Decisions (Last 60 days)
+
+### AD-037: Estender plot_analysis para suportar targets: list[PlotAnalysisTarget] (2026-05-23)
+
+**Decision:** Estender `plot_analysis` para aceitar múltiplas imagens (`targets: list[PlotAnalysisTarget]`) em vez de criar um novo agente `chart_comparison`. Quando `len(targets) > 1`, usa modo comparação: envia todas as imagens no mesmo prompt de visão, retorna `chart_type = "comparison"`. `PlotAnalysisOutput` não muda. Backward compat garantido (1 target = comportamento atual).
+**Reason:** LLM de visão já suporta múltiplas `image_url` nativamente. Criar um módulo novo duplicaria ~80% do código. Menor diff, menor risco, demonstra refactoring intencional para o TCC.
+**Trade-off:** Análise individual por imagem ("analise cada um separadamente") fica fora do escopo — escopo futuro.
+**Impact:** 5 arquivos modificados (`contracts.py`, `service.py`, `app.py`, `coordinator/agent.py`, `chat/agent.py`). Nenhum arquivo novo. ≥7 novos testes.
+
+---
 
 ### AD-036: Preview de arquivo client-side no ChatInput via hook `useFilePreview` (2026-05-22)
 

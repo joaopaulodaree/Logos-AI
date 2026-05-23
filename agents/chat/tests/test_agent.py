@@ -244,8 +244,8 @@ def test_build_model_messages_no_image_system_message_without_image():
     assert not any("NÃO chame web_search" in c for c in system_contents)
 
 
-def test_analyze_plot_tool_params_enriched_with_base64():
-    # Mock de _extract_image_from_messages retornando ("b64data", "image/png", "chart.png")
+def test_analyze_plot_tool_params_enriched_with_images_list():
+    """analyze_plot enriches tool_params with images list (not singular base64Content)."""
     request = ChatAgentRunRequest.model_validate(
         {
             "requestId": "r1",
@@ -263,13 +263,17 @@ def test_analyze_plot_tool_params_enriched_with_base64():
     tool_call = {"id": "tc1", "name": "analyze_plot", "arguments": '{"question": "quais os valores?"}'}
     parsed_args = {"question": "quais os valores?"}
 
-    with patch("chat.agent._extract_image_from_messages", return_value=("b64data", "image/png", "chart.png")):
+    fake_images = [
+        {"base64Content": "b64data", "mimeType": "image/png", "originalName": "chart.png"}
+    ]
+    with patch("chat.agent._extract_all_images_from_messages", return_value=fake_images):
         coordinator_req = _build_coordinator_request(request, tool_call, parsed_args)
 
     assert coordinator_req.tool_params is not None
-    assert coordinator_req.tool_params.get("base64Content") == "b64data"
-    assert coordinator_req.tool_params.get("mimeType") == "image/png"
-    assert coordinator_req.tool_params.get("originalName") == "chart.png"
+    images = coordinator_req.tool_params.get("images")
+    assert images is not None
+    assert len(images) == 1
+    assert images[0]["base64Content"] == "b64data"
 
 
 def test_image_stripped_from_model_messages_after_analyze_plot():

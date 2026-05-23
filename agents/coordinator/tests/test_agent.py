@@ -342,6 +342,61 @@ class TestAnalyzePlot:
         mock_specialist.assert_called_once()
         assert result.get("success") is True
 
+    def test_analyze_plot_multi_image_passes_two_targets(self):
+        """Coordinator com images=[img1, img2] chama run_plot_analysis_agent com targets de len 2."""
+        from plot_analysis.contracts import PlotAnalysisOutput
+
+        images = [
+            {"base64Content": "aaa=", "mimeType": "image/png", "originalName": "chart1.png"},
+            {"base64Content": "bbb=", "mimeType": "image/png", "originalName": "chart2.png"},
+        ]
+        request = _make_request(
+            tool="analyze_plot",
+            user_message="compare esses gráficos",
+            tool_params={"images": images, "user_question": "compare"},
+        )
+
+        mock_output = PlotAnalysisOutput(
+            success=True, message="ok", chart_type="comparison", confidence="high"
+        )
+
+        with patch("plot_analysis.service.run_plot_analysis_agent", new_callable=AsyncMock) as mock_svc:
+            mock_svc.return_value = mock_output
+            result = asyncio.run(run_coordinator(request))
+
+        call_kwargs = mock_svc.call_args
+        targets_arg = call_kwargs.kwargs.get("targets") or call_kwargs.args[1]
+        assert len(targets_arg) == 2
+        assert targets_arg[0].base64_content == "aaa="
+        assert targets_arg[1].base64_content == "bbb="
+        assert result.get("success") is True
+
+    def test_analyze_plot_backward_compat_single_base64content(self):
+        """tool_input com base64Content singular (sem images) ainda funciona."""
+        from plot_analysis.contracts import PlotAnalysisOutput
+
+        request = _make_request(
+            tool="analyze_plot",
+            user_message="o que mostra?",
+            tool_params={
+                "base64Content": "xyz=",
+                "mimeType": "image/png",
+                "originalName": "chart.png",
+                "user_question": "o que mostra?",
+            },
+        )
+
+        mock_output = PlotAnalysisOutput(success=True, message="ok", confidence="high")
+
+        with patch("plot_analysis.service.run_plot_analysis_agent", new_callable=AsyncMock) as mock_svc:
+            mock_svc.return_value = mock_output
+            asyncio.run(run_coordinator(request))
+
+        call_kwargs = mock_svc.call_args
+        targets_arg = call_kwargs.kwargs.get("targets") or call_kwargs.args[1]
+        assert len(targets_arg) == 1
+        assert targets_arg[0].base64_content == "xyz="
+
 
 class TestNoConfigNoToolParams:
     def test_no_config_no_tool_params_returns_error_for_web_search(self):

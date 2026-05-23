@@ -110,6 +110,25 @@ def _extract_image_from_messages(
     return "", "image/png", "chart.png"
 
 
+def _extract_all_images_from_messages(messages: list) -> list[dict]:
+    """Retorna todas as imagens base64 nas mensagens, em ordem cronológica."""
+    results = []
+    for msg in messages:
+        content = msg.content if hasattr(msg, "content") else ""
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            url = part.get("image_url", {}).get("url", "")
+            if url.startswith("data:") and ";base64," in url:
+                header, b64 = url.split(";base64,", 1)
+                mime = header.replace("data:", "")
+                ext = mime.split("/")[-1] if "/" in mime else "png"
+                results.append({"base64Content": b64, "mimeType": mime, "originalName": f"chart.{ext}"})
+    return results
+
+
 def _extract_spreadsheet_from_messages(
     messages: list,
 ) -> tuple[str, str, str, str]:
@@ -166,9 +185,12 @@ def _build_coordinator_request(
     tool_call: dict,
     parsed_args: dict,
 ) -> CoordinatorRunRequest:
-    if tool_call["name"] in ("analyze_plot", "analyze_stock_chart"):
+    if tool_call["name"] == "analyze_stock_chart":
         b64, mime, name = _extract_image_from_messages(request.context.messages)
         parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
+    elif tool_call["name"] == "analyze_plot":
+        images = _extract_all_images_from_messages(request.context.messages)
+        parsed_args = {**parsed_args, "images": images}
     elif tool_call["name"] == "analyze_spreadsheet":
         att_id, b64, mime, name = _extract_spreadsheet_from_messages(request.context.messages)
         existing_target = parsed_args.get("target") or {}

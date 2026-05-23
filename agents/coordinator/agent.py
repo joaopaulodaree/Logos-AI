@@ -82,8 +82,12 @@ def _get_tool_user_prompt(tool: str, request: CoordinatorRunRequest) -> str:
             f"User message: {user_message}"
         )
     elif tool == "analyze_plot":
+        image_count = sum(
+            1 for att in request.context.attachments
+            if att.mime_type.startswith("image/")
+        )
         return (
-            'Return: {"user_question": "<question about the chart>"}\n'
+            f'Return: {{"user_question": "<question about the {image_count or 1} chart(s)>"}}\n'
             f"User message: {user_message}"
         )
     elif tool == "analyze_stock_chart":
@@ -314,30 +318,43 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
             from plot_analysis.contracts import PlotAnalysisTarget
             from plot_analysis.service import run_plot_analysis_agent
 
-            base64_content = tool_input.get("base64Content", "")
-            print(
-                f"[COORDINATOR][ANALYZE_PLOT] base64_len={len(base64_content)} "
-                f"mime={tool_input.get('mimeType')!r} name={tool_input.get('originalName')!r} "
-                f"provider={request.ai_provider!r}",
-                flush=True,
-            )
-            if not base64_content:
+            # CC-12: ler lista de imagens; fallback para base64Content singular (backward compat)
+            images = tool_input.get("images") or []
+            if not images:
+                b64 = tool_input.get("base64Content", "")
+                if b64:
+                    images = [{
+                        "base64Content": b64,
+                        "mimeType": tool_input.get("mimeType", "image/png"),
+                        "originalName": tool_input.get("originalName", "chart.png"),
+                    }]
+
+            targets = [
+                PlotAnalysisTarget(
+                    attachment_id=f"img-{i}",
+                    original_name=img.get("originalName", f"chart-{i}.png"),
+                    mime_type=img.get("mimeType", "image/png"),
+                    message_id=None,
+                    base64_content=img.get("base64Content", ""),
+                )
+                for i, img in enumerate(images)
+                if img.get("base64Content")
+            ]
+
+            if not targets:
                 return {
                     "success": False,
                     "message": "Nenhuma imagem de gráfico encontrada. Por favor envie uma imagem de gráfico.",
                 }
-            att = next(iter(request.context.attachments), None)
-            target = PlotAnalysisTarget(
-                attachment_id=att.id if att else "unknown",
-                original_name=tool_input.get("originalName") or (att.name if att else "chart.png"),
-                mime_type=tool_input.get("mimeType") or (att.mime_type if att else "image/png"),
-                message_id=None,
-                base64_content=base64_content,
+
+            print(
+                f"[COORDINATOR][ANALYZE_PLOT] targets={len(targets)} provider={request.ai_provider!r}",
+                flush=True,
             )
             user_q = tool_input.get("user_question") or request.user_message
             result = await run_plot_analysis_agent(
                 user_q,
-                target=target,
+                targets=targets,
                 preferred_provider=request.ai_provider,
                 override=override,
             )
