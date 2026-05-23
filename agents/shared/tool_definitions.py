@@ -6,6 +6,9 @@ TOOL_USE_GUIDANCE = (
     "- Short or ambiguous messages that do not mention a specific action, location, URL, or dataset.\n"
     "When in doubt, respond in plain text without calling any tool.\n\n"
     "WHEN to call a tool:\n"
+    "- create_plan: user explicitly asks to create a plan, roadmap, step-by-step guide, checklist, or structured list of actions "
+    "(e.g. 'planeje', 'crie um roteiro', 'quais são os passos para', 'make a plan', 'create a roadmap'). "
+    "Call create_plan FIRST — before any web_search — and pass the user's full message as the query.\n"
     "- web_search: user explicitly asks to search the web, or needs current/real-time information.\n"
     "- web_extract: user provides a URL and asks to read or summarise it.\n"
     "- get_weather: user asks for current weather in a specific location.\n"
@@ -25,6 +28,28 @@ TOOL_USE_GUIDANCE = (
 )
 
 CHAT_TOOL_DEFINITIONS: list[dict] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "create_plan",
+            "description": (
+                "Create a structured action plan with clear, numbered steps for complex tasks, projects, or trips. "
+                "Use when the user asks to plan, create a roadmap, list the steps for something, or build a checklist. "
+                "Pass the user's full message as the query. "
+                "Do NOT use for simple questions or tasks you can answer directly."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The user's full request describing what they want to plan.",
+                    }
+                },
+                "required": ["query"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {

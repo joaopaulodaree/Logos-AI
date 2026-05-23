@@ -24,6 +24,7 @@ CoordinatorTool = Literal[
     "get_dashboard",
     "get_card",
     "preview_metabase_query",
+    "create_plan",
 ]
 
 

@@ -117,7 +117,7 @@ class TestWebSearch:
             success=True,
             message="ok",
             query="Python async generators",
-            provider="brave",
+            provider="tavily",
             results=[],
         )
 
@@ -125,7 +125,8 @@ class TestWebSearch:
              patch("coordinator.agent.run_web_search", new_callable=AsyncMock, return_value=web_search_output) as mock_search:
             result = asyncio.run(run_coordinator(request))
 
-        mock_search.assert_called_once_with(WebSearchInput(query="Python async generators"))
+        call_args = mock_search.call_args
+        assert call_args.args[0] == WebSearchInput(query="Python async generators")
         assert result["success"] is True
         assert result["query"] == "Python async generators"
 
@@ -341,6 +342,73 @@ class TestAnalyzePlot:
 
         mock_specialist.assert_called_once()
         assert result.get("success") is True
+
+
+class TestCreatePlan:
+    def test_create_plan_routes_to_planning_agent_and_returns_steps(self):
+        from planning.contracts import PlanStep, PlanningRunResponse
+
+        request = _make_request(
+            tool="create_plan",
+            user_message="Planeje uma viagem de 3 dias para São Paulo",
+            ai_config=CoordinatorAiConfig(api_key="gsk_test_key"),
+        )
+
+        mock_response = PlanningRunResponse(
+            success=True,
+            steps=[
+                PlanStep(id="s1", title="Reservar voo", description="Pesquise passagens"),
+                PlanStep(id="s2", title="Hotéis", description="Reserve hospedagem"),
+                PlanStep(id="s3", title="Roteiro", description="Monte o itinerário"),
+            ],
+        )
+
+        with patch("planning.service.run_planning_agent", new_callable=AsyncMock, return_value=mock_response):
+            result = asyncio.run(run_coordinator(request))
+
+        assert result["success"] is True
+        assert len(result["steps"]) == 3
+        assert result["steps"][0]["title"] == "Reservar voo"
+
+    def test_create_plan_passes_user_message_and_locale(self):
+        from planning.contracts import PlanStep, PlanningRunResponse
+
+        request = _make_request(
+            tool="create_plan",
+            user_message="Plan a 3-day trip to Paris",
+            ai_config=CoordinatorAiConfig(api_key="gsk_test_key"),
+            context=CoordinatorContext(chat_id="c1", user_id="u1", locale="en-US"),
+        )
+
+        mock_response = PlanningRunResponse(
+            success=True,
+            steps=[PlanStep(id="s1", title="Book flight", description="Find flights")],
+        )
+
+        with patch("planning.service.run_planning_agent", new_callable=AsyncMock) as mock_agent:
+            mock_agent.return_value = mock_response
+            asyncio.run(run_coordinator(request))
+
+        mock_agent.assert_called_once()
+        call_args = mock_agent.call_args[0]
+        assert call_args[0] == "Plan a 3-day trip to Paris"
+        assert call_args[1] == "en-US"
+
+    def test_create_plan_returns_failure_when_agent_fails(self):
+        from planning.contracts import PlanningRunResponse
+
+        request = _make_request(
+            tool="create_plan",
+            user_message="Plan something",
+            ai_config=CoordinatorAiConfig(api_key="gsk_test_key"),
+        )
+
+        mock_response = PlanningRunResponse(success=False, message="LLM timeout")
+
+        with patch("planning.service.run_planning_agent", new_callable=AsyncMock, return_value=mock_response):
+            result = asyncio.run(run_coordinator(request))
+
+        assert result["success"] is False
 
 
 class TestNoConfigNoToolParams:

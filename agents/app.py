@@ -35,6 +35,8 @@ from metabase.service import (
     run_list_databases,
     run_preview_query,
 )
+from planning.contracts import PlanningRunRequest, PlanningRunResponse
+from planning.service import run_planning_agent
 from plot.agent import run_plot_request
 from plot.contracts import PlotError, PlotRunRequest, PlotRunResponse
 from weather.contracts import WeatherRunRequest, WeatherRunResponse
@@ -369,6 +371,32 @@ async def run_spreadsheet_analysis(request: SpreadsheetAnalysisRunRequest) -> Sp
             request.request_id,
             duration_ms,
         )
+
+
+@app.post(
+    "/agents/planning/run",
+    response_model=PlanningRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_planning(request: PlanningRunRequest) -> PlanningRunResponse:
+    start = time.perf_counter()
+    try:
+        from shared.ai_provider_config import get_ai_provider_config
+        config = get_ai_provider_config(request.ai_provider)
+        logger.info(
+            "planning_run provider=%s model=%s locale=%s",
+            config.provider, config.model, request.locale,
+        )
+        result = await run_planning_agent(request.user_message, request.locale, config)
+        logger.info("planning_run success=%s steps=%d", result.success, len(result.steps))
+        return result
+    except Exception:
+        logger.exception("planning_run_unhandled_exception")
+        return PlanningRunResponse(success=False, message="Serviço de planejamento temporariamente indisponível.")
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info("planning_run duration_ms=%s", duration_ms)
 
 
 @app.post("/agents/coordinator/run")
