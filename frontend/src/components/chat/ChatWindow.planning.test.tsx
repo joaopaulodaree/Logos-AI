@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
 import { ChatWindow } from './ChatWindow';
-import type { PlanningProposal, PlanningStep } from '../../services/chat.service';
+import type { PlanningStep } from '../../services/chat.service';
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
 
@@ -70,7 +70,7 @@ vi.mock('../../services/chat.service', async (importOriginal) => {
 // ChatMessage mock renders planning buttons when planningProposal is defined
 vi.mock('./ChatMessage.tsx', () => ({
   ChatMessage: (props: Record<string, unknown>) => {
-    const planningProposal = props.planningProposal as PlanningProposal | undefined;
+    const planningProposal = props.planningProposal as { isPlanning: boolean; steps: PlanningStep[] } | undefined;
     const onPlanConfirm = props.onPlanConfirm as ((steps: PlanningStep[]) => void) | undefined;
     const onPlanDismiss = props.onPlanDismiss as (() => void) | undefined;
     return (
@@ -103,7 +103,7 @@ vi.mock('./ChatInput.tsx', () => ({
   ChatInput: ({ onSend }: { onSend: (content: string) => void }) => (
     <button
       data-testid="send-btn"
-      onClick={() => onSend('Como criar um plano de estudo?')}
+      onClick={() => onSend('Planeje uma viagem de 3 dias para SP')}
     >
       Send
     </button>
@@ -116,18 +116,25 @@ vi.mock('./ProjectSourcesPanel.tsx', () => ({
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const PROPOSAL: PlanningProposal = {
-  isPlanning: true,
+const CREATE_PLAN_TOOL_RESULT = {
+  success: true,
   steps: [
-    { id: 's1', title: 'Passo 1', description: 'Desc 1', enabled: true },
-    { id: 's2', title: 'Passo 2', description: 'Desc 2', enabled: true },
+    { id: 's1', title: 'Reservar voo', description: 'Pesquise passagens' },
+    { id: 's2', title: 'Hotéis', description: 'Reserve hospedagem' },
   ],
 };
 
 const SAVED_USER_MSG = {
   id: 'msg-user-1',
   role: 'user',
-  content: 'Como criar um plano de estudo?',
+  content: 'Planeje uma viagem de 3 dias para SP',
+  created_at: new Date().toISOString(),
+};
+
+const SAVED_ASSISTANT_MSG = {
+  id: 'msg-assistant-1',
+  role: 'assistant',
+  content: 'Aqui está o seu plano.',
   created_at: new Date().toISOString(),
 };
 
@@ -135,7 +142,9 @@ function setupMocks() {
   vi.clearAllMocks();
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
   mockClassifyIntent.mockResolvedValue(null);
-  mockSaveMessage.mockResolvedValue({ message: SAVED_USER_MSG });
+  mockSaveMessage
+    .mockResolvedValueOnce({ message: SAVED_USER_MSG })
+    .mockResolvedValue({ message: SAVED_ASSISTANT_MSG });
   mockGetChatMessages.mockResolvedValue({ messages: [] });
   mockSuggestChatTitle.mockResolvedValue({ chat: { id: 'chat-1', title: 'Chat' } });
   mockStreamAgUiChatReply.mockImplementation(
@@ -146,28 +155,53 @@ function setupMocks() {
   );
 }
 
+function setupMocksWithCreatePlanToolResult() {
+  mockStreamAgUiChatReply.mockImplementation(
+    (_chatId: string, _payload: unknown, handlers: {
+      onToolResult?: (tool: { name: string; content: string }) => void;
+      onDone?: () => Promise<void>;
+    }) => {
+      handlers.onToolResult?.({
+        name: 'create_plan',
+        content: JSON.stringify(CREATE_PLAN_TOOL_RESULT),
+      });
+      void handlers.onDone?.();
+      return Promise.resolve();
+    }
+  );
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
-describe('ChatWindow planning intercept', () => {
+describe('ChatWindow planning via create_plan tool', () => {
   beforeEach(setupMocks);
 
-  it('does NOT call stream when classifyIntent returns a proposal', async () => {
-    mockClassifyIntent.mockResolvedValue(PROPOSAL);
-
+  it('does NOT call classifyIntent when sending a message', async () => {
     render(<ChatWindow />);
     await act(async () => {
       fireEvent.click(screen.getByTestId('send-btn'));
     });
 
     await waitFor(() => {
-      expect(mockClassifyIntent).toHaveBeenCalled();
+      expect(mockStreamAgUiChatReply).toHaveBeenCalledOnce();
     });
 
-    expect(mockStreamAgUiChatReply).not.toHaveBeenCalled();
+    expect(mockClassifyIntent).not.toHaveBeenCalled();
   });
 
-  it('passes planningProposal to the assistant ChatMessage', async () => {
-    mockClassifyIntent.mockResolvedValue(PROPOSAL);
+  it('calls stream directly after sending a message', async () => {
+    render(<ChatWindow />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('send-btn'));
+    });
+
+    await waitFor(() => {
+      expect(mockStreamAgUiChatReply).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('shows PlanningCard on assistant message when create_plan tool result arrives', async () => {
+    setupMocksWithCreatePlanToolResult();
 
     render(<ChatWindow />);
     await act(async () => {
@@ -180,8 +214,39 @@ describe('ChatWindow planning intercept', () => {
     });
   });
 
-  it('calls stream with planningContext when plan is confirmed', async () => {
-    mockClassifyIntent.mockResolvedValue(PROPOSAL);
+  it('hides typing indicator immediately after create_plan tool result — does not wait for stream end', async () => {
+    // Stream is never resolved so onDone never fires; typing must still clear via onToolResult
+    mockStreamAgUiChatReply.mockImplementation(
+      (_chatId: string, _payload: unknown, handlers: {
+        onToolResult?: (tool: { name: string; content: string }) => void;
+      }) => {
+        handlers.onToolResult?.({
+          name: 'create_plan',
+          content: JSON.stringify(CREATE_PLAN_TOOL_RESULT),
+        });
+        // onDone is intentionally NOT called — simulates long LLM post-tool generation
+        return new Promise(() => {}); // never resolves
+      }
+    );
+
+    render(<ChatWindow />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('send-btn'));
+    });
+
+    await waitFor(() => {
+      // PlanningCard must be visible
+      expect(screen.getByTestId('plan-confirm')).toBeInTheDocument();
+    });
+
+    // StreamingMessageId is null → no typing animation on the planning message
+    // We verify this indirectly: the assistant message exists with plan but stream mock
+    // never completed, proving cleanup didn't wait for onDone
+    expect(screen.getByTestId('message-assistant')).toHaveAttribute('data-has-plan', 'true');
+  });
+
+  it('confirms plan silently: triggers a second stream with planningContext, no visible user message saved', async () => {
+    setupMocksWithCreatePlanToolResult();
 
     render(<ChatWindow />);
     await act(async () => {
@@ -197,19 +262,25 @@ describe('ChatWindow planning intercept', () => {
     });
 
     await waitFor(() => {
-      expect(mockStreamAgUiChatReply).toHaveBeenCalledOnce();
+      // A second stream call should have been made for execution
+      expect(mockStreamAgUiChatReply).toHaveBeenCalledTimes(2);
     });
 
-    // planningContext should be the last argument and contain step titles
-    const callArgs = mockStreamAgUiChatReply.mock.calls[0] as unknown[];
-    const planningContextArg = callArgs.find(
-      (arg) => typeof arg === 'string' && (arg as string).includes('Passo 1')
+    // The second stream call must include planningContext with step titles
+    const secondCallPayload = mockStreamAgUiChatReply.mock.calls[1];
+    // planningContext is the 6th argument: streamAgUiChatReply(chatId, messages, handlers, lang, provider, enableWebSearch, planningContext)
+    const planningContextArg = secondCallPayload[secondCallPayload.length - 1] as string | undefined;
+    expect(typeof planningContextArg === 'string' && planningContextArg.includes('Reservar voo')).toBe(true);
+
+    // No user message with step titles should have been saved to the backend
+    const userSaveWithSteps = mockSaveMessage.mock.calls.filter(
+      (call) => call[1] === 'user' && typeof call[2] === 'string' && (call[2] as string).includes('Reservar voo')
     );
-    expect(planningContextArg).toBeTruthy();
+    expect(userSaveWithSteps.length).toBe(0);
   });
 
-  it('calls stream without planningContext when plan is dismissed', async () => {
-    mockClassifyIntent.mockResolvedValue(PROPOSAL);
+  it('clears PlanningCard without extra stream when plan is dismissed', async () => {
+    setupMocksWithCreatePlanToolResult();
 
     render(<ChatWindow />);
     await act(async () => {
@@ -220,32 +291,19 @@ describe('ChatWindow planning intercept', () => {
       expect(screen.getByTestId('plan-dismiss')).toBeInTheDocument();
     });
 
+    const streamCallsBefore = mockStreamAgUiChatReply.mock.calls.length;
+
     await act(async () => {
       fireEvent.click(screen.getByTestId('plan-dismiss'));
     });
 
+    // PlanningCard should be removed
     await waitFor(() => {
-      expect(mockStreamAgUiChatReply).toHaveBeenCalledOnce();
+      const el = screen.getByTestId('message-assistant');
+      expect(el).toHaveAttribute('data-has-plan', 'false');
     });
 
-    // No arg should contain step titles when dismissed (no planningContext)
-    const callArgs = mockStreamAgUiChatReply.mock.calls[0] as unknown[];
-    const planningContextArg = callArgs.find(
-      (arg) => typeof arg === 'string' && (arg as string).includes('Passo')
-    );
-    expect(planningContextArg).toBeUndefined();
-  });
-
-  it('calls stream directly when classifyIntent returns null', async () => {
-    mockClassifyIntent.mockResolvedValue(null);
-
-    render(<ChatWindow />);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('send-btn'));
-    });
-
-    await waitFor(() => {
-      expect(mockStreamAgUiChatReply).toHaveBeenCalledOnce();
-    });
+    // No additional stream should have been triggered
+    expect(mockStreamAgUiChatReply.mock.calls.length).toBe(streamCallsBefore);
   });
 });

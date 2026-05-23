@@ -705,6 +705,7 @@ export function ChatWindow() {
     const persistedToolResults: Array<{ name: string; content: string }> = [];
     const pendingGeneratedDashboardPersistences: Promise<void>[] = [];
     const liveThinkingSteps = new Map<string, ThinkingStep>();
+    let planningHalted = false;
 
     setStreamingMessageId(tempAssistantId);
 
@@ -712,6 +713,7 @@ export function ChatWindow() {
       await streamAgUiChatReply(chatId, payload, {
         signal: streamController.signal,
         onStatus: status => {
+          if (planningHalted) return;
           setActivityStatus(status.label);
         },
         onThinkingStep: step => {
@@ -729,6 +731,7 @@ export function ChatWindow() {
           }));
         },
         onChunk: chunk => {
+          if (planningHalted) return;
           finalAssistantText += chunk;
           setMessages(prev =>
             prev.map(m =>
@@ -819,18 +822,46 @@ export function ChatWindow() {
             if (!webSourcesForAssistant) return;
             setWebSourcesCards(prev => ({ ...prev, [tempAssistantId]: webSourcesForAssistant }));
           }
+          if (tool.name === 'create_plan') {
+            try {
+              const result = JSON.parse(tool.content) as { success: boolean; steps?: Array<{ id: string; title: string; description: string }> };
+              if (result.success && result.steps && result.steps.length > 0) {
+                const proposal = {
+                  isPlanning: true as const,
+                  steps: result.steps.map(s => ({ ...s, enabled: true })),
+                };
+                planningHalted = true;
+                finalAssistantText = '';
+                persistedToolResults.length = 0;
+                persistedToolResults.push({ name: tool.name, content: tool.content });
+                setMessages(prev =>
+                  prev.map(m => (m.id === tempAssistantId ? { ...m, content: '' } : m))
+                );
+                setPendingPlanState({ proposal, messageId: tempAssistantId, chatId, payload });
+                // Clear typing indicators immediately — don't wait for onDone
+                setStreamingMessageId(null);
+                setIsTyping(false);
+                setActivityStatus(null);
+              }
+            } catch {
+              // malformed tool result — ignore
+            }
+          }
         },
         onDone: async () => {
           try {
+            // Skip save and message update — card is already shown and typing cleared via onToolResult
+            if (planningHalted) return;
             await Promise.all(pendingGeneratedDashboardPersistences);
             const persistedAssistantText = attachPersistedToolResults(
               finalAssistantText,
               persistedToolResults
             );
+            const assistantContent = persistedAssistantText || finalAssistantText;
             const { message: savedAssistant } = await saveMessage(
               chatId,
               'assistant',
-              persistedAssistantText || finalAssistantText
+              assistantContent
             );
             const { content: cleanedAssistantText } = extractPersistedToolResults(
               savedAssistant.content
@@ -841,6 +872,9 @@ export function ChatWindow() {
                   ? { ...savedAssistant, content: cleanedAssistantText }
                   : m
               )
+            );
+            setPendingPlanState(prev =>
+              prev?.messageId === tempAssistantId ? { ...prev, messageId: savedAssistant.id } : prev
             );
             if (weatherForAssistant) {
               setWeatherCards(prev => {
@@ -1083,19 +1117,6 @@ export function ChatWindow() {
           });
       }
 
-      const proposal = await classifyIntent(userContent, language, selectedProvider);
-      if (proposal) {
-        setPendingPlanState({
-          proposal,
-          messageId: tempAssistantId,
-          chatId: activeChatId,
-          payload,
-        });
-        setIsTyping(false);
-        setActivityStatus(null);
-        return;
-      }
-
       await runAssistantStream({
         chatId: activeChatId,
         payload,
@@ -1123,46 +1144,45 @@ export function ChatWindow() {
 
   const handlePlanConfirm = async (confirmedSteps: PlanningStep[]) => {
     if (!pendingPlanState) return;
-    const { chatId, payload, messageId } = pendingPlanState;
     const enabledSteps = confirmedSteps.filter(s => s.enabled);
-    const planningContext = JSON.stringify(enabledSteps);
-
+    const { chatId: planChatId, payload: planPayload, messageId: planMsgId } = pendingPlanState;
     setPendingPlanState(null);
+    setMessages(prev => prev.filter(m => m.id !== planMsgId));
+
+    const stepsList = enabledSteps
+      .map((s, i) => `${i + 1}. ${s.title}: ${s.description}`)
+      .join('\n');
+    const planningContext = language.startsWith('en')
+      ? `The user approved this plan. Execute each step in order:\n${stepsList}`
+      : `O usuário aprovou este plano. Execute cada etapa na ordem:\n${stepsList}`;
+
+    const tempAssistantId = `temp-assistant-${Date.now()}`;
+    const optimisticAssistant: Message = {
+      id: tempAssistantId,
+      role: 'assistant',
+      content: '',
+      created_at: new Date().toISOString(),
+    };
+
+    setMessages(prev => [...prev, optimisticAssistant]);
     setIsTyping(true);
-    setActivityStatus(t(language, 'chat.preparingConversation'));
     hasActiveLocalDraftRef.current = true;
-    activeSendChatIdRef.current = chatId;
+    activeSendChatIdRef.current = planChatId;
+
     const streamController = new AbortController();
     activeStreamControllerRef.current = streamController;
 
     await runAssistantStream({
-      chatId,
-      payload,
-      tempAssistantId: messageId,
+      chatId: planChatId,
+      payload: planPayload,
+      tempAssistantId,
       planningContext,
       streamController,
     });
   };
 
-  const handlePlanDismiss = async () => {
-    if (!pendingPlanState) return;
-    const { chatId, payload, messageId } = pendingPlanState;
-
+  const handlePlanDismiss = () => {
     setPendingPlanState(null);
-    setIsTyping(true);
-    setActivityStatus(t(language, 'chat.preparingConversation'));
-    hasActiveLocalDraftRef.current = true;
-    activeSendChatIdRef.current = chatId;
-    const streamController = new AbortController();
-    activeStreamControllerRef.current = streamController;
-
-    await runAssistantStream({
-      chatId,
-      payload,
-      tempAssistantId: messageId,
-      planningContext: undefined,
-      streamController,
-    });
   };
 
   const handleRegenerateResponse = async (messageId: string) => {
