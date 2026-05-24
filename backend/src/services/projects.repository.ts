@@ -372,6 +372,7 @@ export async function getProjectContextForChat(chatId: string, userId: string) {
         extension,
         size_bytes,
         storage_kind,
+        content,
         extracted_text,
         processing_status,
         processing_error,
@@ -381,7 +382,7 @@ export async function getProjectContextForChat(chatId: string, userId: string) {
         AND user_id = $2
       ORDER BY created_at ASC`
     )
-    .all<Omit<ProjectSourceRow, 'content'> & { content?: Buffer }>(project.id, userId);
+    .all<ProjectSourceRow>(project.id, userId);
 
   return {
     project: { id: project.id, name: project.name },

@@ -180,16 +180,59 @@ def _extract_spreadsheet_from_messages(
     return "unknown", "", "text/csv", "spreadsheet.csv"
 
 
+def _extract_project_source_images(
+    model_messages: list[dict],
+    project_sources: list,
+) -> list[dict]:
+    """Return base64 image dicts for project sources referenced via read_project_source calls."""
+    # Collect source IDs that the LLM called read_project_source for
+    source_tool_ids: dict[str, str] = {}  # tool_call_id → source_id
+    for msg in model_messages:
+        if msg.get("role") != "assistant":
+            continue
+        for tc in msg.get("tool_calls") or []:
+            if tc.get("function", {}).get("name") == "read_project_source":
+                try:
+                    args = json.loads(tc.get("function", {}).get("arguments", "{}"))
+                    sid = args.get("source_id", "")
+                    if sid:
+                        source_tool_ids[tc.get("id", "")] = sid
+                except (json.JSONDecodeError, AttributeError):
+                    pass
+
+    referenced_ids = set(source_tool_ids.values())
+    images: list[dict] = []
+    for src in project_sources:
+        if src.id not in referenced_ids:
+            continue
+        if not src.mime_type.startswith("image/"):
+            continue
+        if not src.base64_content:
+            continue
+        ext = src.mime_type.split("/")[-1] if "/" in src.mime_type else "png"
+        images.append({
+            "base64Content": src.base64_content,
+            "mimeType": src.mime_type,
+            "originalName": src.name or f"chart.{ext}",
+        })
+    return images
+
+
 def _build_coordinator_request(
     request: ChatAgentRunRequest,
     tool_call: dict,
     parsed_args: dict,
+    model_messages: list[dict] | None = None,
 ) -> CoordinatorRunRequest:
     if tool_call["name"] == "analyze_stock_chart":
         b64, mime, name = _extract_image_from_messages(request.context.messages)
         parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
     elif tool_call["name"] == "analyze_plot":
         images = _extract_all_images_from_messages(request.context.messages)
+        # Also pull image project sources the LLM referenced via read_project_source
+        if model_messages is not None:
+            ps_images = _extract_project_source_images(model_messages, request.context.project_sources)
+            images = images + ps_images
         parsed_args = {**parsed_args, "images": images}
     elif tool_call["name"] == "analyze_spreadsheet":
         att_id, b64, mime, name = _extract_spreadsheet_from_messages(request.context.messages)
@@ -528,6 +571,16 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     )
                     if source is None:
                         tool_result = {"error": f"Fonte '{source_id}' não encontrada no projeto."}
+                    elif source.mime_type.startswith("image/"):
+                        if source.base64_content:
+                            tool_result = {
+                                "source_name": source.name,
+                                "mime_type": source.mime_type,
+                                "content": f"Imagem carregada: {source.name}. Use analyze_plot para analisar ou comparar visualmente.",
+                                "image_available": True,
+                            }
+                        else:
+                            tool_result = {"error": f"Imagem '{source.name}' não possui conteúdo disponível para análise visual."}
                     elif not source.extracted_text:
                         tool_result = {"error": f"Fonte '{source.name}' não possui texto extraído (formato não suportado)."}
                     else:
@@ -545,7 +598,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     })
                     continue
 
-                coordinator_request = _build_coordinator_request(request, tool_call, parsed_args)
+                coordinator_request = _build_coordinator_request(request, tool_call, parsed_args, model_messages)
 
                 if tool_name == "generate_plot":
                     source_attachments = _project_source_attachments(model_messages)
