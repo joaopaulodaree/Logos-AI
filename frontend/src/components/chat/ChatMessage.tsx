@@ -131,8 +131,8 @@ function normalizeMarkdown(content: string) {
     .replace(/\\\[([\s\S]*?)\\\]/g, (_match, expression: string) =>
       `$$\n${expression.trim()}\n$$`
     )
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, expression: string) =>
-      `$${expression.trim()}$`
+    .replace(/(?<!\$)\$(\\.+?)\$(?!\$)/g, (_match, expression: string) =>
+      `\\(${expression.trim()}\\)`
     )
     .replace(
       /(^|\n)\[\s*(\\begin\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\}[\s\S]*?\\end\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\})\s*\](?=\n|$)/g,
