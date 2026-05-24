@@ -11,6 +11,7 @@ import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import './ChatMessage.css';
 import { Bot, Check, Copy, Pencil, RotateCcw, X } from 'lucide-react';
+import { PlanningCard } from './PlanningCard';
 import { WeatherCard } from './WeatherCard';
 import { DashboardCard } from './DashboardCard';
 import { GeneratedArtifactsCard } from './GeneratedArtifactsCard';
@@ -26,6 +27,8 @@ import type {
   GeneratedDashboardToolResult,
   MetabaseQueryToolResult,
   PlotImageToolResult,
+  PlanningProposal,
+  PlanningStep,
   ThinkingStep,
   WebSourcesToolResult,
   WeatherToolResult,
@@ -43,6 +46,9 @@ interface ChatMessageProps {
   plotImage?: PlotImageToolResult;
   query?: MetabaseQueryToolResult;
   webSources?: WebSourcesToolResult;
+  planningProposal?: PlanningProposal;
+  onPlanConfirm?: (steps: PlanningStep[]) => void;
+  onPlanDismiss?: () => void;
   steps?: ThinkingStep[];
   isStreaming?: boolean;
   canRegenerate?: boolean;
@@ -125,8 +131,8 @@ function normalizeMarkdown(content: string) {
     .replace(/\\\[([\s\S]*?)\\\]/g, (_match, expression: string) =>
       `$$\n${expression.trim()}\n$$`
     )
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, expression: string) =>
-      `$${expression.trim()}$`
+    .replace(/(?<!\$)\$(\\.+?)\$(?!\$)/g, (_match, expression: string) =>
+      `\\(${expression.trim()}\\)`
     )
     .replace(
       /(^|\n)\[\s*(\\begin\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\}[\s\S]*?\\end\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\})\s*\](?=\n|$)/g,
@@ -148,6 +154,9 @@ export function ChatMessage({
   plotImage,
   query,
   webSources,
+  planningProposal,
+  onPlanConfirm,
+  onPlanDismiss,
   canRegenerate = false,
   isRegenerating = false,
   onRegenerate,
@@ -283,6 +292,13 @@ export function ChatMessage({
             </div>
           ) : (
             <>
+              {planningProposal && (
+                <PlanningCard
+                  steps={planningProposal.steps}
+                  onConfirm={onPlanConfirm ?? (() => {})}
+                  onDismiss={onPlanDismiss ?? (() => {})}
+                />
+              )}
               <ThinkingPanel steps={steps ?? []} isStreaming={isStreaming} />
               {weather && <WeatherCard weather={weather} />}
               {dashboard && <DashboardCard dashboard={dashboard} />}

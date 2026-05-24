@@ -38,12 +38,31 @@ class ChatEnrichedMessage(AliasedModel):
     attachments: list[CoordinatorAttachment] = Field(default_factory=list)
 
 
+class PlanningStep(AliasedModel):
+    id: str
+    title: str
+    description: str
+    enabled: bool = True
+
+
+class ClassifyIntentRequest(AliasedModel):
+    message: str
+    locale: str = "pt-BR"
+    ai_provider: str | None = Field(default=None, alias="aiProvider")
+
+
+class ClassifyIntentResponse(AliasedModel):
+    is_planning: bool = Field(alias="isPlanning")
+    steps: list[PlanningStep] = Field(default_factory=list)
+
+
 class ChatContext(AliasedModel):
     chat_id: str = Field(alias="chatId")
     user_id: str = Field(alias="userId")
     locale: str = "pt-BR"
     project_context: str | None = Field(default=None, alias="projectContext")
     user_instructions: str | None = Field(default=None, alias="userInstructions")
+    planning_context: str | None = Field(default=None, alias="planningContext")
     enable_web_search: bool = Field(default=False, alias="enableWebSearch")
     tavily_api_key: str | None = Field(default=None, alias="tavilyApiKey")
     metabase_config: MetabaseConfig | None = Field(default=None, alias="metabaseConfig")

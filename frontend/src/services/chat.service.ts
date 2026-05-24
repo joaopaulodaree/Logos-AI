@@ -38,6 +38,43 @@ export interface Message {
   attachments?: ChatAttachment[];
 }
 
+export type PlanningStep = {
+  id: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+};
+
+export type PlanningProposal = {
+  isPlanning: true;
+  steps: PlanningStep[];
+};
+
+export async function classifyIntent(
+  message: string,
+  locale: string,
+  aiProvider?: string,
+  options?: RequestInit,
+): Promise<PlanningProposal | null> {
+  try {
+    const token = localStorage.getItem('auth_token');
+    const res = await fetch(`${API_BASE}/chats/classify-intent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ message, locale, ...(aiProvider ? { aiProvider } : {}) }),
+      ...options,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.isPlanning ? (data as PlanningProposal) : null;
+  } catch {
+    return null;
+  }
+}
+
 export type WeatherToolResult = {
   temperature: number;
   feelsLike: number;
@@ -776,7 +813,8 @@ export async function streamAgUiChatReply(
   handlers: StreamHandlers,
   language: UserLanguage = 'pt-BR',
   aiProvider?: AiProvider,
-  enableWebSearch?: boolean
+  enableWebSearch?: boolean,
+  planningContext?: string
 ) {
   const resolvedLanguage = language || loadCachedSettings().language;
   const token = localStorage.getItem('auth_token');
@@ -793,6 +831,7 @@ export async function streamAgUiChatReply(
       aiProvider,
       messages,
       ...(enableWebSearch ? { enableWebSearch: true } : {}),
+      ...(planningContext ? { planningContext } : {}),
     }),
     signal: handlers.signal,
   });

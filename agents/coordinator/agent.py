@@ -135,6 +135,9 @@ def _build_tool_input_deterministic(request: CoordinatorRunRequest) -> dict:
     if tool == "get_weather":
         return {"location": user_message}
 
+    if tool == "create_plan":
+        return {}  # user_message is passed directly to the planning agent
+
     if tool in ("open_browser", "web_extract"):
         url_match = re.search(r"https?://[^\s]+", user_message)
         if url_match:
@@ -185,15 +188,17 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
         config = try_get_ai_provider_config_with_override(request.ai_provider, override)
 
         # Step 2 — get tool input dict
+        tool = request.tool
         if request.tool_params is not None:
             tool_input = request.tool_params
+        elif tool == "create_plan":
+            tool_input = {}  # user_message is passed directly to the planning agent
         elif config is not None:
             tool_input = await _build_tool_input_with_llm(request, config)
         else:
             tool_input = _build_tool_input_deterministic(request)
 
         # Step 3 — route to specialist
-        tool = request.tool
         print(f"[COORDINATOR] tool={tool} tool_input={json.dumps(tool_input)[:500]}", flush=True)
 
         if tool == "generate_plot":
@@ -453,6 +458,19 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
                     tool_input.get("sql", ""),
                     mb_config,
                 )
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "create_plan":
+            import planning.service as _planning_svc
+            from shared.ai_provider_config import get_ai_provider_config_with_override
+
+            plan_config = config or get_ai_provider_config_with_override(request.ai_provider, override)
+            query = tool_input.get("query") or request.user_message
+            result = await _planning_svc.run_planning_agent(
+                query,
+                request.context.locale,
+                plan_config,
+            )
             return result.model_dump(by_alias=True, exclude_none=True)
 
         else:

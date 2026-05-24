@@ -1,6 +1,6 @@
 import pytest
 
-from chat.contracts import AgUiEventType, ChatAgentRunRequest, ChatContext, ChatEnrichedMessage
+from chat.contracts import AgUiEventType, ChatAgentRunRequest, ChatContext, ChatEnrichedMessage, ClassifyIntentResponse, PlanningStep
 
 
 class TestAgUiEventType:
@@ -170,3 +170,22 @@ class TestChatAgentRunRequest:
         assert len(request.context.project_sources) == 1
         assert request.context.project_sources[0].id == "src-1"
         assert request.context.project_sources[0].extracted_text == "a,b\n1,2"
+
+
+class TestClassifyIntentResponseSerialization:
+    def test_serializes_with_camelcase_alias(self):
+        """ClassifyIntentResponse.model_dump(by_alias=True) must use isPlanning, not is_planning.
+
+        Regression test: the FastAPI endpoint was missing response_model_by_alias=True,
+        causing the response to serialize as is_planning (snake_case). The frontend reads
+        data.isPlanning, so it always received undefined and never showed PlanningCard.
+        """
+        step = PlanningStep(id="s1", title="Step 1", description="Desc", enabled=True)
+        response = ClassifyIntentResponse(isPlanning=True, steps=[step])
+
+        dumped = response.model_dump(by_alias=True)
+
+        assert "isPlanning" in dumped, "must serialize as isPlanning (camelCase)"
+        assert "is_planning" not in dumped, "must NOT serialize as is_planning (snake_case)"
+        assert dumped["isPlanning"] is True
+        assert len(dumped["steps"]) == 1

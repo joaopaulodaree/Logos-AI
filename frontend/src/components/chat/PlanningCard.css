@@ -1,0 +1,132 @@
+.planning-card {
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-top: 10px;
+}
+
+.planning-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t-faint);
+  margin: 0 0 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-family: var(--mono);
+}
+
+.planning-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.planning-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  transition: border-color 0.15s;
+}
+
+.planning-step:hover {
+  border-color: var(--line-2);
+}
+
+.planning-step.disabled {
+  opacity: 0.45;
+}
+
+.planning-step.disabled .planning-step-title {
+  text-decoration: line-through;
+}
+
+.planning-step-checkbox {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--acc);
+}
+
+.planning-step-title {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--t);
+}
+
+.planning-step-edit-input {
+  flex: 1;
+  font-size: 13.5px;
+  padding: 2px 6px;
+  border: 1px solid var(--acc);
+  border-radius: 4px;
+  outline: none;
+  background: var(--bg-2);
+  color: var(--t);
+}
+
+.planning-step-edit-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--t-faint);
+  padding: 2px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: color 0.15s, background 0.15s;
+}
+
+.planning-step-edit-btn:hover {
+  color: var(--t);
+  background: var(--bg-3);
+}
+
+.planning-card-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.planning-card-confirm-btn {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: 7px;
+  border: none;
+  background: var(--acc-soft);
+  color: var(--acc);
+  cursor: pointer;
+  transition: background 0.15s;
+  font-family: var(--sans);
+}
+
+.planning-card-confirm-btn:hover {
+  background: var(--acc-glow);
+}
+
+.planning-card-dismiss-btn {
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--t-dim);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  font-family: var(--sans);
+}
+
+.planning-card-dismiss-btn:hover {
+  background: var(--bg-3);
+  color: var(--t);
+}

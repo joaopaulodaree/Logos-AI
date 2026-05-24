@@ -16,6 +16,15 @@
 
 ---
 
+### AD-037b: Planning Cards — pre-flight intent classification com gpt-4o-mini (2026-05-22)
+
+**Decision:** `POST /chat/classify-intent` chamado antes do SSE stream. `gpt-4o-mini` com timeout 5s e graceful degradation (erro → `isPlanning=false`). Frontend: `PlanningCard.tsx` com checkbox + inline edit (título, Enter/Escape/blur). Estado efêmero no `ChatWindow`. Prop drilling: `ChatWindow` → `ChatMessage` → `PlanningCard`. Plano aprovado injetado como `system` context em `_build_model_messages()`. Cap: 8 steps. i18n apenas pt-BR no v1.
+**Reason:** Usuário quer controle sobre as etapas antes da geração, não depois. Abordagem pre-flight evita qualquer mudança no protocolo SSE existente.
+**Trade-off:** +1 chamada de API (~500ms) quando intent é planejamento. Providers locais (Ollama) sem internet retornam `isPlanning=false` por graceful degradation. Estado efêmero: reload antes de confirmar perde a proposta.
+**Impact:** 5 arquivos novos, 6 modificados. Ver `.specs/features/planning-cards/`.
+
+---
+
 ### AD-036: Preview de arquivo client-side no ChatInput via hook `useFilePreview` (2026-05-22)
 
 **Decision:** Hook `useFilePreview(attachments: PendingAttachment[]): Map<string, PreviewData>` que gera preview client-side antes do envio. CSV: `file.text()` + `split(/\r?\n/)` + split por vírgula, máx 5 linhas de dados, cap 2MB. Imagem (png/jpg/jpeg): `URL.createObjectURL`. Stale-closure guard via flag `cancelled`. Cleanup via `revokeObjectURL`. Integrado em `ChatInput.tsx` como `AttachmentPreview` component; chips com preview ganham layout em coluna.

@@ -15,7 +15,8 @@ from browser.service import run_browser_operation
 from coordinator.agent import run_coordinator
 from coordinator.contracts import CoordinatorRunRequest, CoordinatorRunResponse
 from chat.agent import stream_chat_reply
-from chat.contracts import ChatAgentRunRequest
+from chat.contracts import ChatAgentRunRequest, ClassifyIntentRequest, ClassifyIntentResponse
+from chat.intent_classifier import classify_planning_intent
 from image_search.contracts import ImageSearchRunRequest, ImageSearchRunResponse
 from image_search.service import run_image_search_agent
 from plot_analysis.contracts import PlotAnalysisRunRequest, PlotAnalysisRunResponse, PlotAnalysisOutput
@@ -34,6 +35,8 @@ from metabase.service import (
     run_list_databases,
     run_preview_query,
 )
+from planning.contracts import PlanningRunRequest, PlanningRunResponse
+from planning.service import run_planning_agent
 from plot.agent import run_plot_request
 from plot.contracts import PlotError, PlotRunRequest, PlotRunResponse
 from weather.contracts import WeatherRunRequest, WeatherRunResponse
@@ -370,6 +373,32 @@ async def run_spreadsheet_analysis(request: SpreadsheetAnalysisRunRequest) -> Sp
         )
 
 
+@app.post(
+    "/agents/planning/run",
+    response_model=PlanningRunResponse,
+    response_model_by_alias=True,
+    response_model_exclude_none=True,
+)
+async def run_planning(request: PlanningRunRequest) -> PlanningRunResponse:
+    start = time.perf_counter()
+    try:
+        from shared.ai_provider_config import get_ai_provider_config
+        config = get_ai_provider_config(request.ai_provider)
+        logger.info(
+            "planning_run provider=%s model=%s locale=%s",
+            config.provider, config.model, request.locale,
+        )
+        result = await run_planning_agent(request.user_message, request.locale, config)
+        logger.info("planning_run success=%s steps=%d", result.success, len(result.steps))
+        return result
+    except Exception:
+        logger.exception("planning_run_unhandled_exception")
+        return PlanningRunResponse(success=False, message="Serviço de planejamento temporariamente indisponível.")
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info("planning_run duration_ms=%s", duration_ms)
+
+
 @app.post("/agents/coordinator/run")
 async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
     try:
@@ -377,6 +406,25 @@ async def run_coordinator_endpoint(request: CoordinatorRunRequest) -> dict:
     except Exception:
         logger.exception("coordinator_run_unhandled_exception request_id=%s", request.request_id)
         return {"success": False, "message": "Coordinator service temporarily unavailable."}
+
+
+@app.post("/agents/chat/classify-intent", response_model_by_alias=True)
+async def classify_intent_endpoint(request: ClassifyIntentRequest) -> ClassifyIntentResponse:
+    from openai import AsyncOpenAI
+    from shared.ai_provider_config import get_ai_provider_config
+    config = get_ai_provider_config(request.ai_provider)
+    logger.info(
+        "classify_intent provider=%s model=%s locale=%s",
+        config.provider, config.model, request.locale,
+    )
+    client = AsyncOpenAI(
+        api_key=config.api_key,
+        base_url=config.base_url,
+        default_headers=config.default_headers or {},
+    )
+    result = await classify_planning_intent(request.message, request.locale, client, model=config.model)
+    logger.info("classify_intent result is_planning=%s steps=%d", result.is_planning, len(result.steps))
+    return result
 
 
 @app.post("/agents/chat/run")
