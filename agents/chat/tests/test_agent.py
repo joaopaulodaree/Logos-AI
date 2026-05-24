@@ -9,6 +9,7 @@ from chat.agent import (
     _build_coordinator_request,
     _build_model_messages,
     _extract_image_from_messages,
+    _extract_project_source_images,
     _last_user_message_has_image,
     _project_source_attachments,
     _should_disable_tools_for_message,
@@ -603,4 +604,121 @@ def test_project_source_attachments_empty_when_no_read_project_source_call() -> 
         ]},
     ]
     assert _project_source_attachments(model_messages) == []
+
+
+# ── read_project_source image tests ──────────────────────────────────────────
+
+
+def test_read_project_source_image_with_base64_returns_image_available():
+    """read_project_source for an image source with base64Content returns image_available=True."""
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectSources": [
+                    {
+                        "id": "img-1",
+                        "name": "chart.png",
+                        "mimeType": "image/png",
+                        "base64Content": "iVBORw0KGgo=",
+                    }
+                ],
+                "messages": [{"role": "user", "content": "analise o gráfico"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    async def first_stream():
+        yield _tool_chunk("tc1", "read_project_source", '{"source_id": "img-1"}')
+        yield _tool_chunk("tc1", "", "")
+
+    async def second_stream():
+        yield _text_chunk("Imagem carregada.")
+
+    call_count = 0
+
+    async def fake_create(**_kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return first_stream()
+        return second_stream()
+
+    client = AsyncMock()
+    client.chat.completions.create = fake_create
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    tool_result_events = [e for e in events if e["type"] == "TOOL_CALL_RESULT"]
+    assert len(tool_result_events) == 1
+    result = json.loads(tool_result_events[0]["content"])
+    assert result.get("image_available") is True
+    assert "error" not in result
+
+
+def test_extract_project_source_images_from_model_messages():
+    """_extract_project_source_images collects images for sources referenced via read_project_source."""
+    from chat.contracts import ProjectSource
+
+    model_messages = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": "tc1", "type": "function", "function": {"name": "read_project_source", "arguments": '{"source_id": "img-1"}'}},
+            ],
+        },
+    ]
+    sources = [
+        ProjectSource.model_validate({"id": "img-1", "name": "bar.png", "mimeType": "image/png", "base64Content": "abc123"}),
+        ProjectSource.model_validate({"id": "img-2", "name": "line.png", "mimeType": "image/png", "base64Content": "def456"}),
+    ]
+
+    images = _extract_project_source_images(model_messages, sources)
+
+    assert len(images) == 1
+    assert images[0]["base64Content"] == "abc123"
+    assert images[0]["originalName"] == "bar.png"
+
+
+def test_analyze_plot_safety_net_includes_all_image_sources_when_no_attached_images():
+    """When analyze_plot is called with no attached images, all image project sources are included."""
+    from chat.contracts import ChatEnrichedMessage, ChatContext, ProjectSource
+
+    request = ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "projectSources": [
+                    {"id": "img-1", "name": "chart1.png", "mimeType": "image/png", "base64Content": "aaa"},
+                    {"id": "img-2", "name": "chart2.png", "mimeType": "image/png", "base64Content": "bbb"},
+                ],
+                "messages": [{"role": "user", "content": "compare os gráficos"}],
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+    tool_call = {"id": "tc1", "name": "analyze_plot", "arguments": '{"user_question": "compare"}'}
+    parsed_args = {"user_question": "compare"}
+
+    with patch("chat.agent.run_coordinator", new_callable=AsyncMock):
+        coordinator_req = _build_coordinator_request(request, tool_call, parsed_args, model_messages=[])
+
+    images = coordinator_req.tool_params.get("images", [])
+    assert len(images) == 2
+    b64_values = {img["base64Content"] for img in images}
+    assert b64_values == {"aaa", "bbb"}
 

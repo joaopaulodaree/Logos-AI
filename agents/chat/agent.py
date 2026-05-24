@@ -229,10 +229,21 @@ def _build_coordinator_request(
         parsed_args = {**parsed_args, "base64Content": b64, "mimeType": mime, "originalName": name}
     elif tool_call["name"] == "analyze_plot":
         images = _extract_all_images_from_messages(request.context.messages)
-        # Also pull image project sources the LLM referenced via read_project_source
+        # Pull image project sources the LLM explicitly read via read_project_source
         if model_messages is not None:
             ps_images = _extract_project_source_images(model_messages, request.context.project_sources)
             images = images + ps_images
+        # Safety net: LLM sometimes calls analyze_plot before read_project_source.
+        # If images is still empty, include all image project sources that have content.
+        if not images:
+            for src in request.context.project_sources:
+                if src.mime_type.startswith("image/") and src.base64_content:
+                    ext = src.mime_type.split("/")[-1] if "/" in src.mime_type else "png"
+                    images.append({
+                        "base64Content": src.base64_content,
+                        "mimeType": src.mime_type,
+                        "originalName": src.name or f"chart.{ext}",
+                    })
         parsed_args = {**parsed_args, "images": images}
     elif tool_call["name"] == "analyze_spreadsheet":
         att_id, b64, mime, name = _extract_spreadsheet_from_messages(request.context.messages)
