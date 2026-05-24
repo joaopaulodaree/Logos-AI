@@ -832,6 +832,9 @@ export async function streamAgUiChatReply(request: FastifyRequest, reply: Fastif
               name: source.originalName,
               mimeType: source.mimeType,
               extractedText: source.extractedText ?? null,
+              ...(source.mimeType.startsWith('image/') && source.content?.length
+                ? { base64Content: source.content.toString('base64') }
+                : {}),
             }))
           : undefined,
         userInstructions: userSettings?.instructions ?? undefined,

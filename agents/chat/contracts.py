@@ -28,6 +28,7 @@ class ProjectSource(AliasedModel):
     name: str
     mime_type: str = Field(alias="mimeType")
     extracted_text: str | None = Field(default=None, alias="extractedText")
+    base64_content: str | None = Field(default=None, alias="base64Content")
 
 
 class ChatEnrichedMessage(AliasedModel):

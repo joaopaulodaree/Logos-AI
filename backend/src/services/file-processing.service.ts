@@ -258,9 +258,8 @@ async function processPdfFile(file: UploadFileForProcessing): Promise<ProcessedA
 function processImageFile(file: UploadFileForProcessing): ProcessedAttachment {
   return {
     extractedText: [
-      `Imagem anexada: ${file.originalName}`,
+      `Imagem: ${file.originalName}`,
       `Tipo: ${file.mimeType}`,
-      'Conteudo visual sera enviado ao modelo multimodal.',
     ].join('\n'),
     processingStatus: 'ready',
   };

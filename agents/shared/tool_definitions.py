@@ -24,7 +24,10 @@ TOOL_USE_GUIDANCE = (
     "If Metabase is not configured, tell the user to open Configurações > Conectores.\n"
     "- read_project_source: use quando o usuário pedir para analisar, referenciar ou usar um arquivo do projeto. "
     "Você pode chamar esta tool múltiplas vezes para ler fontes diferentes. "
-    "Só chame read_project_source se há fontes de projeto disponíveis no contexto."
+    "Só chame read_project_source se há fontes de projeto disponíveis no contexto.\n"
+    "IMPORTANTE — imagens de projeto: quando as fontes do projeto contêm imagens (tipo image/*), "
+    "chame read_project_source para cada imagem ANTES de chamar analyze_plot. "
+    "Depois de ler todas as imagens necessárias, chame analyze_plot UMA ÚNICA VEZ com todas elas juntas."
 )
 
 CHAT_TOOL_DEFINITIONS: list[dict] = [

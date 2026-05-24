@@ -89,7 +89,7 @@ def test_fallback_output_success_is_false():
     """_fallback_output always returns success=False."""
     from plot_analysis.service import _fallback_output
 
-    result = _fallback_output(_make_target())
+    result = _fallback_output([_make_target()])
     assert result.success is False
 
 
@@ -97,8 +97,7 @@ def test_fallback_output_contains_original_name():
     """_fallback_output includes the file name in the message."""
     from plot_analysis.service import _fallback_output
 
-    target = _make_target(name="myplot.png")
-    result = _fallback_output(target)
+    result = _fallback_output([_make_target(name="myplot.png")])
     assert "myplot.png" in result.message
 
 
@@ -116,8 +115,7 @@ async def test_run_without_provider_returns_fallback():
     ):
         from plot_analysis.service import run_plot_analysis_agent
 
-        target = _make_target()
-        result = await run_plot_analysis_agent("o que é isso?", target=target)
+        result = await run_plot_analysis_agent("o que é isso?", targets=[_make_target()])
 
     assert result.success is False
 
@@ -141,7 +139,7 @@ async def test_run_with_llm_parses_all_fields():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("o que é isso?", target=_make_target())
+        result = await run_plot_analysis_agent("o que é isso?", targets=[_make_target()])
 
     assert result.success is True
     assert result.chart_type == "bar"
@@ -173,7 +171,7 @@ async def test_run_with_code_fence_response():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("que gráfico é esse?", target=_make_target())
+        result = await run_plot_analysis_agent("que gráfico é esse?", targets=[_make_target()])
 
     assert result.success is True
     assert result.chart_type == "bar"
@@ -199,7 +197,7 @@ async def test_run_handles_llm_exception_gracefully():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("análise", target=_make_target())
+        result = await run_plot_analysis_agent("análise", targets=[_make_target()])
 
     assert result.success is False
 
@@ -223,7 +221,7 @@ async def test_run_parses_data_points():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("valores?", target=_make_target())
+        result = await run_plot_analysis_agent("valores?", targets=[_make_target()])
 
     assert len(result.data_points) == 2
     assert result.data_points[0].label == "Jan"
@@ -249,7 +247,7 @@ async def test_run_parses_insights():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("insights?", target=_make_target())
+        result = await run_plot_analysis_agent("insights?", targets=[_make_target()])
 
     assert len(result.insights) == 2
     assert "Janeiro teve pico." in result.insights
@@ -298,7 +296,7 @@ async def test_run_with_non_vision_groq_model_returns_error_without_llm_call():
     ):
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("analise", target=_make_target())
+        result = await run_plot_analysis_agent("analise", targets=[_make_target()])
 
     mock_openai.assert_not_called()
     assert result.success is False
@@ -324,6 +322,138 @@ async def test_run_with_invalid_confidence_normalizes():
 
         from plot_analysis.service import run_plot_analysis_agent
 
-        result = await run_plot_analysis_agent("confiança?", target=_make_target())
+        result = await run_plot_analysis_agent("confiança?", targets=[_make_target()])
 
     assert result.confidence == "low"
+
+
+# ---------------------------------------------------------------------------
+# CC-14: Testes de comparação multi-target
+# ---------------------------------------------------------------------------
+
+
+def _comparison_llm_response(**overrides) -> str:
+    return json.dumps(
+        {
+            "chartType": "comparison",
+            "title": None,
+            "axes": None,
+            "summary": "Gráfico A cresce; Gráfico B é estável.",
+            "insights": ["A sobe 20% mais rápido que B"],
+            "dataPoints": [],
+            "confidence": "high",
+            **overrides,
+        }
+    )
+
+
+@pytest.mark.anyio
+async def test_comparison_two_charts_sends_two_image_url_parts():
+    """Com 2 targets, _analyze_with_llm envia 2 image_url parts no messages do usuário."""
+    t1 = _make_target("chart1.png")
+    t2 = _make_target("chart2.png")
+    mock_config = _make_mock_config()
+
+    with patch("plot_analysis.service.AsyncOpenAI") as mock_openai:
+        mock_client = AsyncMock()
+        mock_client.chat.completions.create = AsyncMock(
+            return_value=_make_mock_completion(_comparison_llm_response())
+        )
+        mock_openai.return_value = mock_client
+
+        from plot_analysis.service import _analyze_with_llm
+
+        await _analyze_with_llm([t1, t2], "compare esses gráficos", mock_config)
+
+    call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+    user_content = call_kwargs["messages"][1]["content"]
+    image_parts = [p for p in user_content if p.get("type") == "image_url"]
+    assert len(image_parts) == 2
+
+
+@pytest.mark.anyio
+async def test_comparison_mode_returns_comparison_chart_type():
+    """Com 2 targets, output tem chart_type='comparison' e data_points vazio."""
+    mock_config = _make_mock_config()
+
+    with patch("plot_analysis.service.AsyncOpenAI") as mock_openai:
+        mock_client = AsyncMock()
+        mock_client.chat.completions.create = AsyncMock(
+            return_value=_make_mock_completion(_comparison_llm_response())
+        )
+        mock_openai.return_value = mock_client
+
+        from plot_analysis.service import _analyze_with_llm
+
+        result = await _analyze_with_llm(
+            [_make_target("a.png"), _make_target("b.png")], "compare", mock_config
+        )
+
+    assert result.chart_type == "comparison"
+    assert result.data_points == []
+    assert result.success is True
+
+
+@pytest.mark.anyio
+async def test_single_target_backward_compat_via_public_api():
+    """Com 1 target via API pública, comportamento idêntico ao original."""
+    mock_config = _make_mock_config()
+    mock_completion = _make_mock_completion(_llm_response())
+
+    with (
+        patch(
+            "plot_analysis.service.try_get_ai_provider_config_with_override",
+            return_value=mock_config,
+        ),
+        patch("plot_analysis.service.AsyncOpenAI") as mock_openai,
+    ):
+        mock_client = AsyncMock()
+        mock_client.chat.completions.create = AsyncMock(return_value=mock_completion)
+        mock_openai.return_value = mock_client
+
+        from plot_analysis.service import run_plot_analysis_agent
+
+        result = await run_plot_analysis_agent("o que mostra?", targets=[_make_target()])
+
+    assert result.chart_type == "bar"
+    assert result.success is True
+
+
+@pytest.mark.anyio
+async def test_comparison_three_charts_sends_three_image_parts():
+    """Com 3 targets, envia 3 image_url parts."""
+    targets = [_make_target(f"chart{i}.png") for i in range(3)]
+    mock_config = _make_mock_config()
+
+    with patch("plot_analysis.service.AsyncOpenAI") as mock_openai:
+        mock_client = AsyncMock()
+        mock_client.chat.completions.create = AsyncMock(
+            return_value=_make_mock_completion(_comparison_llm_response())
+        )
+        mock_openai.return_value = mock_client
+
+        from plot_analysis.service import _analyze_with_llm
+
+        await _analyze_with_llm(targets, "compare todos", mock_config)
+
+    call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+    image_parts = [
+        p for p in call_kwargs["messages"][1]["content"] if p.get("type") == "image_url"
+    ]
+    assert len(image_parts) == 3
+
+
+@pytest.mark.anyio
+async def test_fallback_no_provider_multi_target():
+    """Sem LLM configurado, retorna success=False com múltiplos targets."""
+    with patch(
+        "plot_analysis.service.try_get_ai_provider_config_with_override",
+        return_value=None,
+    ):
+        from plot_analysis.service import run_plot_analysis_agent
+
+        result = await run_plot_analysis_agent(
+            "compare", targets=[_make_target("a.png"), _make_target("b.png")]
+        )
+
+    assert result.success is False

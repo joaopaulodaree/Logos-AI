@@ -2,7 +2,30 @@
 
 **Current Milestone:** Agent Migration Foundation
 **Status:** In Progress
-**Last Completed:** Provider Runtime Hardening & Chat Input UX (2026-05-15, commit `81e6806`)
+**Last Completed:** Planning Cards flow (2026-05-22)
+
+---
+
+## Chart Comparison
+
+**Goal:** Estender `plot_analysis` para comparar múltiplos gráficos numa única chamada de visão LLM.  
+**Status:** READY TO IMPLEMENT (spec + tasks criados 2026-05-23)  
+**Branch:** `feat/chart-comparison`  
+**Design:** `~/.gstack/projects/joaopaulodaree-TCC/joaopaulodare-main-design-20260523-102450.md`  
+**Spec:** `.specs/features/chart-comparison/spec.md`  
+**Tasks:** `.specs/features/chart-comparison/tasks.md`  
+**Decision:** AD-037
+
+### Features
+
+**chart-comparison** - READY
+
+- `PlotAnalysisInput.targets: list[PlotAnalysisTarget]` (min 1)
+- Modo comparação quando N > 1: prompt especializado, todas as imagens no mesmo prompt de visão
+- `chart_type = "comparison"`, schema de output inalterado (zero mudança no frontend)
+- Backward compat: 1 target = comportamento atual
+- `chat/agent.py`: `_extract_all_images_from_messages` retorna todas as imagens
+- `coordinator/agent.py`: constrói `targets` a partir de `tool_input["images"]` list
 
 ---
 

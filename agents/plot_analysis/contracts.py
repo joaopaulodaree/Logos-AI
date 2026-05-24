@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 PlotAnalysisConfidence = Literal["low", "medium", "high"]
@@ -25,7 +25,7 @@ class PlotAnalysisTarget(AliasedModel):
 
 class PlotAnalysisInput(AliasedModel):
     user_question: str
-    target: PlotAnalysisTarget
+    targets: list[PlotAnalysisTarget] = Field(min_length=1)
 
 
 class PlotAnalysisAxes(AliasedModel):

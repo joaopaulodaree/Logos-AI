@@ -25,21 +25,24 @@ def test_run_request_validates_via_camel_case_aliases():
             "requestId": "x",
             "input": {
                 "userQuestion": "Q?",
-                "target": {
-                    "attachmentId": "a",
-                    "originalName": "c.png",
-                    "mimeType": "image/png",
-                    "base64Content": "abc",
-                },
+                "targets": [
+                    {
+                        "attachmentId": "a",
+                        "originalName": "c.png",
+                        "mimeType": "image/png",
+                        "base64Content": "abc",
+                    }
+                ],
             },
         }
     )
     assert request.request_id == "x"
     assert request.input.user_question == "Q?"
-    assert request.input.target.attachment_id == "a"
-    assert request.input.target.original_name == "c.png"
-    assert request.input.target.mime_type == "image/png"
-    assert request.input.target.base64_content == "abc"
+    assert len(request.input.targets) == 1
+    assert request.input.targets[0].attachment_id == "a"
+    assert request.input.targets[0].original_name == "c.png"
+    assert request.input.targets[0].mime_type == "image/png"
+    assert request.input.targets[0].base64_content == "abc"
 
 
 def test_run_request_message_id_defaults_to_none():
@@ -49,16 +52,18 @@ def test_run_request_message_id_defaults_to_none():
             "requestId": "r1",
             "input": {
                 "userQuestion": "What trend?",
-                "target": {
-                    "attachmentId": "b",
-                    "originalName": "chart.png",
-                    "mimeType": "image/png",
-                    "base64Content": "xyz",
-                },
+                "targets": [
+                    {
+                        "attachmentId": "b",
+                        "originalName": "chart.png",
+                        "mimeType": "image/png",
+                        "base64Content": "xyz",
+                    }
+                ],
             },
         }
     )
-    assert request.input.target.message_id is None
+    assert request.input.targets[0].message_id is None
 
 
 def test_run_request_accepts_optional_ai_provider_and_config():
@@ -68,12 +73,14 @@ def test_run_request_accepts_optional_ai_provider_and_config():
             "requestId": "r2",
             "input": {
                 "userQuestion": "Summary?",
-                "target": {
-                    "attachmentId": "c",
-                    "originalName": "data.png",
-                    "mimeType": "image/png",
-                    "base64Content": "aaa",
-                },
+                "targets": [
+                    {
+                        "attachmentId": "c",
+                        "originalName": "data.png",
+                        "mimeType": "image/png",
+                        "base64Content": "aaa",
+                    }
+                ],
             },
         }
     )
@@ -154,3 +161,46 @@ def test_run_response_wraps_output():
     response = PlotAnalysisRunResponse(output=output)
     assert response.output.success is False
     assert response.output.message == "error occurred"
+
+
+# ---------------------------------------------------------------------------
+# PlotAnalysisInput — targets (list, replaces singular target)
+# ---------------------------------------------------------------------------
+
+
+def _make_target_dict(**overrides) -> dict:
+    base = {
+        "attachmentId": "att-1",
+        "originalName": "chart.png",
+        "mimeType": "image/png",
+        "base64Content": "abc=",
+    }
+    return {**base, **overrides}
+
+
+def test_input_accepts_single_target_in_list():
+    """PlotAnalysisInput accepts targets with one item."""
+    inp = PlotAnalysisInput.model_validate(
+        {"userQuestion": "what?", "targets": [_make_target_dict()]}
+    )
+    assert len(inp.targets) == 1
+    assert inp.targets[0].attachment_id == "att-1"
+
+
+def test_input_accepts_two_targets():
+    """PlotAnalysisInput accepts targets with two items."""
+    inp = PlotAnalysisInput.model_validate(
+        {
+            "userQuestion": "compare?",
+            "targets": [_make_target_dict(attachmentId="a"), _make_target_dict(attachmentId="b")],
+        }
+    )
+    assert len(inp.targets) == 2
+    assert inp.targets[0].attachment_id == "a"
+    assert inp.targets[1].attachment_id == "b"
+
+
+def test_input_rejects_empty_targets():
+    """PlotAnalysisInput rejects an empty targets list (min_length=1)."""
+    with pytest.raises(Exception):
+        PlotAnalysisInput.model_validate({"userQuestion": "q", "targets": []})

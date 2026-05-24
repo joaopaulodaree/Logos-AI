@@ -192,7 +192,7 @@ async def run_plot_analysis(request: PlotAnalysisRunRequest) -> PlotAnalysisRunR
             )
         output = await run_plot_analysis_agent(
             request.input.user_question,
-            request.input.target,
+            request.input.targets,
             preferred_provider=request.ai_provider,
             override=override,
         )
