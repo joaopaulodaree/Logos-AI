@@ -38,6 +38,7 @@ include = [
   "plot*",
   "shared*",
   "spreadsheet_analysis*",
+  "pdf_analysis*",
   "weather*",
   "web*",
 ]
@@ -56,6 +57,7 @@ testpaths = [
   "plot_analysis/tests",
   "stock_chart_analysis/tests",
   "spreadsheet_analysis/tests",
+  "pdf_analysis/tests",
 ]
 pythonpath = ["."]
 asyncio_mode = "auto"
