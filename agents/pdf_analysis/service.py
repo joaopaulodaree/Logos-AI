@@ -86,11 +86,12 @@ async def run_pdf_analysis_agent(
         PdfCitedExcerpt(chunk_id=i, text=chunks[i]) for i in cited_ids
     ]
 
-    warning: str | None = None
+    warning_parts: list[str] = []
     if not cited_excerpts:
-        warning = "Citações não disponíveis — resposta baseada no documento completo."
-    elif truncated:
-        warning = "Documento truncado a 100 chunks. Últimas seções não analisadas."
+        warning_parts.append("Citações não disponíveis — resposta baseada no documento completo.")
+    if truncated:
+        warning_parts.append("Documento truncado a 100 chunks. Últimas seções não analisadas.")
+    warning: str | None = " ".join(warning_parts) if warning_parts else None
 
     return PdfAnalysisOutput(
         success=True,
