@@ -466,6 +466,56 @@ class TestCreatePlan:
         assert result["success"] is False
 
 
+class TestAnalyzePdf:
+    def test_analyze_pdf_returns_error_when_no_pdf_attachment(self):
+        """Coordinator returns error when no PDF attachment is present."""
+        context = _make_context(
+            attachments=[
+                CoordinatorAttachment(
+                    id="att-1",
+                    name="data.csv",
+                    mime_type="text/csv",
+                    size_bytes=100,
+                    extracted_text="col1,col2",
+                    processing_status="ready",
+                )
+            ]
+        )
+        request = _make_request(
+            tool="analyze_pdf",
+            user_message="O que diz este PDF?",
+            context=context,
+        )
+
+        result = asyncio.run(run_coordinator(request))
+        assert result["success"] is False
+        assert "PDF" in result["message"] or "texto" in result["message"].lower()
+
+    def test_analyze_pdf_returns_error_when_pdf_has_no_extracted_text(self):
+        """Coordinator returns error when PDF attachment has no extracted text."""
+        context = _make_context(
+            attachments=[
+                CoordinatorAttachment(
+                    id="att-2",
+                    name="scanned.pdf",
+                    mime_type="application/pdf",
+                    size_bytes=500,
+                    extracted_text=None,
+                    processing_status="ready",
+                )
+            ]
+        )
+        request = _make_request(
+            tool="analyze_pdf",
+            user_message="Resuma este documento.",
+            context=context,
+        )
+
+        result = asyncio.run(run_coordinator(request))
+        assert result["success"] is False
+        assert "PDF" in result["message"] or "texto" in result["message"].lower()
+
+
 class TestNoConfigNoToolParams:
     def test_no_config_no_tool_params_returns_error_for_web_search(self):
         # Ensure no env vars are set for AI providers

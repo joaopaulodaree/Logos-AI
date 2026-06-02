@@ -95,6 +95,11 @@ def _get_tool_user_prompt(tool: str, request: CoordinatorRunRequest) -> str:
             'Return: {"user_question": "<question about the stock market chart>"}\n'
             f"User message: {user_message}"
         )
+    elif tool == "analyze_pdf":
+        return (
+            'Return: {"user_question": "<question about the PDF document>"}\n'
+            f"User message: {user_message}"
+        )
     else:
         return f"User message: {user_message}"
 
@@ -458,6 +463,31 @@ async def run_coordinator(request: CoordinatorRunRequest) -> dict:
                     tool_input.get("sql", ""),
                     mb_config,
                 )
+            return result.model_dump(by_alias=True, exclude_none=True)
+
+        elif tool == "analyze_pdf":
+            from pdf_analysis.contracts import PdfAnalysisTarget
+            from pdf_analysis.service import run_pdf_analysis_agent
+
+            att = next(
+                (a for a in request.context.attachments if a.mime_type == "application/pdf"),
+                None,
+            )
+            if not att or not att.extracted_text:
+                return {"success": False, "message": "Nenhum PDF encontrado ou texto não extraído."}
+
+            target = PdfAnalysisTarget(
+                attachment_id=att.id,
+                original_name=att.name,
+                extracted_text=att.extracted_text,
+            )
+            # Fallback to raw user_message if coordinator LLM omits user_question
+            result = await run_pdf_analysis_agent(
+                tool_input.get("user_question", request.user_message),
+                target=target,
+                preferred_provider=request.ai_provider,
+                override=override,
+            )
             return result.model_dump(by_alias=True, exclude_none=True)
 
         elif tool == "create_plan":
