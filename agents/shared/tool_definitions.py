@@ -21,6 +21,8 @@ TOOL_USE_GUIDANCE = (
     "- analyze_spreadsheet: user sends a spreadsheet file (.xlsx, .xls, .csv, planilha, Excel) and asks questions about its data, "
     "wants totals, averages, statistics, or a summary. "
     "Call analyze_spreadsheet ONLY — do NOT combine with web_search.\n"
+    "- analyze_pdf: user sends a PDF file and asks questions about its content. "
+    "Call analyze_pdf ONLY — do NOT combine with web_search.\n"
     "- Metabase tools: user asks for dashboard, card, or database data from Metabase. "
     "Use search_metabase / list_* to discover ids before calling get_dashboard or get_card. "
     "Do not invent ids. Do not create or edit anything. "
@@ -284,6 +286,29 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
                     }
                 },
                 "required": ["userQuestion", "target"]
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_pdf",
+            "description": (
+                "Analyze a PDF document and answer questions about its content. "
+                "Returns a response with cited excerpts showing which parts of the "
+                "document the answer came from. "
+                "Call analyze_pdf ONLY when the user has uploaded a PDF and asks "
+                "about its content — do NOT combine with web_search."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "user_question": {
+                        "type": "string",
+                        "description": "The user's question about the PDF content.",
+                    },
+                },
+                "required": ["user_question"],
             },
         },
     },
