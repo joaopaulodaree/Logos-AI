@@ -35,6 +35,24 @@ def _request(content: str = "oi") -> ChatAgentRunRequest:
     )
 
 
+def _request_with_planning_context(content: str = "planeje uma viagem") -> ChatAgentRunRequest:
+    return ChatAgentRunRequest.model_validate(
+        {
+            "requestId": "r1",
+            "threadId": "t1",
+            "runId": "run1",
+            "context": {
+                "chatId": "c1",
+                "userId": "u1",
+                "messages": [{"role": "user", "content": content}],
+                "planningContext": "O usuário aprovou este plano. Execute cada etapa: 1. Pesquise voos",
+            },
+            "aiProvider": "openrouter",
+            "aiConfig": {"apiKey": "sk-or-v1-test", "baseUrl": "https://example.com/v1", "model": "m1"},
+        }
+    )
+
+
 def _text_chunk(content: str):
     delta = SimpleNamespace(content=content, tool_calls=None)
     choice = SimpleNamespace(delta=delta)
@@ -721,4 +739,55 @@ def test_analyze_plot_safety_net_includes_all_image_sources_when_no_attached_ima
     assert len(images) == 2
     b64_values = {img["base64Content"] for img in images}
     assert b64_values == {"aaa", "bbb"}
+
+
+def test_planning_context_disables_tools_so_llm_cannot_call_create_plan_again():
+    """When planning_context is set, tools must be omitted from the completion call.
+
+    Root cause of the infinite-planning bug: the execution stream sent tools with
+    tool_choice=auto, so the LLM re-called create_plan instead of generating text.
+    """
+    request = _request_with_planning_context("planeje 5 perguntas para um suspeito")
+
+    async def fake_stream():
+        yield _text_chunk("1. Onde você estava na noite do crime?")
+
+    client = AsyncMock()
+    client.chat.completions.create = AsyncMock(return_value=fake_stream())
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        asyncio.run(_collect_events(request))
+
+    call_kwargs = client.chat.completions.create.call_args.kwargs
+    assert "tools" not in call_kwargs, (
+        "planning_context must disable tools — LLM must generate text, not call create_plan again"
+    )
+    assert "tool_choice" not in call_kwargs
+
+
+def test_planning_context_stream_emits_text_and_run_finished():
+    """With planning_context, the stream produces text chunks and closes correctly."""
+    request = _request_with_planning_context("execute o plano")
+
+    async def fake_stream():
+        yield _text_chunk("Etapa 1: pesquise voos.")
+        yield _text_chunk(" Etapa 2: reserve hotel.")
+
+    client = AsyncMock()
+    client.chat.completions.create = AsyncMock(return_value=fake_stream())
+
+    with patch("chat.agent.AsyncOpenAI", return_value=client):
+        events = asyncio.run(_collect_events(request))
+
+    types = [e["type"] for e in events]
+    assert types == [
+        "RUN_STARTED",
+        "TEXT_MESSAGE_START",
+        "TEXT_MESSAGE_CONTENT",
+        "TEXT_MESSAGE_CONTENT",
+        "TEXT_MESSAGE_END",
+        "RUN_FINISHED",
+    ]
+    text = "".join(e.get("delta", "") for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+    assert "Etapa 1" in text
 

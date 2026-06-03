@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import AsyncGenerator
@@ -14,6 +15,7 @@ from shared.tool_definitions import CHAT_TOOL_DEFINITIONS, TOOL_USE_GUIDANCE
 
 _MAX_TOOL_CALLS_PER_NAME = 2
 _UNLIMITED_TOOLS = {"read_project_source"}
+_SINGLE_USE_TOOLS = {"create_plan"}
 
 
 def _extract_text_from_content(content: str | list) -> str:
@@ -311,6 +313,16 @@ def _model_content_for_tool_result(tool_name: str, tool_result: dict) -> str:
             "ou disclaimers sobre não conseguir visualizar o gráfico."
         )
         return json.dumps(model_result, ensure_ascii=False)
+    if tool_name == "create_plan" and tool_result.get("success"):
+        step_count = len(tool_result.get("steps") or [])
+        return json.dumps({
+            "success": True,
+            "step_count": step_count,
+            "message": (
+                f"Planejamento criado com {step_count} etapas e exibido ao usuário. "
+                "Confirme em uma frase curta que o plano foi criado. Não repita as etapas."
+            ),
+        }, ensure_ascii=False)
     return json.dumps(tool_result, ensure_ascii=False)
 
 
@@ -476,21 +488,34 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
         yield _sse_event(AgUiEventType.TEXT_MESSAGE_START.value, messageId=assistant_message_id, role="assistant")
 
         tool_call_counts: dict[str, int] = {}
+        _single_use_done: set[str] = set()
         _limit_exceeded = False
-        disable_tools = _should_disable_tools_for_message(request)
+        # Disable tools when executing an approved plan — the LLM must generate
+        # text directly from the planning_context, not re-plan or call tools.
+        disable_tools = _should_disable_tools_for_message(request) or bool(request.context.planning_context)
 
+        _llm_call_count = 0
         while True:
+            _llm_call_count += 1
+            print(f"[CHAT] llm_call={_llm_call_count} messages={len(model_messages)}", flush=True)
             completion_kwargs = {
                 "model": config.model,
                 "messages": model_messages,
                 "temperature": 0.7,
                 "stream": True,
             }
+            has_tool_messages = any(m.get("role") == "tool" for m in model_messages)
             if not disable_tools:
                 completion_kwargs["tools"] = CHAT_TOOL_DEFINITIONS
                 completion_kwargs["tool_choice"] = "auto"
+            elif has_tool_messages:
+                # The OpenAI spec requires `tools` to be present when tool messages
+                # are in the conversation history — omitting it causes providers to hang.
+                completion_kwargs["tools"] = CHAT_TOOL_DEFINITIONS
+                completion_kwargs["tool_choice"] = "none"
 
             stream = await client.chat.completions.create(**completion_kwargs)
+            print(f"[CHAT] llm_call={_llm_call_count} stream_created", flush=True)
 
             content_parts: list[str] = []
             tool_calls_by_index: dict[int, dict] = {}
@@ -546,7 +571,7 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
             model_messages.append(
                 {
                     "role": "assistant",
-                    "content": "".join(content_parts),
+                    "content": "".join(content_parts) or None,
                     "tool_calls": [
                         {
                             "id": tool_call["id"],
@@ -577,6 +602,15 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     )
                     _limit_exceeded = True
                     break
+
+                if tool_name in _SINGLE_USE_TOOLS and tool_name in _single_use_done:
+                    print(f"[CHAT] skipping duplicate {tool_name} call (already executed this turn)", flush=True)
+                    model_messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call["id"],
+                        "content": json.dumps({"success": False, "message": "already called"}),
+                    })
+                    continue
 
                 try:
                     parsed_args = json.loads(tool_call["arguments"] or "{}")
@@ -625,7 +659,17 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                     if source_attachments:
                         coordinator_request.context.attachments.extend(source_attachments)
 
-                tool_result = await run_coordinator(coordinator_request)
+                try:
+                    tool_result = await asyncio.wait_for(
+                        run_coordinator(coordinator_request), timeout=35.0
+                    )
+                    print(f"[CHAT] coordinator done: tool={tool_name} success={tool_result.get('success')}", flush=True)
+                except asyncio.TimeoutError:
+                    print(f"[CHAT] coordinator timeout for tool={tool_name}", flush=True)
+                    tool_result = {
+                        "success": False,
+                        "message": f"Ferramenta '{tool_name}' não respondeu a tempo. Tente novamente.",
+                    }
                 tool_content = json.dumps(tool_result, ensure_ascii=False)
                 model_content = _model_content_for_tool_result(tool_name, tool_result)
 
@@ -642,6 +686,26 @@ async def stream_chat_reply(request: ChatAgentRunRequest) -> AsyncGenerator[str,
                         "content": model_content,
                     }
                 )
+
+                if tool_name in _SINGLE_USE_TOOLS:
+                    _single_use_done.add(tool_name)
+
+                if tool_name == "create_plan" and tool_result.get("success"):
+                    # Plan is shown via TOOL_CALL_RESULT. Emit a short confirmation and
+                    # close the stream — no second LLM call needed (and it hangs on OpenRouter).
+                    step_count = len(tool_result.get("steps") or [])
+                    locale = request.context.locale or "pt-BR"
+                    if locale.startswith("en"):
+                        confirmation = f"Plan created with {step_count} steps."
+                    else:
+                        confirmation = f"Planejamento criado com {step_count} etapas."
+                    yield _sse_event(
+                        AgUiEventType.TEXT_MESSAGE_CONTENT.value,
+                        messageId=assistant_message_id,
+                        delta=confirmation,
+                    )
+                    _limit_exceeded = True
+                    break
 
                 if tool_name in ("analyze_plot", "analyze_stock_chart"):
                     # Image was already processed — strip it from all user messages so the

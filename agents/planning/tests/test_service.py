@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -18,18 +18,26 @@ def _make_config() -> AiProviderConfig:
     )
 
 
-def _mock_client(response_content: str) -> MagicMock:
-    message = MagicMock()
-    message.content = response_content
+def _mock_stream(response_content: str) -> MagicMock:
+    """Returns a context-manager mock that yields one chunk with the full content."""
+    delta = MagicMock()
+    delta.content = response_content
     choice = MagicMock()
-    choice.message = message
-    completion = MagicMock()
-    completion.choices = [choice]
+    choice.delta = delta
+    chunk = MagicMock()
+    chunk.choices = [choice]
 
+    stream = MagicMock()
+    stream.__enter__ = MagicMock(return_value=iter([chunk]))
+    stream.__exit__ = MagicMock(return_value=False)
+    return stream
+
+
+def _mock_client(response_content: str) -> MagicMock:
     client = MagicMock()
     client.chat = MagicMock()
     client.chat.completions = MagicMock()
-    client.chat.completions.create = AsyncMock(return_value=completion)
+    client.chat.completions.create = MagicMock(return_value=_mock_stream(response_content))
     return client
 
 
@@ -42,7 +50,7 @@ async def test_returns_steps_for_valid_json(monkeypatch):
     ]}
     client = _mock_client(json.dumps(payload))
 
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Planeje uma viagem de 3 dias", "pt-BR", _make_config())
 
@@ -61,7 +69,7 @@ async def test_strips_markdown_fence_before_parsing(monkeypatch):
     fenced = f"```json\n{json.dumps(payload)}\n```"
     client = _mock_client(fenced)
 
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Planeje algo", "pt-BR", _make_config())
 
@@ -74,9 +82,9 @@ async def test_returns_failure_when_llm_throws(monkeypatch):
     client = MagicMock()
     client.chat = MagicMock()
     client.chat.completions = MagicMock()
-    client.chat.completions.create = AsyncMock(side_effect=Exception("timeout"))
+    client.chat.completions.create = MagicMock(side_effect=Exception("timeout"))
 
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Plan something", "en", _make_config())
 
@@ -87,7 +95,7 @@ async def test_returns_failure_when_llm_throws(monkeypatch):
 @pytest.mark.asyncio
 async def test_returns_failure_for_empty_steps(monkeypatch):
     client = _mock_client(json.dumps({"steps": []}))
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Planeje algo", "pt-BR", _make_config())
 
@@ -95,14 +103,16 @@ async def test_returns_failure_for_empty_steps(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_returns_failure_when_steps_exceed_max(monkeypatch):
+async def test_truncates_steps_when_exceeding_max(monkeypatch):
     payload = {"steps": [{"title": f"Step {i}", "description": "d"} for i in range(10)]}
     client = _mock_client(json.dumps(payload))
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Plan", "en", _make_config())
 
-    assert result.success is False
+    from planning.service import _MAX_STEPS
+    assert result.success is True
+    assert len(result.steps) == _MAX_STEPS
 
 
 @pytest.mark.asyncio
@@ -113,7 +123,7 @@ async def test_each_step_gets_unique_id(monkeypatch):
         {"title": "C", "description": "c"},
     ]}
     client = _mock_client(json.dumps(payload))
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Plan", "en", _make_config())
 
@@ -130,7 +140,7 @@ async def test_coerces_dict_description_to_string(monkeypatch):
         {"title": "Hospedagem", "description": "Reserve pousada"},
     ]}
     client = _mock_client(json.dumps(payload))
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Planeje viagem de 3 dias para Natal", "pt-BR", _make_config())
 
@@ -145,7 +155,7 @@ async def test_returns_failure_gracefully_for_malformed_json(monkeypatch):
     """LLM returns truncated or malformed JSON — must return failure, not crash."""
     malformed = '{"steps": [{"title": "A", "description": "B"}, {"title": "C", "descr'
     client = _mock_client(malformed)
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Plan something", "en", _make_config())
 
@@ -162,13 +172,14 @@ async def test_passes_max_tokens_and_json_mode_to_llm(monkeypatch):
         {"title": "C", "description": "c"},
     ]}
     client = _mock_client(json.dumps(payload))
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     await run_planning_agent("Planeje viagem de 3 dias para Natal, RN", "pt-BR", _make_config())
 
     call_kwargs = client.chat.completions.create.call_args.kwargs
     assert call_kwargs.get("max_tokens") is not None
     assert 500 <= call_kwargs.get("max_tokens") <= 800
+    assert call_kwargs.get("stream") is True
     assert "response_format" not in call_kwargs
 
 
@@ -183,7 +194,7 @@ async def test_recovers_steps_from_truncated_json(monkeypatch):
         # truncated here — no closing ]}
     )
     client = _mock_client(truncated)
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Viagem Natal RN 3 dias", "pt-BR", _make_config())
 
@@ -197,7 +208,7 @@ async def test_returns_failure_when_partial_json_has_fewer_than_2_steps(monkeypa
     """Truncated JSON with only 1 complete step is still a failure."""
     truncated = '{"steps": [{"title": "Passo único", "description": "Única etapa gerada'
     client = _mock_client(truncated)
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Plan", "pt-BR", _make_config())
 
@@ -215,7 +226,7 @@ async def test_recovers_2_steps_from_truncated_json(monkeypatch):
         # truncated here — missing closing ]}
     )
     client = _mock_client(truncated)
-    monkeypatch.setattr("planning.service.AsyncOpenAI", lambda **_: client)
+    monkeypatch.setattr("planning.service.OpenAI", lambda **_: client)
 
     result = await run_planning_agent("Viagem Natal RN", "pt-BR", _make_config())
 

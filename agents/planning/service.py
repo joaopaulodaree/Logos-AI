@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
 import uuid
 
-from openai import AsyncOpenAI
+from openai import OpenAI
 
 from planning.contracts import PlanStep, PlanningRunResponse
 from shared.ai_provider_config import AiProviderConfig
@@ -66,29 +67,64 @@ def _extract_steps_partial(raw: str) -> list[dict[str, str]]:
     ]
 
 
+def _call_llm_sync(
+    api_key: str,
+    base_url: str,
+    default_headers: dict,
+    model: str,
+    messages: list,
+    temperature: float,
+    max_tokens: int,
+    timeout: float,
+) -> str:
+    """Streams the completion in a thread, accumulating all tokens into a string."""
+    client = OpenAI(
+        api_key=api_key,
+        base_url=base_url,
+        default_headers=default_headers,
+        max_retries=0,
+    )
+    chunks: list[str] = []
+    with client.chat.completions.create(
+        model=model,
+        messages=messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=timeout,
+        stream=True,
+    ) as stream:
+        for chunk in stream:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                chunks.append(delta)
+    return "".join(chunks)
+
+
 async def run_planning_agent(
     user_message: str,
     locale: str,
     config: AiProviderConfig,
 ) -> PlanningRunResponse:
-    client = AsyncOpenAI(
-        api_key=config.api_key,
-        base_url=config.base_url,
-        default_headers=config.default_headers or {},
-    )
+    messages = [
+        {"role": "system", "content": _system_prompt(locale)},
+        {"role": "user", "content": user_message},
+    ]
 
     try:
-        completion = await client.chat.completions.create(
-            model=config.model,
-            messages=[
-                {"role": "system", "content": _system_prompt(locale)},
-                {"role": "user", "content": user_message},
-            ],
-            temperature=0.3,
-            max_tokens=_MAX_TOKENS,
+        raw = await asyncio.wait_for(
+            asyncio.to_thread(
+                _call_llm_sync,
+                config.api_key,
+                config.base_url,
+                config.default_headers or {},
+                config.model,
+                messages,
+                0.3,
+                _MAX_TOKENS,
+                _TIMEOUT_SECS,
+            ),
             timeout=_TIMEOUT_SECS,
         )
-        raw = completion.choices[0].message.content or ""
         raw = _strip_fence(raw)
 
         try:
@@ -97,8 +133,10 @@ async def run_planning_agent(
         except json.JSONDecodeError:
             steps_raw = _extract_steps_partial(raw)
 
-        if not steps_raw or len(steps_raw) < _MIN_STEPS or len(steps_raw) > _MAX_STEPS:
+        if not steps_raw or len(steps_raw) < _MIN_STEPS:
             return PlanningRunResponse(success=False, message="Invalid steps from model")
+        if len(steps_raw) > _MAX_STEPS:
+            steps_raw = steps_raw[:_MAX_STEPS]
 
         steps = [
             PlanStep(
@@ -115,6 +153,9 @@ async def run_planning_agent(
 
         logger.info("run_planning_agent success steps=%d model=%s", len(steps), config.model)
         return PlanningRunResponse(success=True, steps=steps)
+    except asyncio.TimeoutError:
+        logger.warning("run_planning_agent timed out after %ss", _TIMEOUT_SECS)
+        return PlanningRunResponse(success=False, message="timeout")
     except Exception as exc:
         logger.warning("run_planning_agent failed: %s", exc)
         return PlanningRunResponse(success=False, message=str(exc))

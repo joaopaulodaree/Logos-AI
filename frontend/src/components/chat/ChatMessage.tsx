@@ -172,6 +172,7 @@ export function ChatMessage({
   const isWaitingForAssistant =
     !isUser &&
     content.length === 0 &&
+    !planningProposal &&
     !weather &&
     !dashboard &&
     !generatedDashboard &&
