@@ -67,7 +67,7 @@ describe('streamAgUiChatReply — onThinkingStep', () => {
     expect(typeof runningStep?.startedAt).toBe('number');
   });
 
-  it('should call onThinkingStep with a done step and duration when TOOL_CALL_END is received', async () => {
+  it('should call onThinkingStep with a done step and duration when TOOL_CALL_RESULT is received', async () => {
     const events = [
       { type: 'RUN_STARTED', threadId: CHAT_ID, runId: 'run-1' },
       { type: 'TEXT_MESSAGE_START', messageId: 'msg-assistant', role: 'assistant' },
@@ -104,6 +104,40 @@ describe('streamAgUiChatReply — onThinkingStep', () => {
     expect(doneStep?.toolName).toBe('generate_plot');
     expect(typeof doneStep?.duration).toBe('number');
     expect(doneStep?.duration).toBeGreaterThanOrEqual(0);
+  });
+
+  it('should measure the tool until its result arrives and flag failed results', async () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const encoder = new TextEncoder();
+    const send = (controller: ReadableStreamDefaultController<Uint8Array>, event: object) =>
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    const pending = [
+      { type: 'TOOL_CALL_START', toolCallId: 'tc-9', toolCallName: 'generate_plot' },
+      { type: 'TOOL_CALL_END', toolCallId: 'tc-9' },
+      { type: 'TOOL_CALL_RESULT', toolCallId: 'tc-9', content: '{"status":"error"}' },
+      { type: 'RUN_FINISHED', threadId: CHAT_ID, runId: 'run-9' },
+    ];
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const event = pending.shift();
+        if (!event) return controller.close();
+        if (event.type === 'TOOL_CALL_RESULT') now = 3_500;
+        send(controller, event);
+      },
+    }, { highWaterMark: 0 });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body })));
+
+    const collectedSteps: ThinkingStep[] = [];
+    await streamAgUiChatReply(CHAT_ID, MESSAGES, {
+      onChunk: () => {},
+      onThinkingStep: (step) => collectedSteps.push({ ...step }),
+    });
+
+    const finished = collectedSteps.filter(s => s.status !== 'running');
+    expect(finished).toHaveLength(1);
+    expect(finished[0].status).toBe('error');
+    expect(finished[0].duration).toBe(2_500);
   });
 
   it('should not call onThinkingStep when there are no tool calls', async () => {

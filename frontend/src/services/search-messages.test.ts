@@ -39,12 +39,10 @@ describe('searchMessages', () => {
     expect(results).toEqual(MOCK_RESULTS);
   });
 
-  it('returns [] on HTTP error without throwing', async () => {
+  it('rejects on HTTP error so the UI can tell failure from no results', async () => {
     vi.stubGlobal('fetch', mockFetch({ error: 'Internal Server Error' }, false, 500));
 
-    const results = await searchMessages('vendas');
-
-    expect(results).toEqual([]);
+    await expect(searchMessages('vendas')).rejects.toThrow('Internal Server Error');
   });
 
   it('encodes q correctly in the URL', async () => {

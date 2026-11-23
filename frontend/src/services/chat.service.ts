@@ -846,6 +846,19 @@ export async function streamAgUiChatReply(
   const toolCallNames = new Map<string, string>();
   const toolCallStartTimes = new Map<string, number>();
   const lifecycleStartTimes = new Map<string, number>();
+
+  const finishToolStep = (toolCallId: string, status: 'done' | 'error') => {
+    const startedAt = toolCallStartTimes.get(toolCallId);
+    if (startedAt === undefined) return;
+    toolCallStartTimes.delete(toolCallId);
+    handlers.onThinkingStep?.({
+      toolCallId,
+      toolName: toolCallNames.get(toolCallId) ?? '',
+      status,
+      startedAt,
+      duration: Date.now() - startedAt,
+    });
+  };
   let buffer = '';
   let completed = false;
 
@@ -953,29 +966,22 @@ export async function streamAgUiChatReply(
     }
 
     if (
-      parsed.type === 'TOOL_CALL_END' &&
-      typeof parsed.toolCallId === 'string'
-    ) {
-      const toolName = toolCallNames.get(parsed.toolCallId) ?? '';
-      const startedAt = toolCallStartTimes.get(parsed.toolCallId) ?? Date.now();
-      handlers.onThinkingStep?.({
-        toolCallId: parsed.toolCallId,
-        toolName,
-        status: 'done',
-        startedAt,
-        duration: Date.now() - startedAt,
-      });
-    }
-
-    if (
       parsed.type === 'TOOL_CALL_RESULT' &&
       typeof parsed.toolCallId === 'string' &&
       typeof parsed.content === 'string'
     ) {
+      // TOOL_CALL_END marca apenas o fim da emissão da chamada; a execução da
+      // ferramenta só termina quando o resultado chega.
+      finishToolStep(parsed.toolCallId, isFailedToolResult(parsed.content) ? 'error' : 'done');
       handlers.onToolResult?.({
         name: toolCallNames.get(parsed.toolCallId) ?? '',
         content: parsed.content,
       });
+    }
+
+    if (parsed.type === 'RUN_FINISHED' || parsed.type === 'RUN_ERROR') {
+      const status = parsed.type === 'RUN_ERROR' ? 'error' : 'done';
+      for (const toolCallId of [...toolCallStartTimes.keys()]) finishToolStep(toolCallId, status);
     }
 
     if (parsed.type === 'RUN_FINISHED') {
@@ -1062,15 +1068,20 @@ export interface MessageSearchResult {
   created_at: string;
 }
 
-export async function searchMessages(q: string): Promise<MessageSearchResult[]> {
+function isFailedToolResult(content: string): boolean {
   try {
-    const data = await apiFetch<{ results: MessageSearchResult[] }>(
-      `/chats/search?q=${encodeURIComponent(q)}`
-    );
-    return data.results;
+    const result = JSON.parse(content) as { success?: unknown; status?: unknown } | null;
+    return result?.success === false || result?.status === 'error';
   } catch {
-    return [];
+    return false;
   }
+}
+
+export async function searchMessages(q: string): Promise<MessageSearchResult[]> {
+  const data = await apiFetch<{ results: MessageSearchResult[] }>(
+    `/chats/search?q=${encodeURIComponent(q)}`
+  );
+  return data.results;
 }
 
 function formatToolName(toolName: string | undefined, language: UserLanguage) {

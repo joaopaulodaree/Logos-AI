@@ -16,6 +16,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Os testes comparam endereços absolutos; não podem depender do ambiente local.
+    env: { VITE_API_URL: 'http://localhost:3001' },
     setupFiles: ['./src/test-setup.ts'],
   },
 })

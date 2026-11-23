@@ -30,6 +30,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
 import { t } from '../../i18n';
 import { searchMessages, type MessageSearchResult } from '../../services/chat.service';
+import type { UserLanguage } from '../../types/settings';
 import './Sidebar.css';
 
 interface SidebarProps {
@@ -554,7 +555,7 @@ interface DraggableChatItemProps {
   isActive: boolean;
   onOpen: (id: string) => void;
   onRemove: (id: string) => void;
-  language: string;
+  language: UserLanguage;
 }
 
 function DraggableChatItem({ chat, isActive, onOpen, onRemove, language }: DraggableChatItemProps) {

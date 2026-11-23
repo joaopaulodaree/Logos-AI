@@ -15,6 +15,7 @@ import {
   type LoginData,
   type RegisterData,
 } from '../services/auth.service';
+import { ApiError } from '../services/api';
 import { DEFAULT_SETTINGS, type UserSettings } from '../types/settings';
 import {
   applyTheme,
@@ -59,7 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(user);
         setSettings(settings);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Só encerra a sessão quando o servidor recusa o token; uma falha
+        // temporária de rede ou do backend não deve desconectar o usuário.
+        if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 404)) return;
         localStorage.removeItem('auth_token');
         localStorage.removeItem('auth_user');
         clearCachedSettings();

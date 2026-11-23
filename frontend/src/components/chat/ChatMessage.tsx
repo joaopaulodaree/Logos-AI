@@ -121,18 +121,36 @@ function normalizeCodeFences(content: string) {
   return normalized;
 }
 
+const CODE_SEGMENT = /(`{3,}[\s\S]*?`{3,}|~{3,}[\s\S]*?~{3,}|`[^`\n]*`)/;
+
+// Converte os delimitadores \( \) e \[ \] para $$, reconhecido pelo remark-math,
+// sem alterar trechos de código.
+function normalizeMathDelimiters(content: string) {
+  return content
+    .split(CODE_SEGMENT)
+    .map((segment, index) =>
+      index % 2 === 1
+        ? segment
+        : segment
+            .replace(/\\\[([\s\S]*?)\\\]/g, (_match, expression: string) =>
+              `$$\n${expression.trim()}\n$$`
+            )
+            .replace(/\\\(([\s\S]+?)\\\)/g, (_match, expression: string) =>
+              `$$${expression.trim()}$$`
+            )
+            .replace(/(?<!\$)\$(\\[^$\n]+?)\$(?!\$)/g, (_match, expression: string) =>
+              `$$${expression.trim()}$$`
+            )
+    )
+    .join('');
+}
+
 function normalizeMarkdown(content: string) {
-  return normalizeCodeFences(content)
+  return normalizeMathDelimiters(normalizeCodeFences(content))
     .replace(
       /(^|\n)<a\s+name=["']?([^"'>\s]+)["']?\s*><\/a>\s*((?:🔴|🟢|🟡|🔵|⚫|⚪|📌|✅|❌|⚠️)?\s*[^\n]+)/gu,
       (_match, prefix: string, _anchor: string, title: string) =>
         `${prefix}## ${title.trim()}`
-    )
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, expression: string) =>
-      `$$\n${expression.trim()}\n$$`
-    )
-    .replace(/(?<!\$)\$(\\.+?)\$(?!\$)/g, (_match, expression: string) =>
-      `\\(${expression.trim()}\\)`
     )
     .replace(
       /(^|\n)\[\s*(\\begin\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\}[\s\S]*?\\end\{(?:aligned|align|equation|gather|matrix|pmatrix|bmatrix)\})\s*\](?=\n|$)/g,

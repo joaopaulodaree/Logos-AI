@@ -1,5 +1,15 @@
 import { API_BASE } from '../config/api';
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('auth_token');
   const hasBody = options?.body !== undefined && options?.body !== null;
@@ -26,7 +36,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
 
   if (!res.ok) {
     const payload = data as { error?: string };
-    throw new Error(payload.error ?? 'Erro desconhecido');
+    throw new ApiError(payload.error ?? 'Erro desconhecido', res.status);
   }
 
   return data as T;

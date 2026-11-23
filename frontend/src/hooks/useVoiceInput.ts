@@ -1,12 +1,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { UserLanguage } from '../types/settings';
 
-// Safari uses the webkit-prefixed version
-declare global {
-  interface Window {
-    webkitSpeechRecognition: typeof SpeechRecognition;
-  }
+// A API de reconhecimento de fala não faz parte da lib DOM do TypeScript.
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onstart: (() => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
 }
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+// Safari uses the webkit-prefixed version
+type SpeechWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
 
 const LANG_MAP: Record<UserLanguage, string> = {
   'pt-BR': 'pt-BR',
@@ -22,7 +38,7 @@ export function useVoiceInput({ onTranscript, language }: UseVoiceInputOptions) 
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isSupported =
@@ -51,7 +67,9 @@ export function useVoiceInput({ onTranscript, language }: UseVoiceInputOptions) 
     if (!isSupported) return;
     setError(null);
 
-    const SpeechRecognitionAPI = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    const speechWindow = window as SpeechWindow;
+    const SpeechRecognitionAPI = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognitionAPI) return;
     const recognition = new SpeechRecognitionAPI();
     recognition.lang = LANG_MAP[language];
     recognition.interimResults = false;

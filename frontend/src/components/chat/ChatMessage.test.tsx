@@ -52,3 +52,24 @@ describe('ChatMessage — planning card visibility', () => {
     expect(screen.getByText('Olá, posso ajudar!')).toBeInTheDocument();
   });
 });
+
+describe('ChatMessage — fórmulas', () => {
+  it('renders parenthesis and bracket delimited formulas with KaTeX', () => {
+    const { container } = render(
+      <ChatMessage role="assistant" content={'Tempo: \\(O(\\log_2 n)\\).\n\n\\[ a^2 + b^2 \\]'} />
+    );
+
+    expect(container.querySelectorAll('.katex')).toHaveLength(2);
+    expect(container.querySelectorAll('.katex-display')).toHaveLength(1);
+  });
+
+  it('keeps math delimiters untouched inside code', () => {
+    const { container } = render(
+      <ChatMessage role="assistant" content={'Use `\\(x\\)` assim:\n\n```text\n\\(y\\)\n```'} />
+    );
+
+    expect(container.querySelector('.katex')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('\\(x\\)');
+    expect(container.textContent).toContain('\\(y\\)');
+  });
+});
