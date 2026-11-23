@@ -5,6 +5,13 @@ import { validateTemplatePayload, extractVariables, seedDefaultTemplates } from 
 
 type JWTUser = { id: string; name: string; email: string };
 
+// Código do PostgreSQL para violação de restrição de unicidade.
+const PG_UNIQUE_VIOLATION = '23505';
+
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: string }).code === PG_UNIQUE_VIOLATION;
+}
+
 async function verifyAuth(request: FastifyRequest, reply: FastifyReply): Promise<JWTUser | null> {
   try {
     await request.jwtVerify();
@@ -22,7 +29,7 @@ export async function listTemplates(request: FastifyRequest, reply: FastifyReply
   await seedDefaultTemplates(user.id).catch(() => undefined);
 
   const templates = await db
-    .prepare('SELECT id, user_id, name, title, content, variables, is_default, created_at, updated_at FROM prompt_templates WHERE user_id = ? ORDER BY created_at ASC')
+    .prepare('SELECT id, user_id, name, title, content, variables, is_default, created_at, updated_at FROM prompt_templates WHERE user_id = $1 ORDER BY created_at ASC')
     .all(user.id);
 
   return reply.send({ templates });
@@ -45,11 +52,10 @@ export async function createTemplate(request: FastifyRequest, reply: FastifyRepl
 
   try {
     await db
-      .prepare('INSERT INTO prompt_templates (id, user_id, name, title, content, variables, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO prompt_templates (id, user_id, name, title, content, variables, is_default, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)')
       .run(id, user.id, name.trim(), title.trim(), content.trim(), JSON.stringify(variables), false, now, now);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg.includes('UNIQUE') && msg.includes('prompt_templates')) {
+    if (isUniqueViolation(err)) {
       return reply.status(409).send({ error: `Já existe um template com o nome "${name}".` });
     }
     throw err;
@@ -68,7 +74,7 @@ export async function updateTemplate(request: FastifyRequest<{ Params: { id: str
   const body = request.body as Record<string, unknown>;
 
   const existing = await db
-    .prepare('SELECT * FROM prompt_templates WHERE id = ? AND user_id = ?')
+    .prepare('SELECT * FROM prompt_templates WHERE id = $1 AND user_id = $2')
     .get(id, user.id) as Record<string, unknown> | undefined;
 
   if (!existing) {
@@ -83,11 +89,10 @@ export async function updateTemplate(request: FastifyRequest<{ Params: { id: str
 
   try {
     await db
-      .prepare('UPDATE prompt_templates SET name = ?, title = ?, content = ?, variables = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+      .prepare('UPDATE prompt_templates SET name = $1, title = $2, content = $3, variables = $4, updated_at = $5 WHERE id = $6 AND user_id = $7')
       .run(name, title, content, JSON.stringify(variables), now, id, user.id);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg.includes('UNIQUE') && msg.includes('prompt_templates')) {
+    if (isUniqueViolation(err)) {
       return reply.status(409).send({ error: `Já existe um template com o nome "${name}".` });
     }
     throw err;
@@ -105,7 +110,7 @@ export async function deleteTemplate(request: FastifyRequest<{ Params: { id: str
   const { id } = request.params;
 
   const deleted = await db
-    .prepare('DELETE FROM prompt_templates WHERE id = ? AND user_id = ? RETURNING id')
+    .prepare('DELETE FROM prompt_templates WHERE id = $1 AND user_id = $2 RETURNING id')
     .get<{ id: string }>(id, user.id);
 
   if (!deleted) {

@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 
 export type AgentCallErrorCode = 'TIMEOUT' | 'NETWORK' | 'HTTP_ERROR' | 'INVALID_RESPONSE';
 
@@ -32,7 +32,7 @@ export async function callAgent<T>(
   path: string,
   requestId: string,
   body: unknown,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   options: { timeoutMs: number; signal?: AbortSignal }
 ): Promise<T> {
   const timeoutSignal = AbortSignal.timeout(options.timeoutMs);

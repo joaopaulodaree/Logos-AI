@@ -900,17 +900,17 @@ export async function searchMessages(request: FastifyRequest, reply: FastifyRepl
       ts_headline(
         'portuguese',
         m.content,
-        plainto_tsquery('portuguese', ?),
+        plainto_tsquery('portuguese', $1),
         'MaxWords=15, MinWords=5, StartSel=<mark>, StopSel=</mark>, HighlightAll=false'
       ) AS snippet,
       m.created_at
     FROM messages m
     JOIN chats c ON c.id = m.chat_id
-    WHERE c.user_id = ?
-      AND m.content_tsv @@ plainto_tsquery('portuguese', ?)
+    WHERE c.user_id = $2
+      AND m.content_tsv @@ plainto_tsquery('portuguese', $1)
     ORDER BY m.created_at DESC
     LIMIT 20
-  `).all<SearchResult>(q, user.id, q);
+  `).all<SearchResult>(q, user.id);
 
   return reply.send({ results });
 }

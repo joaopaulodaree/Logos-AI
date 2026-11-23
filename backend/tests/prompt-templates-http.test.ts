@@ -56,8 +56,8 @@ function installDbStub(rows: TemplateRow[]) {
         const [id, userId, name, title, content, variables, isDefault, createdAt, updatedAt] = params as string[];
         if (store.some((r) => r.user_id === userId && r.name === name)) {
           if (sql.includes('ON CONFLICT')) return { changes: 0 };
-          const err = new Error('UNIQUE constraint failed: prompt_templates.user_id, prompt_templates.name') as NodeJS.ErrnoException;
-          err.code = 'SQLITE_CONSTRAINT_UNIQUE';
+          const err = new Error('duplicate key value violates unique constraint "idx_prompt_templates_user_name"') as NodeJS.ErrnoException;
+          err.code = '23505';
           throw err;
         }
         store.push({ id, user_id: userId, name, title, content, variables, is_default: Number(isDefault), created_at: createdAt, updated_at: updatedAt });
@@ -70,8 +70,8 @@ function installDbStub(rows: TemplateRow[]) {
         if (idx === -1) return { changes: 0 };
         const newName = sql.includes('name =') ? params[0] as string : store[idx].name;
         if (newName !== store[idx].name && store.some((r) => r.user_id === lastParam && r.name === newName && r.id !== secondLast)) {
-          const err = new Error('UNIQUE constraint failed: prompt_templates.user_id, prompt_templates.name') as NodeJS.ErrnoException;
-          err.code = 'SQLITE_CONSTRAINT_UNIQUE';
+          const err = new Error('duplicate key value violates unique constraint "idx_prompt_templates_user_name"') as NodeJS.ErrnoException;
+          err.code = '23505';
           throw err;
         }
         const row = { ...store[idx] } as Record<string, unknown>;

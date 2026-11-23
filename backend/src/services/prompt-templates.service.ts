@@ -33,7 +33,7 @@ export async function seedDefaultTemplates(userId: string): Promise<void> {
     const variables = extractVariables(tpl.content);
     await db
       .prepare(
-        'INSERT INTO prompt_templates (id, user_id, name, title, content, variables, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING'
+        'INSERT INTO prompt_templates (id, user_id, name, title, content, variables, is_default, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, name) DO NOTHING'
       )
       .run(
         randomUUID(),
