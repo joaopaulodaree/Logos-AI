@@ -11,7 +11,6 @@ import {
   parsePlotImageToolResult,
   persistGeneratedDashboardArtifacts,
   getChatMessages,
-  classifyIntent,
   type ImageSearchToolResult,
   saveMessage,
   suggestChatTitle,
@@ -28,6 +27,7 @@ import {
   type PlanningProposal,
   type PlanningStep,
   type ThinkingStep,
+  type ChatMessagePayload,
   type WebExtractToolResult,
   type WebSearchToolResult,
   type WebSource,
@@ -561,7 +561,7 @@ export function ChatWindow() {
     proposal: PlanningProposal;
     messageId: string;
     chatId: string;
-    payload: Array<{ id: string; role: string; content: string }>;
+    payload: ChatMessagePayload[];
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -690,7 +690,7 @@ export function ChatWindow() {
     streamController,
   }: {
     chatId: string;
-    payload: Array<{ id: string; role: string; content: string }>;
+    payload: ChatMessagePayload[];
     tempAssistantId: string;
     planningContext?: string;
     streamController: AbortController;
@@ -962,7 +962,7 @@ export function ChatWindow() {
           setIsTyping(false);
           setActivityStatus(null);
         },
-      }, language, selectedProvider, true, planningContext);
+      }, language, selectedProvider, false, planningContext);
     } catch (err) {
       if (isAbortError(err)) {
         setMessages(prev =>

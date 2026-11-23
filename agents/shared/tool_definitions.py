@@ -13,10 +13,13 @@ TOOL_USE_GUIDANCE = (
     "The distinction: create_plan = user wants a WORKFLOW or SEQUENCE OF STEPS; "
     "analyze_spreadsheet = user wants ANSWERS FROM THE DATA (totals, trends, statistics). "
     "Call create_plan ONCE and pass the user's full message as the query. Do NOT call create_plan more than once per message.\n"
-    "- web_search: user explicitly asks to search the web, or needs current/real-time information.\n"
+    "- web_search: user explicitly asks to search the web, or needs current/real-time information that no other tool provides. "
+    "Never call it when the user asks not to search, when the data is already in the message, "
+    "or before generate_plot, get_weather or create_plan.\n"
     "- web_extract: user provides a URL and asks to read or summarise it.\n"
-    "- get_weather: user asks for current weather in a specific location.\n"
-    "- generate_plot: user asks to generate a chart from tabular data.\n"
+    "- get_weather: user asks for current weather in a specific location. ALWAYS use it instead of web_search for weather.\n"
+    "- generate_plot: user asks to generate a chart. Call it directly and rewrite the data from the message "
+    "as a Markdown table inside userRequest, even when the user wrote it as running text.\n"
     "- analyze_plot: user sends a generic chart image (bar, line, pie, scatter, etc.) and asks about its content, data, or trends. "
     "Call analyze_plot ONLY — do NOT combine with web_search.\n"
     "- analyze_stock_chart: user sends a stock market chart image (candlestick, OHLC, price chart) and asks for technical analysis, "
@@ -70,8 +73,16 @@ CHAT_TOOL_DEFINITIONS: list[dict] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "userRequest": {"type": "string"},
-                    "targetAttachmentId": {"type": "string"},
+                    "userRequest": {
+                        "type": "string",
+                        "description": (
+                            "What to plot, followed by the data as a Markdown table "
+                            "(header row, separator row and one line per record)."
+                        ),
+                    },
+                    # Opcional: alguns modelos enviam null quando nao ha anexo,
+                    # e provedores com validacao estrita rejeitam a chamada.
+                    "targetAttachmentId": {"type": ["string", "null"]},
                 },
                 "required": ["userRequest"],
             },
