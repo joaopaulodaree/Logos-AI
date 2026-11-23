@@ -7,13 +7,13 @@ def test_web_run_search_success(monkeypatch) -> None:
     import app as app_module
     from web.contracts import WebSearchOutput
 
-    async def _fake_run_web_operation(operation, input_data):
+    async def _fake_run_web_operation(operation, input_data, **_kwargs):
         assert operation == "search"
         return WebSearchOutput(
             success=True,
             message="ok",
             query=input_data["query"],
-            provider="brave",
+            provider="tavily",
             results=[],
         )
 
@@ -33,14 +33,14 @@ def test_web_run_search_success(monkeypatch) -> None:
     payload = response.json()
     assert payload["operation"] == "search"
     assert payload["output"]["success"] is True
-    assert payload["output"]["provider"] == "brave"
+    assert payload["output"]["provider"] == "tavily"
 
 
 def test_web_run_extract_failure_embedded(monkeypatch) -> None:
     import app as app_module
     from web.contracts import WebExtractOutput
 
-    async def _fake_run_web_operation(operation, input_data):
+    async def _fake_run_web_operation(operation, input_data, **_kwargs):
         assert operation == "extract"
         return WebExtractOutput(
             success=False,

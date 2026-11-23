@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 test = [
   "pytest",
+  "pytest-asyncio",
 ]
 
 [tool.setuptools]
@@ -58,6 +59,9 @@ testpaths = [
   "stock_chart_analysis/tests",
   "spreadsheet_analysis/tests",
   "pdf_analysis/tests",
+  "planning/tests",
+  "metabase/tests",
+  "chat/test_intent_classifier.py",
 ]
 pythonpath = ["."]
 asyncio_mode = "auto"

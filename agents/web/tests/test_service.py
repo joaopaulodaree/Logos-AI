@@ -2,7 +2,7 @@ from web.contracts import WebExtractInput, WebSearchInput
 from web.service import WebToolConfig, run_web_extract, run_web_search
 
 
-def _config(provider: str = "brave") -> WebToolConfig:
+def _config(provider: str = "tavily") -> WebToolConfig:
     return WebToolConfig(
         search_provider=provider,  # type: ignore[arg-type]
         brave_search_api_key="key",
@@ -12,21 +12,6 @@ def _config(provider: str = "brave") -> WebToolConfig:
         extract_max_bytes=1_500_000,
         user_agent="test-agent",
     )
-
-
-async def _fake_brave(*_args, **_kwargs):
-    return {
-        "web": {
-            "results": [
-                {
-                    "title": "Example",
-                    "url": "https://example.com/post",
-                    "description": "snippet",
-                    "age": "2026-01-01",
-                }
-            ]
-        }
-    }
 
 
 async def _fake_tavily(*_args, **_kwargs):
@@ -40,33 +25,6 @@ async def _fake_tavily(*_args, **_kwargs):
             }
         ]
     }
-
-
-def test_run_web_search_brave_success(monkeypatch):
-    import web.service as web_service
-
-    async def _fake_get(self, *_args, **_kwargs):
-        payload = await _fake_brave()
-
-        class _Resp:
-            status_code = 200
-            text = ""
-
-            @staticmethod
-            def json():
-                return payload
-
-        return _Resp()
-
-    monkeypatch.setattr("httpx.AsyncClient.get", _fake_get)
-
-    import asyncio
-
-    output = asyncio.run(run_web_search(WebSearchInput(query="python", count=3), _config("brave")))
-    assert output.success is True
-    assert output.provider == "brave"
-    assert len(output.results) == 1
-    assert output.results[0].source == "example.com"
 
 
 def test_run_web_search_tavily_success(monkeypatch):

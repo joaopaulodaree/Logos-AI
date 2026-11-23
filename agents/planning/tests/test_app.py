@@ -2,10 +2,18 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import app
 from planning.contracts import PlanStep, PlanningRunResponse
+
+
+@pytest.fixture(autouse=True)
+def _fake_provider_key(monkeypatch):
+    """A rota resolve o provedor antes do agente simulado; não depende do ambiente local."""
+    monkeypatch.setenv("AI_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
 
 
 def _request(user_message: str = "Planeje uma viagem de 3 dias", ai_provider: str | None = None) -> dict:
