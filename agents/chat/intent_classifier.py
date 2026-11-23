@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_PLANNING_STEPS = 8
 _CLASSIFY_TIMEOUT_SECS = 15.0
-_CLASSIFY_MODEL_FALLBACK = "meta-llama/llama-4-scout-17b-16e-instruct"
+_CLASSIFY_MODEL_FALLBACK = "openai/gpt-oss-120b"
 
 _SYSTEM_PROMPT_PT = (
     "Você é um classificador de intenção. "

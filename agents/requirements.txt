@@ -1,11 +1,16 @@
-agent-framework-openai
-fastapi
-uvicorn
-pydantic
-pandas
-matplotlib
-httpx
-beautifulsoup4
-openai
-openpyxl
-pytest
+# Versoes fixadas a partir do uv.lock para instalacoes reproduziveis.
+# Ao atualizar uma dependencia, atualize tambem o uv.lock e rode os testes.
+agent-framework-core==1.7.0
+agent-framework-openai==1.7.0
+fastapi==0.136.3
+uvicorn==0.48.0
+pydantic==2.13.4
+pandas==3.0.3
+matplotlib==3.10.9
+httpx==0.28.1
+beautifulsoup4==4.14.3
+openai==2.40.0
+openpyxl==3.1.5
+python-dotenv==1.2.2
+pytest==9.0.3
+pytest-asyncio==1.5.0

@@ -253,7 +253,7 @@ Obrigatorias:
 Opcionais (integrações extras):
 
 - `METABASE_SITE_URL`, `METABASE_API_KEY`, `METABASE_SECRET_KEY` — integracao com Metabase
-- `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY` — busca web
+- `TAVILY_API_KEY` — busca web
 - `AGENT_*_ENABLED` — ativa cada agente Python especializado
 
 > **Com Docker:** as variaveis `DATABASE_URL`, `CORS_ORIGIN` e as URLs dos agentes (`*_AGENT_BASE_URL`) sao sobrescritas automaticamente pelo `docker-compose.yml`. Voce nao precisa ajusta-las manualmente.
@@ -268,7 +268,7 @@ Principais:
 |---|---|
 | `GROQ_API_KEY` | Chave Groq para o servico de agentes |
 | `OPENROUTER_API_KEY` | Alternativa ao Groq |
-| `WEB_SEARCH_PROVIDER`, `BRAVE_SEARCH_API_KEY` | Busca web opcional |
+| `TAVILY_API_KEY` | Busca web opcional |
 
 ### `frontend/.env`
 

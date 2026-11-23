@@ -49,6 +49,9 @@ services:
     env_file:
       - path: ./agents/.env.example
         required: true
+      # Chaves de IA e de busca definidas no backend tambem valem para os agentes.
+      - path: ./backend/.env
+        required: false
       - path: ./agents/.env
         required: false
     environment:
